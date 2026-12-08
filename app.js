@@ -1,0 +1,687 @@
+// =====================================================================
+//  Liga Combate — capa de datos sobre Supabase
+// =====================================================================
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+
+const SUPABASE_URL = "https://bleemrijqpdzpjvaamiv.supabase.co";
+const SUPABASE_KEY = "sb_publishable_hbuEsmva8RP5h54K-b7EzQ_xBtqXdjP";
+const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
+
+/* ---------- utilidades ---------- */
+const $ = s => document.querySelector(s);
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function n2(v){return (Math.round(Number(v)*100)/100).toFixed(2)}
+function money(v){const x=Number(v)||0;return (x<0?"-":"")+n2(Math.abs(x)).replace(".",",")}
+function sgn(v){const x=Number(v)||0;return (x>0?"+":x<0?"-":"")+n2(Math.abs(x)).replace(".",",")}
+const MES=["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
+function mesKey(d){const x=new Date(d);return isNaN(x)?mesKey(new Date()):x.getFullYear()+"-"+String(x.getMonth()+1).padStart(2,"0")}
+function mesNom(k){const p=String(k||"").split("-");return (MES[(parseInt(p[1],10)||1)-1]||"")+" "+(p[0]||"")}
+function fFecha(s){const d=new Date(s);if(isNaN(d))return String(s||"");
+  const dias=["dom","lun","mar","mié","jue","vie","sáb"];
+  return dias[d.getDay()]+" "+d.getDate()+" "+MES[d.getMonth()].slice(0,3)+" · "+String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0");}
+function fCorta(t){const d=new Date(t);if(isNaN(d))return "";
+  return d.getDate()+" "+MES[d.getMonth()].slice(0,3)+" "+String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0");}
+function col(seed){let h=0;const s=String(seed||"x");for(let i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))>>>0;return "hsl("+(h%360)+" 72% 62%)"}
+function ini(nm){const p=String(nm||"?").trim().split(/\s+/);return ((p[0]||"?")[0]+(p[1]?p[1][0]:"")).toUpperCase()}
+function lunesDe(t){const x=new Date(t);if(isNaN(x))return lunesDe(Date.now());
+  x.setHours(0,0,0,0);x.setDate(x.getDate()-((x.getDay()+6)%7));return x;}
+function semKey(t){const l=lunesDe(t);return l.getFullYear()+"-"+String(l.getMonth()+1).padStart(2,"0")+"-"+String(l.getDate()).padStart(2,"0");}
+function semNom(k){const l=new Date(k+"T00:00:00");if(isNaN(l))return k;
+  const f=new Date(l);f.setDate(f.getDate()+6);
+  return l.getDate()+" "+MES[l.getMonth()].slice(0,3)+" – "+f.getDate()+" "+MES[f.getMonth()].slice(0,3);}
+
+/* ---------- estado ---------- */
+const S={uid:null,email:null,esAdmin:false,
+  liga:{nombre:"Liga Combate",bancoInicial:1000,apuestaMax:250,moneda:"€",topeJornadaPct:25},
+  eventos:[],jugadores:[],resumen:{},
+  tab:"peleas",evFil:"prox",betFil:"pend",ligaFil:"mes",mesVista:mesKey(new Date()),
+  slip:[],slipModo:"combi",abiertos:{},editando:null,cargando:false};
+
+const MLBL={KO:"KO/TKO",SUB:"Sumisión",DEC:"Decisión"};
+const STL={pendiente:["p","En juego"],ganada:["g","Ganada"],perdida:["l","Perdida"],anulada:["a","Anulada"]};
+
+/* ---------- cuotas de método (misma fórmula que el servidor) ---------- */
+function reparto(disc){return disc==="boxeo"?{KO:.45,SUB:0,DEC:.55}:{KO:.42,SUB:.20,DEC:.38}}
+function metodos(f,ev){
+  const dA=Number(f.cuotaA)||0,dB=Number(f.cuotaB)||0,dX=Number(f.cuotaX)||0;
+  if(dA<=1||dB<=1)return null;
+  const iA=1/dA,iB=1/dB,iX=dX>1?1/dX:0,tot=iA+iB+iX;
+  const pA=iA/tot,pB=iB/tot,r=reparto(ev&&ev.disciplina),out={},mg=1.09;
+  for(const m of ["KO","SUB","DEC"]){
+    if(!r[m])continue;
+    out["A-"+m]=Math.max(1.05,Math.round((1/(pA*r[m]*mg))*100)/100);
+    out["B-"+m]=Math.max(1.05,Math.round((1/(pB*r[m]*mg))*100)/100);}
+  return out;}
+
+/* ---------- acceso a peleas ---------- */
+function findFight(fid){
+  for(const e of S.eventos) for(const f of (e.peleas||[])) if(f.id===fid) return {ev:e,f:f};
+  return null;}
+function cerrada(ev,f){ if(f.resultado)return true;
+  const d=new Date(ev.fecha); return !isNaN(d)&&d.getTime()<=Date.now();}
+function evEstado(ev){const d=new Date(ev.fecha);if(isNaN(d))return "prox";
+  const ps=ev.peleas||[],res=ps.filter(f=>f.resultado).length;
+  if(ps.length&&res===ps.length)return "fin";
+  return d.getTime()<=Date.now()?"curso":"prox";}
+function etiqueta(f,mer,pick){
+  if(mer==="ganador")return "Gana "+(pick==="A"?f.a.nombre:pick==="B"?f.b.nombre:"empate");
+  const p=pick.split("-");return (p[0]==="A"?f.a.nombre:f.b.nombre)+" por "+(MLBL[p[1]]||p[1]);}
+function subtexto(ev,f){return f.a.nombre+" vs "+f.b.nombre+" · "+ev.nombre}
+function cuotaDe(ev,f,mer,pick){
+  if(mer==="ganador")return pick==="A"?f.cuotaA:pick==="B"?f.cuotaB:f.cuotaX;
+  const mk=metodos(f,ev);return mk?mk[pick]:null;}
+
+/* ---------- resolución ---------- */
+function resolSel(s){
+  const h=findFight(s.fid); if(!h)return "anula";
+  const r=h.f.resultado; if(!r)return "pend";
+  if(r.ganador==="NC")return "anula";
+  if(s.mercado==="ganador")return r.ganador===s.pick?"gana":"pierde";
+  const p=String(s.pick).split("-");
+  if(r.ganador!==p[0])return "pierde";
+  if(!r.metodo)return "anula";
+  return r.metodo===p[1]?"gana":"pierde";}
+function resolBet(b){
+  const legs=[];let pend=false,perd=false,cuota=1;
+  for(const s of (b.sel||[])){const e=resolSel(s);legs.push(e);
+    if(e==="pend")pend=true;else if(e==="pierde")perd=true;
+    if(e==="gana")cuota*=Number(s.cuota)||1;}
+  let estado=perd?"perdida":pend?"pendiente":"ganada";
+  if(!perd&&!pend&&legs.length&&legs.every(e=>e==="anula"))estado="anulada";
+  const retorno=estado==="ganada"?(Number(b.importe)||0)*cuota:estado==="anulada"?(Number(b.importe)||0):0;
+  return {estado,legs,retorno};}
+
+function betsDe(j){return (j&&j.apuestas)||[]}
+function stats(j,mes){
+  let imp=0,ret=0,pendImp=0,nP=0,nG=0,nL=0;
+  for(const b of betsDe(j)){
+    if(mes&&b.mes!==mes)continue;
+    const r=resolBet(b),i=Number(b.importe)||0;
+    if(r.estado==="pendiente"){pendImp+=i;nP++;continue;}
+    imp+=i;ret+=r.retorno;
+    if(r.estado==="ganada")nG++;else if(r.estado==="perdida")nL++;}
+  // los boletos en juego de los demás no se ven: el servidor nos da el total
+  const rs=S.resumen[j.id];
+  if(rs&&j.id!==S.uid){pendImp=Number(rs.importe_pendiente)||0;nP=Number(rs.n_pendientes)||0;}
+  const banco=Number(S.liga.bancoInicial)||1000;
+  return {saldo:banco+ret-imp,disp:banco+ret-imp-pendImp,benef:ret-imp,pendImp,nP,nG,nL};}
+function mesesActivos(){const m={};
+  for(const j of S.jugadores) for(const b of betsDe(j)) if(b.mes)m[b.mes]=1;
+  m[mesKey(new Date())]=1;return Object.keys(m).sort().reverse();}
+function ranking(mes){
+  const arr=S.jugadores.map(j=>({j,s:stats(j,mes)}));
+  arr.sort((a,b)=>(b.s.saldo-a.s.saldo)||((new Date(a.j.alta))-(new Date(b.j.alta))));return arr;}
+function general(){
+  const mesAct=mesKey(new Date()),ms=mesesActivos().filter(m=>m<mesAct),gan={};
+  for(const m of ms){const r=ranking(m);if(r.length&&r[0].s.benef!==0)gan[r[0].j.id]=(gan[r[0].j.id]||0)+1;}
+  const arr=S.jugadores.map(j=>({j,s:stats(j,null),meses:gan[j.id]||0}));
+  arr.sort((a,b)=>(b.meses-a.meses)||(b.s.benef-a.s.benef));return arr;}
+function nombreDe(j){return (j&&j.apodo)||"Jugador"}
+function yo(){return S.jugadores.find(j=>j.id===S.uid)}
+
+function destapada(b){
+  if(!b||!b.sel||!b.sel.length)return true;
+  return b.sel.every(s=>{const h=findFight(s.fid);return h?cerrada(h.ev,h.f):true});}
+function editableBoleto(b){
+  if(!b||!b.sel||!b.sel.length)return false;
+  return b.sel.every(s=>{const h=findFight(s.fid);return h&&!cerrada(h.ev,h.f)});}
+function pctJornada(){const p=Number(S.liga.topeJornadaPct);return p>0?p:0}
+function presupuesto(j){const p=pctJornada();if(!p)return Infinity;
+  return Math.max(0,Math.round(stats(j,mesKey(new Date())).saldo*p)/100);}
+function gastadoJornada(j,sem,excl){let t=0;
+  for(const b of betsDe(j)){if(excl&&b.id===excl)continue;if(b.semana===sem)t+=Number(b.importe)||0}
+  return t;}
+function dispMio(){
+  const me=yo();let d=me?stats(me,mesKey(new Date())).disp:(Number(S.liga.bancoInicial)||1000);
+  if(S.editando&&me){const ob=betsDe(me).find(x=>x.id===S.editando);if(ob)d+=Number(ob.importe)||0;}
+  return d;}
+
+/* ---------- carga de datos ---------- */
+async function cargar(){
+  if(S.cargando)return; S.cargando=true;
+  try{
+    const [cfg,evs,jugs,aps,res]=await Promise.all([
+      sb.from("config").select("*").maybeSingle(),
+      sb.from("eventos").select("*, peleas(*)").order("fecha",{ascending:true}),
+      sb.from("jugadores").select("*"),
+      sb.from("apuestas").select("*, selecciones(*)").order("creada",{ascending:false}),
+      sb.rpc("resumen_jugadores")
+    ]);
+    if(cfg.data)S.liga={nombre:cfg.data.nombre,bancoInicial:Number(cfg.data.banco_inicial),
+      apuestaMax:Number(cfg.data.apuesta_max),moneda:cfg.data.moneda,topeJornadaPct:Number(cfg.data.tope_jornada_pct)};
+
+    S.eventos=(evs.data||[]).map(e=>({
+      id:e.id,nombre:e.nombre,promotora:e.promotora,disciplina:e.disciplina,fecha:e.fecha,lugar:e.lugar,
+      peleas:(e.peleas||[]).sort((a,b)=>(a.orden-b.orden)).map(p=>({
+        id:p.id,a:{nombre:p.a_nombre,record:p.a_record},b:{nombre:p.b_nombre,record:p.b_record},
+        categoria:p.categoria,cuotaA:Number(p.cuota_a),cuotaB:Number(p.cuota_b),
+        cuotaX:p.cuota_x==null?null:Number(p.cuota_x),titulo:p.titulo,fuente:p.fuente,
+        resultado:p.res_ganador?{ganador:p.res_ganador,metodo:p.res_metodo,detalle:p.res_detalle}:null}))
+    }));
+
+    S.resumen={};
+    for(const r of (res.data||[]))S.resumen[r.jugador_id]=r;
+
+    const porJugador={};
+    for(const a of (aps.data||[])){
+      const sel=(a.selecciones||[]).map(s=>{
+        const h=findFight(s.pelea_id);
+        return {fid:s.pelea_id,mercado:s.mercado,pick:s.pick,cuota:Number(s.cuota),
+          etq:h?etiqueta(h.f,s.mercado,s.pick):"(pelea borrada)",
+          sub:h?subtexto(h.ev,h.f):""};});
+      (porJugador[a.jugador_id]=porJugador[a.jugador_id]||[]).push(
+        {id:a.id,importe:Number(a.importe),mes:a.mes,semana:a.semana,ts:a.creada,sel});}
+
+    S.jugadores=(jugs.data||[]).map(j=>({id:j.id,apodo:j.apodo,alta:j.alta,apuestas:porJugador[j.id]||[]}));
+    if(!S.jugadores.some(j=>j.id===S.uid))S.jugadores.push({id:S.uid,apodo:"",alta:new Date().toISOString(),apuestas:[]});
+
+    const adm=await sb.rpc("es_admin"); S.esAdmin=!!adm.data;
+  }catch(e){ console.error(e); }
+  S.cargando=false;
+  renderAll();}
+
+/* ---------- boleto ---------- */
+function enSlip(fid,mer,pick){return S.slip.some(s=>s.fid===fid&&s.mercado===mer&&s.pick===pick)}
+function toggleSel(ev,f,mer,pick){
+  const i=S.slip.findIndex(s=>s.fid===f.id&&s.mercado===mer&&s.pick===pick);
+  if(i>=0)S.slip.splice(i,1);
+  else{
+    S.slip=S.slip.filter(s=>s.fid!==f.id);
+    S.slip.push({fid:f.id,mercado:mer,pick,cuota:Number(cuotaDe(ev,f,mer,pick)),
+      etq:etiqueta(f,mer,pick),sub:subtexto(ev,f)});}
+  renderSlip();renderPeleas();}
+function slipCuota(){let c=1;for(const s of S.slip)c*=Number(s.cuota)||1;return c}
+function semSlip(sels){let t=0;
+  for(const s of sels){const h=findFight(s.fid);if(h){const d=new Date(h.ev.fecha);if(!isNaN(d))t=Math.max(t,d.getTime())}}
+  return semKey(t||Date.now());}
+
+function renderSlip(){
+  const bar=$("#slipBar"),n=S.slip.length;
+  if(!n){bar.classList.add("hide");document.body.style.paddingBottom="calc(80px + var(--sa))";}
+  else{bar.classList.remove("hide");document.body.style.paddingBottom="calc(150px + var(--sa))";
+    $("#sbN").textContent=n+(n===1?" selección":" selecciones");
+    $("#sbC").textContent=(S.slipModo==="combi"&&n>1)?("cuota combinada "+n2(slipCuota())):(n>1?"apuestas simples":"cuota "+n2(slipCuota()));}
+  const box=$("#shItems");
+  box.innerHTML=S.slip.map((s,k)=>'<div class="sl-it"><div class="m"><div>'+esc(s.etq)+'</div><div class="sub">'+esc(s.sub)+
+    '</div></div><div class="cq">'+n2(s.cuota)+'</div><button class="x" data-rm="'+k+'" aria-label="Quitar">✕</button></div>').join("")
+    ||'<div class="empty" style="padding:22px"><div class="big">🥊</div>Toca una cuota para empezar</div>';
+  box.querySelectorAll("[data-rm]").forEach(b=>b.onclick=()=>{S.slip.splice(+b.dataset.rm,1);renderSlip();renderPeleas();});
+  const ed=$("#shEdit"); if(ed)ed.classList.toggle("hide",!S.editando);
+  const go=$("#shGo"); if(go)go.textContent=S.editando?"Guardar cambios":"Confirmar apuesta";
+  if(!S.slip.length)S.editando=null;
+  $("#shTog").style.display=S.slip.length>1?"":"none";
+  $("#shTog").querySelectorAll("button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.m===S.slipModo)));
+  calcSheet();}
+
+function calcSheet(){
+  const imp=parseFloat($("#shStake").value)||0,n=S.slip.length,combi=(S.slipModo==="combi"||n<2);
+  const me=yo(),disp=dispMio(),total=combi?imp:imp*n,c=slipCuota();
+  $("#shLbl").textContent=combi?"Cuota total":"Importe total ("+n+" × "+money(imp)+")";
+  $("#shOdd").textContent=combi?n2(c):money(total)+S.liga.moneda;
+  let win=0;
+  if(combi)win=imp*c-imp; else for(const s of S.slip)win+=imp*(Number(s.cuota)||1)-imp;
+  $("#shWin").textContent="+"+money(win)+S.liga.moneda;
+
+  let err="",info="";const max=Number(S.liga.apuestaMax)||0;
+  if(!n)err="Añade al menos una selección.";
+  else if(imp<1)err="Importe mínimo 1"+S.liga.moneda+".";
+  else if(max&&imp>max)err="Máximo "+money(max)+S.liga.moneda+" por apuesta.";
+  else if(total>disp+0.001)err="No te llega el saldo: te quedan "+money(disp)+S.liga.moneda+".";
+  else if(combi&&n>12)err="Máximo 12 selecciones por combinada.";
+  if(!err&&me&&pctJornada()){
+    const add={};
+    if(combi){const k=semSlip(S.slip);add[k]=(add[k]||0)+imp;}
+    else for(const x of S.slip){const k=semSlip([x]);add[k]=(add[k]||0)+imp;}
+    const pres=presupuesto(me);
+    for(const k of Object.keys(add)){
+      if(err)break;
+      const ya=gastadoJornada(me,k,S.editando),queda=pres-ya;
+      if(add[k]>queda+0.001)err="Jornada "+semNom(k)+": tu tope es "+money(pres)+S.liga.moneda+" ("+pctJornada()+"% de tu patrimonio) y ya llevas "+money(ya)+S.liga.moneda+". Te quedan "+money(Math.max(0,queda))+S.liga.moneda+".";
+      else info="Jornada "+semNom(k)+": te quedarán "+money(queda-add[k])+S.liga.moneda+" de "+money(pres)+S.liga.moneda+".";}}
+  const e=$("#shErr");e.textContent=err;e.classList.toggle("hide",!err);
+  const iE=$("#shInfo");if(iE){iE.textContent=err?"":info;iE.classList.toggle("hide",!!err||!info);}
+  $("#shGo").disabled=!!err;}
+
+function abrirSheet(){if(S.slip.length){$("#sheet").classList.add("on");renderSlip();}}
+function cerrarSheet(){$("#sheet").classList.remove("on")}
+
+async function confirmar(){
+  const btn=$("#shGo");btn.disabled=true;btn.textContent="Guardando…";
+  const imp=parseFloat($("#shStake").value)||0;
+  const combi=(S.slipModo==="combi"||S.slip.length<2);
+  const paq=s=>({pelea:s.fid,mercado:s.mercado,pick:s.pick});
+  try{
+    if(S.editando){
+      const {error}=await sb.rpc("editar_apuesta",{p_id:S.editando,p_importe:imp,p_selecciones:S.slip.map(paq)});
+      if(error)throw error;
+    }else if(combi){
+      const {error}=await sb.rpc("crear_apuesta",{p_importe:imp,p_selecciones:S.slip.map(paq)});
+      if(error)throw error;
+    }else{
+      for(const s of S.slip){
+        const {error}=await sb.rpc("crear_apuesta",{p_importe:imp,p_selecciones:[paq(s)]});
+        if(error)throw error;}
+    }
+    S.editando=null;S.slip=[];cerrarSheet();
+    await cargar();
+    S.tab="apuestas";S.betFil="pend";renderNav();renderTab();
+  }catch(e){
+    const er=$("#shErr");er.textContent=(e&&(e.message||e.hint))||"No se pudo guardar la apuesta.";er.classList.remove("hide");
+  }
+  btn.textContent=S.editando?"Guardar cambios":"Confirmar apuesta";calcSheet();}
+
+/* ---------- diálogos ---------- */
+function mini(html,cb){
+  const d=document.createElement("div");d.className="sheet on";
+  d.innerHTML='<div class="bd"></div><div class="pn"><div class="pn-in"><div class="grab"></div>'+html+'</div></div>';
+  document.body.appendChild(d);
+  const close=v=>{d.remove();if(cb)cb(v)};
+  d.querySelector(".bd").onclick=()=>close(false);
+  d.querySelectorAll("[data-x]").forEach(b=>b.onclick=()=>close(b.dataset.x==="1"));}
+function alertBox(msg){mini('<div style="font-size:14px;margin-bottom:14px">'+esc(msg)+'</div><button class="btn" data-x="1">Vale</button>')}
+function confirmar2(msg){return new Promise(res=>mini('<div style="font-size:14px;margin-bottom:14px">'+esc(msg)+
+  '</div><div class="g2"><button class="btn sec" data-x="0">Cancelar</button><button class="btn dgr" data-x="1">Sí, borrar</button></div>',res))}
+
+/* ---------- peleas ---------- */
+function renderPeleas(){
+  const seg=$("#segEv"),fils=[["prox","Próximos"],["todos","Todos"],["fin","Resueltos"]];
+  seg.innerHTML=fils.map(f=>'<button data-f="'+f[0]+'" aria-pressed="'+(S.evFil===f[0])+'">'+f[1]+'</button>').join("");
+  seg.querySelectorAll("button").forEach(b=>b.onclick=()=>{S.evFil=b.dataset.f;renderPeleas()});
+
+  let evs=S.eventos.slice().sort((a,b)=>new Date(a.fecha)-new Date(b.fecha));
+  evs=evs.filter(e=>{const st=evEstado(e);return S.evFil==="todos"?true:S.evFil==="fin"?st==="fin":st!=="fin"});
+  const box=$("#listaPeleas"),me=yo();
+  let ban="";
+  if(me&&pctJornada()){const sk=semKey(Date.now()),pr=presupuesto(me),ga=gastadoJornada(me,sk);
+    ban='<div class="note"><b>Jornada '+esc(semNom(sk))+'</b><br>Tope '+money(pr)+S.liga.moneda+' ('+pctJornada()+'% de tu patrimonio) · gastado '+money(ga)+S.liga.moneda+' · te quedan <b>'+money(Math.max(0,pr-ga))+S.liga.moneda+'</b></div>';}
+  if(!evs.length){box.innerHTML=ban+'<div class="empty"><div class="big">📅</div><div>No hay eventos aquí.</div>'+
+    (S.esAdmin?'<div style="font-size:12px;margin-top:6px">Añádelos desde Admin.</div>':'')+'</div>';return;}
+
+  let h=ban;
+  for(const ev of evs){
+    const st=evEstado(ev),peleas=ev.peleas||[];
+    h+='<div class="ev"><div class="ev-h"><div class="bar"></div><div style="flex:1;min-width:0">'+
+      '<h2>'+esc(ev.nombre)+' '+(st==="curso"?'<span class="pill live">en juego</span>':st==="fin"?'<span class="pill done">final</span>':'')+'</h2>'+
+      '<div class="meta">'+esc(ev.promotora||"")+' · '+esc(fFecha(ev.fecha))+(ev.lugar?' · '+esc(ev.lugar):'')+'</div></div></div>';
+    if(!peleas.length)h+='<div class="note">Cartelera por confirmar.</div>';
+    for(const f of peleas){
+      const cer=cerrada(ev,f),mk=metodos(f,ev),open=!!S.abiertos[f.id],tres=Number(f.cuotaX)>1;
+      h+='<div class="ft"><div class="ft-top"><span class="ft-cat">'+esc(f.categoria||"")+'</span><span>'+
+         (f.titulo?'<span class="pill ttl">título</span> ':'')+
+         (f.fuente==="estimada"?'<span class="pill est">cuota estimada</span>':'')+'</span></div>';
+      h+='<div class="ft-row"><div><div class="ft-nm">'+esc(f.a.nombre)+'</div>'+(f.a.record?'<div class="ft-rec">'+esc(f.a.record)+'</div>':'')+'</div>'+
+         '<div class="vs">VS</div><div><div class="ft-nm r">'+esc(f.b.nombre)+'</div>'+
+         (f.b.record?'<div class="ft-rec" style="text-align:right">'+esc(f.b.record)+'</div>':'')+'</div></div>';
+      const ob=(mer,pick,cu,kk)=>{
+        if(!(Number(cu)>1))return "";
+        return '<button class="ob" aria-pressed="'+enSlip(f.id,mer,pick)+'" '+(cer?'disabled':'')+
+          ' data-ft="'+esc(f.id)+'" data-mer="'+mer+'" data-pk="'+esc(pick)+'">'+
+          '<span class="k">'+esc(kk)+'</span><span class="o">'+n2(cu)+'</span></button>';};
+      h+='<div class="odds '+(tres?"c3":"c2")+'">'+ob("ganador","A",f.cuotaA,f.a.nombre)+
+         (tres?ob("ganador","X",f.cuotaX,"Empate"):"")+ob("ganador","B",f.cuotaB,f.b.nombre)+'</div>';
+      if(mk&&!cer){
+        h+='<button class="mtog" data-tg="'+esc(f.id)+'">Ganador + método<span>'+(open?"▲":"▼")+'</span></button>';
+        if(open){
+          h+='<div class="mwrap">';
+          for(const sd of [["A",f.a.nombre],["B",f.b.nombre]]){
+            h+='<p class="mlbl">Gana '+esc(sd[1])+' por…</p><div class="mgrid">';
+            for(const m of ["KO","SUB","DEC"]){const k=sd[0]+"-"+m;if(mk[k])h+=ob("metodo",k,mk[k],MLBL[m]);}
+            h+='</div>';}
+          h+='<div style="font-size:11px;color:var(--tx3)">Cuotas de método calculadas a partir de la del ganador.</div></div>';}}
+      if(f.resultado){
+        const r=f.resultado,gn=r.ganador==="A"?f.a.nombre:r.ganador==="B"?f.b.nombre:r.ganador==="X"?"Empate":"Sin resultado";
+        h+='<div class="res">Resultado: <b>'+esc(gn)+'</b>'+(r.metodo?' · '+esc(MLBL[r.metodo]||r.metodo):'')+(r.detalle?' · '+esc(r.detalle):'')+'</div>';}
+      h+='</div>';}
+    h+='</div>';}
+  box.innerHTML=h;
+  box.querySelectorAll(".ob").forEach(b=>{if(b.disabled)return;
+    b.onclick=()=>{const hit=findFight(b.dataset.ft);if(hit)toggleSel(hit.ev,hit.f,b.dataset.mer,b.dataset.pk);};});
+  box.querySelectorAll("[data-tg]").forEach(b=>b.onclick=()=>{S.abiertos[b.dataset.tg]=!S.abiertos[b.dataset.tg];renderPeleas()});}
+
+/* ---------- tarjeta de boleto ---------- */
+function tarjetaApuesta(b,r,titulo){
+  let cu=1;for(const s of (b.sel||[]))cu*=Number(s.cuota)||1;
+  const st=STL[r.estado]||STL.pendiente;
+  let h='<div class="bt"><div class="bt-h"><span class="t">'+titulo+'</span><span class="st '+st[0]+'">'+st[1]+'</span></div>';
+  (b.sel||[]).forEach((s,i)=>{
+    const e=(r.legs||[])[i],cl=e==="gana"?"g":e==="pierde"?"l":e==="anula"?"a":"";
+    h+='<div class="leg '+cl+'"><span class="dot"></span><span style="flex:1;min-width:0"><div>'+esc(s.etq)+
+       '</div><div class="sub">'+esc(s.sub)+'</div></span><span class="cq">'+n2(s.cuota)+'</span></div>';});
+  h+='<div class="bt-f"><span>Importe<b>'+money(b.importe)+S.liga.moneda+'</b></span><span>'+
+     ((b.sel||[]).length>1?"Cuota total":"Cuota")+'<b>'+n2(cu)+'</b></span>'+
+     '<span class="'+(r.estado==="ganada"?"win":"")+'" style="margin-left:auto;text-align:right">'+
+     (r.estado==="pendiente"?"Posible retorno<b>"+money(b.importe*cu)+S.liga.moneda+"</b>":"Retorno<b>"+money(r.retorno)+S.liga.moneda+"</b>")+
+     '</span></div></div>';
+  return h;}
+
+/* ---------- mis boletos ---------- */
+function renderApuestas(){
+  const seg=$("#segBet"),fils=[["pend","Pendientes"],["res","Resueltas"],["todas","Todas"]];
+  seg.innerHTML=fils.map(f=>'<button data-f="'+f[0]+'" aria-pressed="'+(S.betFil===f[0])+'">'+f[1]+'</button>').join("");
+  seg.querySelectorAll("button").forEach(b=>b.onclick=()=>{S.betFil=b.dataset.f;renderApuestas()});
+  const me=yo(),bs=betsDe(me).slice().sort((a,b)=>new Date(b.ts)-new Date(a.ts));
+  const out=[];
+  for(const b of bs){const r=resolBet(b);
+    if(S.betFil==="pend"&&r.estado!=="pendiente")continue;
+    if(S.betFil==="res"&&r.estado==="pendiente")continue;
+    out.push([b,r]);}
+  const box=$("#listaApuestas");
+  const pre=S.slip.length?'<button class="btn" id="verBoleto" style="margin:10px 0 14px">Ver mi boleto ('+S.slip.length+')</button>':"";
+  const wire=()=>{const v=$("#verBoleto");if(v)v.onclick=abrirSheet;
+    box.querySelectorAll("[data-bo]").forEach(b=>b.onclick=()=>borrarBoleto(b.dataset.bo));
+    box.querySelectorAll("[data-ed]").forEach(b=>b.onclick=()=>editarBoleto(b.dataset.ed));};
+  if(!out.length){box.innerHTML=pre+'<div class="empty"><div class="big">🎟️</div><div>Aquí no hay nada todavía.</div>'+
+    '<div style="font-size:12px;margin-top:6px">Ve a Peleas y toca una cuota.</div></div>';wire();return;}
+  let h="";
+  for(const [b,r] of out){
+    h+=tarjetaApuesta(b,r,((b.sel.length>1?"Combinada · "+b.sel.length:"Simple")+" · "+esc(fCorta(b.ts)))+
+      (destapada(b)?"":' · <span style="color:var(--amb)">tapado</span>'));
+    if(r.estado==="pendiente"){
+      h+= editableBoleto(b)
+        ? '<div style="display:flex;gap:8px;margin:-4px 0 12px"><button class="btn sec" data-ed="'+esc(b.id)+'" style="padding:9px">Editar</button><button class="btn dgr" data-bo="'+esc(b.id)+'" style="padding:9px">Borrar</button></div>'
+        : '<div style="margin:-4px 0 12px;font-size:11.5px;color:var(--tx3)">Mercado cerrado: ya no se puede tocar.</div>';}}
+  box.innerHTML=pre+h;wire();}
+
+async function borrarBoleto(id){
+  const me=yo(),b=betsDe(me).find(x=>x.id===id); if(!b)return;
+  if(!editableBoleto(b))return alertBox("Ese mercado ya está cerrado: el boleto no se puede borrar.");
+  if(!(await confirmar2("¿Borrar este boleto de "+money(b.importe)+S.liga.moneda+"? Se te devuelve el dinero.")))return;
+  const {error}=await sb.rpc("borrar_apuesta",{p_id:id});
+  if(error)return alertBox(error.message||"No se pudo borrar el boleto.");
+  if(S.editando===id)S.editando=null;
+  await cargar();}
+
+function editarBoleto(id){
+  const me=yo(),b=betsDe(me).find(x=>x.id===id); if(!b)return;
+  if(!editableBoleto(b))return alertBox("Ese mercado ya está cerrado: el boleto no se puede editar.");
+  let fuera=0;const nuevo=[];
+  for(const s of b.sel){
+    const h=findFight(s.fid);
+    if(!h||cerrada(h.ev,h.f)){fuera++;continue;}
+    const c=cuotaDe(h.ev,h.f,s.mercado,s.pick);
+    if(!(Number(c)>1)){fuera++;continue;}
+    nuevo.push({fid:s.fid,mercado:s.mercado,pick:s.pick,cuota:Number(c),
+      etq:etiqueta(h.f,s.mercado,s.pick),sub:subtexto(h.ev,h.f)});}
+  if(!nuevo.length)return alertBox("Ninguna de esas selecciones sigue abierta.");
+  S.slip=nuevo;S.editando=id;S.slipModo=nuevo.length>1?"combi":"simple";
+  $("#shStake").value=b.importe;
+  renderSlip();renderPeleas();abrirSheet();
+  if(fuera)setTimeout(()=>alertBox("He quitado "+fuera+" selección(es) porque su mercado ya cerró."),400);}
+
+/* ---------- liga ---------- */
+function fila(x,i,saldo,benef,sub,meses){
+  const nm=nombreDe(x.j),me=x.j.id===S.uid;
+  const right = saldo!=null
+    ? '<div class="a num">'+money(saldo)+S.liga.moneda+'</div><div class="d num '+(benef>0?"up":benef<0?"dn":"fl")+'">'+sgn(benef)+'</div>'
+    : '<div class="a num">'+(meses||0)+'</div><div class="d num '+(benef>0?"up":benef<0?"dn":"fl")+'">'+sgn(benef)+S.liga.moneda+'</div>';
+  return '<div class="rw '+(me?"me ":"")+"p"+(i+1)+'"><div class="pos">'+(i+1)+'</div>'+
+    '<div class="av" style="background:'+col(x.j.id)+'">'+esc(ini(nm))+'</div>'+
+    '<div class="who"><div class="n">'+esc(nm)+(me?' <span style="color:var(--tx3);font-size:11px">· tú</span>':'')+
+    '</div><div class="s">'+esc(sub)+'</div></div><div class="amt">'+right+'</div></div>';}
+
+function renderLiga(){
+  const seg=$("#segLiga"),fils=[["mes","Mes"],["gen","General"],["muro","Muro"]];
+  seg.innerHTML=fils.map(f=>'<button data-f="'+f[0]+'" aria-pressed="'+(S.ligaFil===f[0])+'">'+f[1]+'</button>').join("");
+  seg.querySelectorAll("button").forEach(b=>b.onclick=()=>{S.ligaFil=b.dataset.f;renderLiga()});
+  const box=$("#contLiga");let h="";
+  if(S.ligaFil==="mes"){
+    const ms=mesesActivos();
+    h+='<div class="lg-h"><h2>Clasificación</h2><select id="selMes" style="padding:7px 10px;border-radius:9px;background:var(--card);border:1px solid var(--line)">'+
+       ms.map(m=>'<option value="'+m+'"'+(m===S.mesVista?" selected":"")+'>'+esc(mesNom(m))+'</option>').join("")+'</select></div>';
+    const r=ranking(S.mesVista);
+    h+=r.length?'<div class="tbl">'+r.map((x,i)=>fila(x,i,x.s.saldo,x.s.benef,
+        x.s.nG+"G · "+x.s.nL+"P"+(x.s.nP?" · "+x.s.nP+" en juego":""))).join("")+'</div>'
+      :'<div class="empty"><div class="big">🏆</div>Todavía no hay nadie.</div>';
+    h+='<div class="note">Cada mes todos volvéis a <b>'+money(S.liga.bancoInicial)+S.liga.moneda+'</b>. El acumulado histórico se guarda en <b>General</b>.</div>';
+  }else if(S.ligaFil==="gen"){
+    h+='<div class="lg-h"><h2>General histórica</h2></div>';
+    const g=general();
+    h+=g.length?'<div class="tbl">'+g.map((x,i)=>fila(x,i,null,x.s.benef,
+        x.meses+(x.meses===1?" mes ganado":" meses ganados"),x.meses)).join("")+'</div>'
+      :'<div class="empty"><div class="big">📊</div>Sin histórico todavía.</div>';
+    h+='<div class="note">Orden: <b>meses ganados</b> y, a igualdad, <b>beneficio total</b> de toda la liga.</div>';
+  }else{
+    h+='<div class="lg-h"><h2>Qué apuesta cada uno</h2></div>';
+    const feed=[];
+    for(const j of S.jugadores) for(const b of betsDe(j)) feed.push({j,b});
+    feed.sort((a,b)=>new Date(b.b.ts)-new Date(a.b.ts));
+    const vis=feed.slice(0,40);
+    h+='<div class="note">Los boletos de los demás salen a la luz <b>cuando cierra el mercado</b> de todas sus peleas. Hasta entonces nadie puede copiarte.</div>';
+    const ocul=[];
+    for(const j of S.jugadores){
+      if(j.id===S.uid)continue;
+      const r=S.resumen[j.id];
+      if(r&&Number(r.n_pendientes)>0)ocul.push({j,n:Number(r.n_pendientes),imp:Number(r.importe_pendiente)});}
+    if(ocul.length)h+='<div class="tbl" style="margin-bottom:12px">'+ocul.map(o=>
+      '<div class="rw"><div class="pos">🔒</div><div class="av" style="background:'+col(o.j.id)+'">'+esc(ini(nombreDe(o.j)))+'</div>'+
+      '<div class="who"><div class="n">'+esc(nombreDe(o.j))+'</div><div class="s">'+o.n+(o.n===1?" boleto tapado":" boletos tapados")+'</div></div>'+
+      '<div class="amt"><div class="a num">'+money(o.imp)+S.liga.moneda+'</div><div class="d fl">en juego</div></div></div>').join("")+'</div>';
+    if(!vis.length)h+='<div class="empty" style="padding:26px"><div class="big">🔒</div>Todo tapado hasta que cierren los mercados.</div>';
+    for(const x of vis){const r=resolBet(x.b),mio=x.j.id===S.uid;
+      h+=tarjetaApuesta(x.b,r,esc(nombreDe(x.j))+" · "+(x.b.sel.length>1?"combinada de "+x.b.sel.length:"simple")+" · "+esc(fCorta(x.b.ts))+
+        ((mio&&!destapada(x.b))?' · <span style="color:var(--amb)">solo lo ves tú</span>':""));}}
+  box.innerHTML=h;
+  const sm=$("#selMes");if(sm)sm.onchange=()=>{S.mesVista=sm.value;renderLiga();renderHeader();};}
+
+/* ---------- admin ---------- */
+function renderAdmin(){
+  const box=$("#contAdmin");
+  if(!S.esAdmin){box.innerHTML='<div class="empty"><div class="big">🔒</div><div>Solo el organizador de la liga puede abrir el panel.</div>'+
+    '<div style="font-size:12px;margin-top:6px">Las cuotas y los resultados solo los puede tocar él.</div></div>';return;}
+  const evs=S.eventos.slice().sort((a,b)=>new Date(b.fecha)-new Date(a.fecha));
+  let h='<div class="box"><h3>Nuevo evento</h3><div class="hint">Una velada: UFC, WOW, una cartelera de boxeo…</div>'+
+    '<div class="fld"><label>Nombre</label><input id="aEvN" placeholder="UFC 336"></div>'+
+    '<div class="g2"><div class="fld"><label>Promotora</label><input id="aEvP" placeholder="UFC"></div>'+
+    '<div class="fld"><label>Disciplina</label><select id="aEvD"><option value="mma">MMA</option><option value="boxeo">Boxeo</option><option value="kickboxing">Kickboxing</option></select></div></div>'+
+    '<div class="g2"><div class="fld"><label>Fecha y hora (cierre)</label><input id="aEvF" type="datetime-local"></div>'+
+    '<div class="fld"><label>Lugar</label><input id="aEvL" placeholder="Madrid Arena"></div></div>'+
+    '<button class="btn" id="aEvGo">Crear evento</button><div class="ok hide" id="aEvOk">Evento creado.</div></div>';
+
+  if(evs.length){
+    h+='<div class="box"><h3>Añadir pelea</h3><div class="hint">Mete solo el ganador: los métodos se calculan solos.</div>'+
+      '<div class="fld"><label>Evento</label><select id="aFtE">'+evs.map(e=>'<option value="'+esc(e.id)+'">'+esc(e.nombre)+'</option>').join("")+'</select></div>'+
+      '<div class="g2"><div class="fld"><label>Luchador A</label><input id="aFtA"></div><div class="fld"><label>Récord A</label><input id="aFtAR" placeholder="17-0"></div></div>'+
+      '<div class="g2"><div class="fld"><label>Luchador B</label><input id="aFtB"></div><div class="fld"><label>Récord B</label><input id="aFtBR" placeholder="20-4"></div></div>'+
+      '<div class="fld"><label>Categoría</label><input id="aFtC" placeholder="Peso ligero"></div>'+
+      '<div class="g3"><div class="fld"><label>Cuota A</label><input id="aFtCA" type="number" step="0.01" inputmode="decimal"></div>'+
+      '<div class="fld"><label>Cuota B</label><input id="aFtCB" type="number" step="0.01" inputmode="decimal"></div>'+
+      '<div class="fld"><label>Empate</label><input id="aFtCX" type="number" step="0.01" inputmode="decimal"></div></div>'+
+      '<div class="g2"><div class="fld"><label>¿Título?</label><select id="aFtT"><option value="">No</option><option value="1">Sí</option></select></div>'+
+      '<div class="fld"><label>Origen cuota</label><select id="aFtS"><option value="casa">Casa de apuestas</option><option value="estimada">Estimada</option></select></div></div>'+
+      '<button class="btn" id="aFtGo">Añadir pelea</button><div class="ok hide" id="aFtOk">Pelea añadida.</div></div>';
+
+    for(const ev of evs){
+      const peleas=ev.peleas||[];
+      h+='<div class="box"><h3>'+esc(ev.nombre)+'</h3><div class="hint">'+esc(fFecha(ev.fecha))+' · '+peleas.length+' pelea'+(peleas.length===1?"":"s")+'</div>';
+      for(const f of peleas){
+        const done=!!f.resultado;
+        h+='<div class="adm-ft"><span class="nm">'+esc(f.a.nombre)+' vs '+esc(f.b.nombre)+
+          (done?'<div style="font-size:11px;color:var(--grn)">'+esc(f.resultado.ganador==="A"?f.a.nombre:f.resultado.ganador==="B"?f.b.nombre:"Empate")+
+                (f.resultado.metodo?" · "+esc(MLBL[f.resultado.metodo]||""):"")+'</div>'
+               :'<div style="font-size:11px;color:var(--tx3)">'+n2(f.cuotaA)+' / '+n2(f.cuotaB)+'</div>')+
+          '</span><button class="mini" data-rs="'+esc(f.id)+'">'+(done?"Cambiar":"Resolver")+'</button>'+
+          '<button class="mini" data-dl="'+esc(f.id)+'" style="color:var(--red)">✕</button></div>';}
+      if(!peleas.length)h+='<div class="hint" style="margin:0">Sin peleas aún.</div>';
+      h+='<button class="btn dgr" data-de="'+esc(ev.id)+'" style="margin-top:12px">Borrar evento</button></div>';}}
+
+  h+='<div class="box"><h3>Ajustes de la liga</h3><div class="hint">Cambiar el banco afecta a todas las clasificaciones.</div>'+
+    '<div class="fld"><label>Nombre de la liga</label><input id="aLgN" value="'+esc(S.liga.nombre)+'"></div>'+
+    '<div class="g3"><div class="fld"><label>Banco mensual</label><input id="aLgB" type="number" step="10" value="'+esc(S.liga.bancoInicial)+'"></div>'+
+    '<div class="fld"><label>Apuesta máx.</label><input id="aLgM" type="number" step="10" value="'+esc(S.liga.apuestaMax)+'"></div>'+
+    '<div class="fld"><label>Moneda</label><input id="aLgC" value="'+esc(S.liga.moneda)+'" maxlength="3"></div></div>'+
+    '<div class="fld"><label>Tope por jornada (% del patrimonio)</label><input id="aLgJ" type="number" step="5" min="0" max="100" value="'+esc(S.liga.topeJornadaPct)+'"></div>'+
+    '<div class="hint" style="margin:-4px 0 12px">Una jornada va de lunes a domingo. 0 = sin tope.</div>'+
+    '<button class="btn sec" id="aLgGo">Guardar ajustes</button><div class="ok hide" id="aLgOk">Guardado.</div></div>';
+  box.innerHTML=h;wireAdmin();}
+
+function wireAdmin(){
+  const g=id=>{const e=$(id);return e?String(e.value||"").trim():""};
+  const ok=id=>{const e=$(id);if(e){e.classList.remove("hide");setTimeout(()=>e.classList.add("hide"),2200);}};
+  const ev=$("#aEvGo"); if(ev)ev.onclick=async()=>{
+    const nm=g("#aEvN");if(!nm)return alertBox("Ponle nombre al evento.");
+    const f=g("#aEvF");if(!f)return alertBox("Falta la fecha y hora de cierre.");
+    const {error}=await sb.from("eventos").insert({nombre:nm,promotora:g("#aEvP")||"—",
+      disciplina:g("#aEvD")||"mma",fecha:new Date(f).toISOString(),lugar:g("#aEvL")});
+    if(error)return alertBox(error.message);
+    ["#aEvN","#aEvP","#aEvL"].forEach(s=>{if($(s))$(s).value=""});ok("#aEvOk");await cargar();};
+  const ft=$("#aFtGo"); if(ft)ft.onclick=async()=>{
+    const eid=g("#aFtE"),na=g("#aFtA"),nb=g("#aFtB"),ca=parseFloat(g("#aFtCA")),cb=parseFloat(g("#aFtCB")),cx=parseFloat(g("#aFtCX"));
+    if(!eid||!na||!nb||!(ca>1)||!(cb>1))return alertBox("Hacen falta los dos nombres y las dos cuotas (mayores que 1).");
+    const row={evento_id:eid,a_nombre:na,a_record:g("#aFtAR"),b_nombre:nb,b_record:g("#aFtBR"),
+      categoria:g("#aFtC"),cuota_a:ca,cuota_b:cb,titulo:!!g("#aFtT"),
+      fuente:g("#aFtS")==="estimada"?"estimada":"casa"};
+    if(cx>1)row.cuota_x=cx;
+    const {error}=await sb.from("peleas").insert(row);
+    if(error)return alertBox(error.message);
+    ["#aFtA","#aFtAR","#aFtB","#aFtBR","#aFtCA","#aFtCB","#aFtCX"].forEach(s=>{if($(s))$(s).value=""});
+    ok("#aFtOk");await cargar();};
+  document.querySelectorAll("[data-rs]").forEach(b=>b.onclick=()=>resolver(b.dataset.rs));
+  document.querySelectorAll("[data-dl]").forEach(b=>b.onclick=async()=>{
+    if(!(await confirmar2("¿Borrar esta pelea? Las apuestas que la incluyan se quedan sin ella.")))return;
+    const {error}=await sb.from("peleas").delete().eq("id",b.dataset.dl);
+    if(error)return alertBox(error.message);await cargar();});
+  document.querySelectorAll("[data-de]").forEach(b=>b.onclick=async()=>{
+    if(!(await confirmar2("¿Borrar el evento entero y todas sus peleas?")))return;
+    const {error}=await sb.from("eventos").delete().eq("id",b.dataset.de);
+    if(error)return alertBox(error.message);await cargar();});
+  const lg=$("#aLgGo"); if(lg)lg.onclick=async()=>{
+    const {error}=await sb.from("config").update({nombre:g("#aLgN")||"Liga Combate",
+      banco_inicial:parseFloat(g("#aLgB"))||1000,apuesta_max:parseFloat(g("#aLgM"))||0,
+      moneda:g("#aLgC")||"€",tope_jornada_pct:Math.max(0,Math.min(100,parseFloat(g("#aLgJ"))||0))}).eq("id",true);
+    if(error)return alertBox(error.message);ok("#aLgOk");await cargar();};}
+
+function resolver(fid){
+  const hit=findFight(fid);if(!hit)return;
+  const f=hit.f,tres=Number(f.cuotaX)>1;
+  const d=document.createElement("div");d.className="sheet on";
+  d.innerHTML='<div class="bd"></div><div class="pn"><div class="pn-in"><div class="grab"></div>'+
+    '<h2 style="font-size:19px;margin-bottom:4px">Resolver pelea</h2>'+
+    '<div style="font-size:12px;color:var(--tx3);margin-bottom:14px">'+esc(f.a.nombre)+' vs '+esc(f.b.nombre)+'</div>'+
+    '<div class="fld"><label>Ganador</label><select id="rG"><option value="A">'+esc(f.a.nombre)+'</option><option value="B">'+esc(f.b.nombre)+'</option>'+
+    (tres?'<option value="X">Empate</option>':'')+'<option value="NC">Sin resultado (anular)</option></select></div>'+
+    '<div class="fld"><label>Método</label><select id="rM"><option value="KO">KO/TKO</option><option value="SUB">Sumisión</option><option value="DEC">Decisión</option></select></div>'+
+    '<div class="fld"><label>Detalle (opcional)</label><input id="rD" placeholder="R2 3:41"></div>'+
+    '<button class="btn" data-go="1">Guardar resultado</button></div></div>';
+  document.body.appendChild(d);
+  d.querySelector(".bd").onclick=()=>d.remove();
+  d.querySelector("[data-go]").onclick=async()=>{
+    const gn=d.querySelector("#rG").value,mt=d.querySelector("#rM").value,dt=d.querySelector("#rD").value;
+    const row=(gn==="NC")?{res_ganador:"NC",res_metodo:null,res_detalle:""}
+            :(gn==="X") ?{res_ganador:"X",res_metodo:null,res_detalle:dt}
+                        :{res_ganador:gn,res_metodo:mt,res_detalle:dt};
+    const {error}=await sb.from("peleas").update(row).eq("id",fid);
+    if(error)return alertBox(error.message);
+    d.remove();await cargar();};}
+
+/* ---------- ayuda ---------- */
+function renderAyuda(){
+  $("#contAyuda").innerHTML=
+   '<div class="hp"><h3>Cómo va esto</h3>'+
+   '<p>Casa de apuestas <b>ficticia</b>, solo peleas. No se mueve dinero real: lo único que se juega es el orgullo.</p>'+
+   '<ul><li>Cada mes empiezas con <b>'+money(S.liga.bancoInicial)+S.liga.moneda+'</b>.</li>'+
+   '<li>Apuestas <b>simples</b> o <b>combinadas</b> (se multiplican las cuotas y tienen que acertar todas).</li>'+
+   '<li>Mercados: <b>ganador</b> y <b>ganador + método</b>. En boxeo también <b>empate</b>.</li>'+
+   '<li><b>Jornada:</b> de lunes a domingo. En cada una solo puedes gastar el <b>'+pctJornada()+'% de tu patrimonio</b>; si vas ganando, tu tope sube.</li>'+
+   '<li>Cada boleto cuenta en la jornada de <b>sus peleas</b>, no del día que lo haces.</li>'+
+   '<li>Puedes <b>editar o borrar</b> un boleto mientras el mercado siga abierto.</li>'+
+   '<li>Los mercados se cierran solos cuando empieza el evento.</li></ul></div>'+
+   '<div class="hp"><h3>La liga</h3><ul>'+
+   '<li><b>Mes:</b> ranking por saldo del mes. Al cambiar de mes, todos a cero.</li>'+
+   '<li><b>General:</b> meses ganados y, a igualdad, beneficio total.</li>'+
+   '<li><b>Muro:</b> los boletos de cada uno. Los de los demás no se ven hasta que cierra el mercado.</li></ul></div>'+
+   '<div class="hp"><h3>Tu perfil</h3>'+
+   '<div class="fld"><label>Tu apodo en la liga</label><input id="apN" maxlength="24" placeholder="Tu nombre de guerra"></div>'+
+   '<button class="btn sec" id="apGo">Guardar apodo</button><div class="ok hide" id="apOk">Guardado.</div>'+
+   '<div style="font-size:12px;color:var(--tx3);margin-top:14px">Sesión: '+esc(S.email||"")+'</div>'+
+   '<button class="btn sec" id="salir" style="margin-top:8px">Cerrar sesión</button></div>';
+  const me=yo(),inp=$("#apN"); if(inp&&me&&me.apodo)inp.value=me.apodo;
+  const b=$("#apGo"); if(b)b.onclick=async()=>{
+    const v=String(inp.value||"").trim().slice(0,24);
+    const {error}=await sb.from("jugadores").update({apodo:v}).eq("id",S.uid);
+    if(error)return alertBox(error.message);
+    const o=$("#apOk");o.classList.remove("hide");setTimeout(()=>o.classList.add("hide"),2000);
+    await cargar();};
+  const sal=$("#salir"); if(sal)sal.onclick=async()=>{await sb.auth.signOut();location.reload()};}
+
+/* ---------- navegación ---------- */
+const ICO={peleas:'<path d="M4 13V7a2 2 0 0 1 2-2h7a5 5 0 0 1 5 5v3"/><path d="M4 13h14a2 2 0 0 1 2 2v2a3 3 0 0 1-3 3H8a4 4 0 0 1-4-4z"/>',
+ apuestas:'<path d="M4 7h16v4a2 2 0 0 0 0 4v3H4v-3a2 2 0 0 0 0-4z"/><path d="M12 8v8" stroke-dasharray="2 2"/>',
+ liga:'<path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M12 14v4"/><path d="M8 21h8"/>',
+ admin:'<circle cx="12" cy="12" r="3"/><path d="M12 3v3m0 12v3M3 12h3m12 0h3M5.6 5.6l2.1 2.1m8.6 8.6 2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/>',
+ ayuda:'<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.7"/><path d="M12 17h.01"/>'};
+function renderNav(){
+  const tabs=[["peleas","Peleas"],["apuestas","Boletos"],["liga","Liga"]];
+  if(S.esAdmin)tabs.push(["admin","Admin"]);
+  tabs.push(["ayuda","Cómo va"]);
+  const me=yo(),np=me?stats(me,null).nP:0;
+  $("#nav").innerHTML=tabs.map(t=>'<button data-t="'+t[0]+'" aria-pressed="'+(S.tab===t[0])+'"><svg viewBox="0 0 24 24">'+ICO[t[0]]+'</svg>'+
+    (t[0]==="apuestas"&&np?'<span class="bdg">'+np+'</span>':'')+'<span>'+t[1]+'</span></button>').join("");
+  $("#nav").querySelectorAll("button").forEach(b=>b.onclick=()=>{S.tab=b.dataset.t;renderNav();renderTab();window.scrollTo(0,0)});}
+function renderTab(){
+  for(const v of ["Peleas","Apuestas","Liga","Admin","Ayuda"])$("#v"+v).classList.toggle("hide",S.tab!==v.toLowerCase());
+  if(S.tab==="peleas")renderPeleas();
+  else if(S.tab==="apuestas")renderApuestas();
+  else if(S.tab==="liga")renderLiga();
+  else if(S.tab==="admin")renderAdmin();
+  else renderAyuda();}
+function renderHeader(){
+  $("#hdLiga").textContent=S.liga.nombre||"Liga Combate";
+  const me=yo(),mk=mesKey(new Date());
+  $("#hdSaldo").textContent=money(me?stats(me,mk).disp:(Number(S.liga.bancoInicial)||1000))+S.liga.moneda;
+  $("#hdMes").textContent=mesNom(mk);}
+function renderAll(){renderHeader();renderNav();renderTab();renderSlip();}
+
+/* ---------- login ---------- */
+function pantallaLogin(msg){
+  $("#boot").classList.add("hide");$("#app").classList.add("hide");
+  document.querySelector(".nav").classList.add("hide");
+  const g=$("#gate");g.classList.remove("hide");
+  g.innerHTML='<div style="padding:48px 4px 20px;text-align:center"><div style="font-size:40px">🥊</div>'+
+    '<h2 style="font-size:24px;margin:10px 0 6px">Liga Combate</h2>'+
+    '<div style="font-size:13.5px;color:var(--tx2);max-width:340px;margin:0 auto 22px">Entra con tu correo. Te mandamos un enlace y listo: sin contraseñas.</div></div>'+
+    '<div class="box" style="max-width:380px;margin:0 auto">'+
+    '<div class="fld"><label>Tu correo</label><input id="lgMail" type="email" inputmode="email" autocomplete="email" placeholder="tu@correo.com"></div>'+
+    '<button class="btn" id="lgGo">Enviarme el enlace</button>'+
+    '<div id="lgMsg" style="font-size:13px;margin-top:12px;color:var(--tx2)">'+(msg?esc(msg):"")+'</div></div>';
+  $("#lgGo").onclick=async()=>{
+    const mail=String($("#lgMail").value||"").trim();
+    if(!mail||!mail.includes("@")){$("#lgMsg").textContent="Pon un correo válido.";return;}
+    $("#lgGo").disabled=true;$("#lgMsg").textContent="Enviando…";
+    const {error}=await sb.auth.signInWithOtp({email:mail,options:{emailRedirectTo:location.href.split("#")[0]}});
+    $("#lgGo").disabled=false;
+    $("#lgMsg").textContent=error?(error.message||"No se pudo enviar el enlace.")
+      :"Listo. Mira tu correo y abre el enlace desde este mismo móvil.";};}
+
+/* ---------- arranque ---------- */
+async function init(){
+  const {data:{session}}=await sb.auth.getSession();
+  if(!session){pantallaLogin();return;}
+  S.uid=session.user.id;S.email=session.user.email;
+  $("#gate").classList.add("hide");
+  document.querySelector(".nav").classList.remove("hide");
+  $("#app").classList.remove("hide");$("#boot").classList.add("hide");
+  await cargar();}
+
+sb.auth.onAuthStateChange((ev)=>{ if(ev==="SIGNED_IN"&&!S.uid)init(); });
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&S.uid)cargar()});
+
+/* ---------- eventos del boleto ---------- */
+$("#sbGo").onclick=abrirSheet;
+$("#shBd").onclick=cerrarSheet;
+$("#shX").onclick=cerrarSheet;
+$("#shClear").onclick=()=>{S.slip=[];S.editando=null;renderSlip();renderPeleas();cerrarSheet()};
+$("#shTog").querySelectorAll("button").forEach(b=>b.onclick=()=>{S.slipModo=b.dataset.m;renderSlip()});
+$("#shStake").oninput=calcSheet;
+document.querySelectorAll(".quick button").forEach(b=>b.onclick=()=>{
+  const q=b.dataset.q,inp=$("#shStake"),me=yo();
+  if(q==="all"){
+    const disp=dispMio(),n=(S.slipModo==="simple"&&S.slip.length>1)?S.slip.length:1;
+    let max=Number(S.liga.apuestaMax)||Infinity;
+    if(me&&pctJornada()){const k=semSlip(S.slip);
+      max=Math.min(max,Math.max(0,presupuesto(me)-gastadoJornada(me,k,S.editando)));}
+    inp.value=Math.max(0,Math.floor(Math.min(disp/n,max/n)));
+  }else inp.value=(parseFloat(inp.value)||0)+parseFloat(q);
+  calcSheet();});
+$("#shGo").onclick=confirmar;
+
+init();
