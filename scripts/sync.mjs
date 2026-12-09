@@ -65,9 +65,15 @@ export function norm(s) {
   return String(s || "").normalize("NFD").replace(/\p{Diacritic}/gu, "")
     .toLowerCase().replace(/[^a-z0-9ñ ]/g, " ").replace(/\s+/g, " ").trim();
 }
+export const apellido = s => { const t = norm(s).split(" "); return t[t.length - 1] || ""; };
 export function mismaPelea(p, a, b) {
   const pa = norm(p.a_nombre), pb = norm(p.b_nombre), na = norm(a), nb = norm(b);
-  return (pa === na && pb === nb) || (pa === nb && pb === na);
+  if ((pa === na && pb === nb) || (pa === nb && pb === na)) return true;
+  // Los feeds escriben los nombres de pila como les da la gana ("Sergei"/"Sergey",
+  // "Christopher"/"Chris"), pero el apellido suele coincidir.
+  const qa = apellido(p.a_nombre), qb = apellido(p.b_nombre), ra = apellido(a), rb = apellido(b);
+  if (!qa || !qb || qa === qb) return false;
+  return (qa === ra && qb === rb) || (qa === rb && qb === ra);
 }
 
 /* ---------------- agrupar combates en veladas ----------------
@@ -125,6 +131,22 @@ export function agruparEnVeladas(bouts, huecoHoras = HUECO_HORAS) {
     });
   }
   return [...porId.values()].sort((a, b) => new Date(a.fecha) - new Date(b.fecha));
+}
+
+// Las casas abren mercados hipotéticos ("¿y si pelea X contra Y?") que el feed
+// devuelve como si fueran combates. Se detectan porque un mismo luchador
+// aparece dos veces la misma noche, cosa que no pasa en la vida real.
+// No hay forma de saber cuál es el bueno, así que se quitan todos y se avisa.
+export function limpiaDuplicados(v) {
+  const veces = new Map();
+  for (const b of v.bouts) for (const n of [apellido(b.a), apellido(b.b)])
+    veces.set(n, (veces.get(n) || 0) + 1);
+  const repetidos = new Set([...veces].filter(([, n]) => n > 1).map(([n]) => n));
+  if (!repetidos.size) return v;
+  const buenos = v.bouts.filter(b => !repetidos.has(apellido(b.a)) && !repetidos.has(apellido(b.b)));
+  const fuera = v.bouts.length - buenos.length;
+  if (fuera) log(`  ! ${v.nombre}: ignoro ${fuera} combate(s) imposibles (alguien pelearía dos veces)`);
+  return { ...v, bouts: buenos };
 }
 
 /* ---------------- The Odds API ---------------- */
@@ -212,13 +234,13 @@ export async function sincronizar() {
   if (!bouts.length) { log("nada que hacer"); return; }
 
   // 3. estado actual en la base de datos
-  const eventosDb = await db("/eventos?select=id,ext_id,fecha,nombre_manual");
+  const eventosDb = await db("/eventos?select=id,nombre,ext_id,fecha,nombre_manual");
   const peleasDb  = await db("/peleas?select=id,ext_id,evento_id,a_nombre,b_nombre,cuota_a,cuota_b,cuota_x,res_ganador,ausencias");
   const porExtEv  = new Map(eventosDb.filter(e => e.ext_id).map(e => [e.ext_id, e]));
   const porExtPe  = new Map(peleasDb.filter(p => p.ext_id).map(p => [p.ext_id, p]));
   const porEvId   = new Map(eventosDb.map(e => [e.id, e]));
 
-  const veladas = agruparEnVeladas(bouts);
+  const veladas = agruparEnVeladas(bouts).map(limpiaDuplicados);
   log(`veladas detectadas: ${veladas.length}`);
 
   let nuevasV = 0, nuevasP = 0, cambios = 0;
@@ -259,6 +281,7 @@ export async function sincronizar() {
         log(`  = velada existente: ${ev.nombre}`);
       }
     }
+    if (!v.bouts.length) continue;
     if (!ev) {
       if (SECO) {
         log(`  [seco] velada nueva: ${v.nombre} (${v.bouts.length} combates, ${v.fecha})`);
