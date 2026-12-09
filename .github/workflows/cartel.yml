@@ -1,0 +1,29 @@
+# Lee las carteleras de las webs oficiales (ufc.com y wowmma.com)
+# y mete los combates nuevos en la base de datos.
+# Nunca toca las cuotas ni las peleas metidas a mano.
+name: Actualizar carteleras
+
+on:
+  schedule:
+    - cron: "43 7 * * *"       # una vez al día, 08:43 hora de Madrid
+  workflow_dispatch:
+    inputs:
+      seco:
+        description: "Prueba en seco: mira y cuenta, pero no escribe nada"
+        type: boolean
+        default: true
+
+jobs:
+  carteleras:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Leer ufc.com y wowmma.com
+        env:
+          SUPABASE_URL:         ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          SECO:                 ${{ inputs.seco && '1' || '0' }}
+        run: node scripts/cartel.mjs
