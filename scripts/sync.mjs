@@ -20,6 +20,10 @@ const AUSENCIAS_MAX = Number(process.env.AUSENCIAS_MAX || 3);
 const PREFIJO       = "oddsapi:";
 const HUECO_HORAS   = 8;        // separación que parte una velada en dos
 const DIAS_VISTA    = Number(process.env.DIAS_VISTA || 45);
+// Cuántas casas tienen que ofrecer un combate para considerarlo real.
+// Los combates de verdad los cotizan 10-15 casas; los inventados ("¿y si
+// pelearan McGregor y Masvidal?") solo los abren una o dos.
+const MIN_CASAS     = Number(process.env.MIN_CASAS || 5);
 const SECO          = process.env.DRY_RUN === "1";
 
 // Deportes que se traen de la API.
@@ -160,15 +164,18 @@ async function odds(path, params = {}) {
   return r.json();
 }
 
-export function boutDesdeEvento(ev) {
+export function boutDesdeEvento(ev, minCasas = MIN_CASAS) {
   const precios = {};                     // nombre -> [cuotas]
+  let casas = 0;
   for (const bk of ev.bookmakers || []) {
     const m = (bk.markets || []).find(x => x.key === "h2h");
     if (!m) continue;
+    casas++;
     for (const o of m.outcomes || []) {
       (precios[o.name] = precios[o.name] || []).push(Number(o.price));
     }
   }
+  if (casas < minCasas) return null;      // mercado de fantasía, fuera
   const cuotaA = mediana(precios[ev.home_team] || []);
   const cuotaB = mediana(precios[ev.away_team] || []);
   const empate = mediana(precios["Draw"] || []);
@@ -212,7 +219,7 @@ export async function sincronizar() {
   log("deportes:", deportes.join(", ") || "(ninguno activo)");
 
   // 2. combates con cuotas
-  const bouts = [];
+  const bouts = []; let descartados = 0;
   for (const key of deportes) {
     let evs = [];
     try {
@@ -220,9 +227,10 @@ export async function sincronizar() {
         regions: REGION, markets: "h2h", oddsFormat: "decimal"
       });
     } catch (e) { log("  aviso:", e.message); continue; }
-    for (const ev of evs) { const b = boutDesdeEvento(ev); if (b) bouts.push(b); }
+    for (const ev of evs) { const b = boutDesdeEvento(ev); if (b) bouts.push(b); else descartados++; }
   }
-  log(`combates con mercado: ${bouts.length}`);
+  log(`combates con mercado real: ${bouts.length}`);
+  if (descartados) log(`  (${descartados} descartados: menos de ${MIN_CASAS} casas los ofrecen, suelen ser combates inventados)`);
 
   // Fuera lo que esté a más de DIAS_VISTA días: hay combates anunciados
   // con diez meses de antelación y no pintan nada en la liga todavía.
