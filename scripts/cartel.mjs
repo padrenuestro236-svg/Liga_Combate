@@ -111,9 +111,16 @@ function fechaUFC(html, slug) {
   const mes = MESES_EN.findIndex(x => x.toLowerCase() === m[1].toLowerCase());
   if (mes < 0) return null;
   const dia = Date.UTC(Number(m[3]), mes, Number(m[2]));
+  let base = dia;
+  // ufc.com/events solo lista veladas que están por venir: si sale una fecha
+  // ya pasada, es que el año viene mal escrito en la página. Le sumo un año.
+  if (base < Date.now() - 2 * 864e5) {
+    log(`  ojo: la página decía ${new Date(base).toISOString().slice(0,10)}, que ya pasó. Le sumo un año.`);
+    base = Date.UTC(Number(m[3]) + 1, mes, Number(m[2]));
+  }
   const ts = [...html.matchAll(/data-timestamp="(\d{9,10})"/g)].map(x => Number(x[1]) * 1000)
-    .filter(t => t > dia - 12 * 36e5 && t < dia + 48 * 36e5);
-  return new Date(ts.length ? Math.min(...ts) : dia + 20 * 36e5);
+    .filter(t => t > base - 12 * 36e5 && t < base + 48 * 36e5);
+  return new Date(ts.length ? Math.min(...ts) : base + 20 * 36e5);
 }
 
 function nombreUFC(html, slug) {
@@ -216,7 +223,13 @@ async function veladaWOW(slug) {
   log(`  fecha:  ${fecha ? fecha.toISOString() : "NO ENCONTRADA"}`);
   log(`  peleas: ${peleas.length}  (${pro} profesionales, ${peleas.length - pro} Academy)`);
   if (!peleas.length) log("  muestra:", muestra(html, "wow-result-fight-element"));
-  if (!fecha) log("  muestra de dónde debería estar la fecha:", muestra(html, "20", 400));
+  // diagnóstico: todas las fechas que aparecen en la página, con lo que las rodea
+  const cand = [...limpia(html).matchAll(/(\d{1,2})\s*(?:de\s+)?(ene|feb|mar|abr|may|jun|jul|ago|sep|oct|nov|dic)[a-zñ]*\.?\s*(?:de\s+)?(20\d{2})/gi)];
+  log(`  fechas que aparecen en la página: ${cand.length}`);
+  for (const c of cand.slice(0, 5)) {
+    const t = limpia(html);
+    log(`     "${c[0]}"  ->  ...${t.slice(Math.max(0, c.index - 90), c.index + 60)}...`);
+  }
   return { nombre, fecha, peleas, promotora: "WOW FC", ext: "wow:" + slug };
 }
 
@@ -289,10 +302,24 @@ async function main() {
     if (v && v.fecha && v.fecha.getTime() < limite && v.fecha.getTime() > Date.now() - 2 * 864e5) todas.push(v);
     else if (v) log("  fuera de plazo o sin fecha: la salto");
   }
+  const wows = [];
   for (const s of await eventosWOW()) {
     const v = await veladaWOW(s);
-    if (v && v.fecha && v.fecha.getTime() < limite && v.fecha.getTime() > Date.now() - 2 * 864e5) todas.push(v);
-    else if (v) log("  ya pasada, fuera de plazo o sin fecha: la salto");
+    if (v) wows.push({ ...v, num: Number((s.match(/\d+/) || [0])[0]) });
+  }
+  // Si dos veladas dicen la misma fecha, esa fecha es el cartel de "próximo evento"
+  // que la web repite en todas las páginas. Entonces solo vale la de número más alto.
+  const porFecha = {};
+  for (const v of wows) if (v.fecha) (porFecha[v.fecha.toISOString().slice(0,10)] ||= []).push(v);
+  for (const [dia, lista] of Object.entries(porFecha)) {
+    if (lista.length < 2) continue;
+    const buena = lista.reduce((x, y) => (y.num > x.num ? y : x));
+    log(`\n  ${lista.length} veladas del WOW dicen la misma fecha (${dia}): me quedo solo con ${buena.nombre}`);
+    for (const v of lista) if (v !== buena) v.fecha = null;
+  }
+  for (const v of wows) {
+    if (v.fecha && v.fecha.getTime() < limite && v.fecha.getTime() > Date.now() - 2 * 864e5) todas.push(v);
+    else log(`  ${v.nombre}: ya pasada, fuera de plazo o sin fecha fiable. La salto.`);
   }
 
   log("\n================ RESUMEN ================");
