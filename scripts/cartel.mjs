@@ -17,6 +17,7 @@ const CAB = {
 };
 
 const log = (...a) => console.log(...a);
+const norm = s => (s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z ]/g, " ").replace(/\s+/g, " ").trim();
 const ENTIDADES = { amp:"&", quot:'"', apos:"'", nbsp:" ", ntilde:"ñ", Ntilde:"Ñ", ccedil:"ç", Ccedil:"Ç",
   aacute:"á", eacute:"é", iacute:"í", oacute:"ó", uacute:"ú", uuml:"ü",
   Aacute:"Á", Eacute:"É", Iacute:"Í", Oacute:"Ó", Uacute:"Ú", Uuml:"Ü",
@@ -74,6 +75,7 @@ function peleasUFC(html) {
     const nombres = [...b.matchAll(/c-listing-fight__corner-given-name[^>]*>([^<]*)<[\s\S]{0,200}?c-listing-fight__corner-family-name[^>]*>([^<]*)</g)]
       .map(m => limpia(m[1] + " " + m[2]));
     if (nombres.length < 2) continue;
+    if (norm(nombres[0]) === norm(nombres[1])) { log(`  descarto pelea mal leída: ${nombres[0]} vs ${nombres[1]}`); continue; }
     const cls = limpia((b.match(/c-listing-fight__class-text[^>]*>([^<]*)</) || [])[1] || "");
     const peso = pesoEn(cls);
     out.push({
@@ -96,14 +98,38 @@ async function eventosUFC() {
   return slugs.slice(0, 6);
 }
 
+const MESES_EN = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+
+// La fecha buena está en la descripción ("... On December 12, 2026").
+// Los data-timestamp de la página incluyen fechas de artículos viejos, así que
+// solo me quedo con los que caen en ese día, y de esos el más temprano = arranque.
+function fechaUFC(html, slug) {
+  const desc = (html.match(/<meta (?:property|name)="(?:og:)?description" content="([^"]*)"/) || [])[1] || "";
+  let m = limpia(desc).match(/On ([A-Z][a-z]+) (\d{1,2}), (\d{4})/);
+  if (!m) m = (slug || "").match(/(january|february|march|april|may|june|july|august|september|october|november|december)-(\d{1,2})-(\d{4})/i);
+  if (!m) return null;
+  const mes = MESES_EN.findIndex(x => x.toLowerCase() === m[1].toLowerCase());
+  if (mes < 0) return null;
+  const dia = Date.UTC(Number(m[3]), mes, Number(m[2]));
+  const ts = [...html.matchAll(/data-timestamp="(\d{9,10})"/g)].map(x => Number(x[1]) * 1000)
+    .filter(t => t > dia - 12 * 36e5 && t < dia + 48 * 36e5);
+  return new Date(ts.length ? Math.min(...ts) : dia + 20 * 36e5);
+}
+
+function nombreUFC(html, slug) {
+  const desc = limpia((html.match(/<meta (?:property|name)="(?:og:)?description" content="([^"]*)"/) || [])[1] || "");
+  const m = desc.match(/Of (UFC [^,]+?),\s+Live/i) || desc.match(/(UFC [^,]+?),\s+Live/i);
+  if (m) return limpia(m[1]);
+  const t = limpia((html.match(/<meta property="og:title" content="([^"]*)"/) || [])[1] || "").replace(/\s*\|\s*UFC\s*$/i, "");
+  return t || slug;
+}
+
 async function veladaUFC(slug) {
   log(`\n--- UFC: ${slug} ---`);
   const html = await bajar("https://www.ufc.com/event/" + slug);
   if (!html) return null;
-  const ts = [...html.matchAll(/data-timestamp="(\d{9,10})"/g)].map(m => Number(m[1]) * 1000).filter(Boolean);
-  const fecha = ts.length ? new Date(Math.min(...ts)) : null;
-  const nombre = limpia((html.match(/<meta property="og:title" content="([^"]*)"/) || [])[1] || slug)
-    .replace(/\s*\|\s*UFC\s*$/i, "");
+  const fecha = fechaUFC(html, slug);
+  const nombre = nombreUFC(html, slug);
   const peleas = peleasUFC(html);
   log(`  nombre: ${nombre}`);
   log(`  fecha:  ${fecha ? fecha.toISOString() : "NO ENCONTRADA"}`);
@@ -129,9 +155,10 @@ function peleasWOW(html) {
   for (const [k, ini] of inicios.entries()) {
     const fin = k + 1 < inicios.length ? inicios[k + 1] : Math.min(html.length, ini + 9000);
     const b = html.slice(ini, fin);
-    const nom = limpia((b.match(/wow-fight-name[^>]*>([^<]*)</) || [])[1] || "");
+    const nom = limpia((b.match(/wow-fight-name[^>]*>([\s\S]*?)<\/h3>/) || [])[1] || "");
     const par = nom.split(/\s+vs\.?\s+/i);
     if (par.length !== 2 || !par[0] || !par[1]) continue;
+    if (norm(par[0]) === norm(par[1])) { log(`  descarto pelea mal leída: ${nom}`); continue; }
     const peso = pesoEn(limpia(b));
     const tab = pestana(ini);
     out.push({
@@ -157,17 +184,40 @@ async function eventosWOW() {
   return [...slugs].slice(0, 6);
 }
 
+const MESES_ES = ["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
+
+function fechaWOW(html) {
+  const t = limpia(html);
+  // "12 de diciembre de 2026" / "12 DICIEMBRE 2026" / "12 dic 2026"
+  let m = t.match(/(\d{1,2})\s*(?:de\s+)?(ene|feb|mar|abr|may|jun|jul|ago|sep|oct|nov|dic)[a-zñ]*\.?\s*(?:de\s+)?(20\d{2})/i);
+  if (m) {
+    const mes = MESES_ES.findIndex(x => x.slice(0, 3) === m[2].toLowerCase().slice(0, 3));
+    if (mes >= 0) return new Date(Date.UTC(Number(m[3]), mes, Number(m[1]), 18));
+  }
+  m = t.match(/(\d{1,2})[\/.-](\d{1,2})[\/.-](20\d{2})/);
+  if (m) return new Date(Date.UTC(Number(m[3]), Number(m[2]) - 1, Number(m[1]), 18));
+  return null;
+}
+
+function nombreWOW(slug) {
+  return slug.split("-").map(x => /^\d+$/.test(x) ? x : x.charAt(0).toUpperCase() + x.slice(1))
+    .join(" ").replace(/^Wow/i, "WOW");
+}
+
 async function veladaWOW(slug) {
   log(`\n--- WOW: ${slug} ---`);
   const html = await bajar("https://www.wowmma.com/wow-events/" + slug);
   if (!html) return null;
-  const nombre = limpia((html.match(/<meta property="og:title" content="([^"]*)"/) || [])[1] || slug);
+  const nombre = nombreWOW(slug);
+  const fecha = fechaWOW(html);
   const peleas = peleasWOW(html);
   const pro = peleas.filter(p => !p.academy).length;
   log(`  nombre: ${nombre}`);
+  log(`  fecha:  ${fecha ? fecha.toISOString() : "NO ENCONTRADA"}`);
   log(`  peleas: ${peleas.length}  (${pro} profesionales, ${peleas.length - pro} Academy)`);
   if (!peleas.length) log("  muestra:", muestra(html, "wow-result-fight-element"));
-  return { nombre, fecha: null, peleas, promotora: "WOW FC", ext: "wow:" + slug };
+  if (!fecha) log("  muestra de dónde debería estar la fecha:", muestra(html, "20", 400));
+  return { nombre, fecha, peleas, promotora: "WOW FC", ext: "wow:" + slug };
 }
 
 // =====================================================================
@@ -184,7 +234,6 @@ async function sb(ruta, opts = {}) {
   return t ? JSON.parse(t) : [];
 }
 
-const norm = s => (s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z ]/g, " ").replace(/\s+/g, " ").trim();
 const apellido = s => { const t = norm(s).split(" "); return t[t.length - 1] || ""; };
 const misma = (x, y) => {
   const a1 = norm(x.a), b1 = norm(x.b), a2 = norm(y.a_nombre), b2 = norm(y.b_nombre);
@@ -242,7 +291,8 @@ async function main() {
   }
   for (const s of await eventosWOW()) {
     const v = await veladaWOW(s);
-    if (v) todas.push(v);
+    if (v && v.fecha && v.fecha.getTime() < limite && v.fecha.getTime() > Date.now() - 2 * 864e5) todas.push(v);
+    else if (v) log("  ya pasada, fuera de plazo o sin fecha: la salto");
   }
 
   log("\n================ RESUMEN ================");
