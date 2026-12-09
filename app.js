@@ -57,12 +57,17 @@ function metodos(f,ev){
 function findFight(fid){
   for(const e of S.eventos) for(const f of (e.peleas||[])) if(f.id===fid) return {ev:e,f:f};
   return null;}
+function cierreDe(ev,f){ return (f&&f.cierre)||ev.fecha; }
 function cerrada(ev,f){ if(f.resultado)return true;
-  const d=new Date(ev.fecha); return !isNaN(d)&&d.getTime()<=Date.now();}
-function evEstado(ev){const d=new Date(ev.fecha);if(isNaN(d))return "prox";
+  const d=new Date(cierreDe(ev,f)); return !isNaN(d)&&d.getTime()<=Date.now();}
+function conMercado(f){ return Number(f.cuotaA)>1 && Number(f.cuotaB)>1; }
+function evEstado(ev){
   const ps=ev.peleas||[],res=ps.filter(f=>f.resultado).length;
   if(ps.length&&res===ps.length)return "fin";
-  return d.getTime()<=Date.now()?"curso":"prox";}
+  const alguna=ps.some(f=>cerrada(ev,f));
+  if(alguna)return "curso";
+  const d=new Date(ev.fecha);
+  return (!isNaN(d)&&d.getTime()<=Date.now())?"curso":"prox";}
 function etiqueta(f,mer,pick){
   if(mer==="ganador")return "Gana "+(pick==="A"?f.a.nombre:pick==="B"?f.b.nombre:"empate");
   const p=pick.split("-");return (p[0]==="A"?f.a.nombre:f.b.nombre)+" por "+(MLBL[p[1]]||p[1]);}
@@ -154,8 +159,11 @@ async function cargar(){
       id:e.id,nombre:e.nombre,promotora:e.promotora,disciplina:e.disciplina,fecha:e.fecha,lugar:e.lugar,
       peleas:(e.peleas||[]).sort((a,b)=>(a.orden-b.orden)).map(p=>({
         id:p.id,a:{nombre:p.a_nombre,record:p.a_record},b:{nombre:p.b_nombre,record:p.b_record},
-        categoria:p.categoria,cuotaA:Number(p.cuota_a),cuotaB:Number(p.cuota_b),
-        cuotaX:p.cuota_x==null?null:Number(p.cuota_x),titulo:p.titulo,fuente:p.fuente,
+        categoria:p.categoria,
+        cuotaA:p.cuota_a==null?null:Number(p.cuota_a),
+        cuotaB:p.cuota_b==null?null:Number(p.cuota_b),
+        cuotaX:p.cuota_x==null?null:Number(p.cuota_x),
+        cierre:p.cierre||null,titulo:p.titulo,fuente:p.fuente,
         resultado:p.res_ganador?{ganador:p.res_ganador,metodo:p.res_metodo,detalle:p.res_detalle}:null}))
     }));
 
@@ -192,7 +200,7 @@ function toggleSel(ev,f,mer,pick){
   renderSlip();renderPeleas();}
 function slipCuota(){let c=1;for(const s of S.slip)c*=Number(s.cuota)||1;return c}
 function semSlip(sels){let t=0;
-  for(const s of sels){const h=findFight(s.fid);if(h){const d=new Date(h.ev.fecha);if(!isNaN(d))t=Math.max(t,d.getTime())}}
+  for(const s of sels){const h=findFight(s.fid);if(h){const d=new Date(cierreDe(h.ev,h.f));if(!isNaN(d))t=Math.max(t,d.getTime())}}
   return semKey(t||Date.now());}
 
 function renderSlip(){
@@ -305,7 +313,7 @@ function renderPeleas(){
       '<div class="meta">'+esc(ev.promotora||"")+' · '+esc(fFecha(ev.fecha))+(ev.lugar?' · '+esc(ev.lugar):'')+'</div></div></div>';
     if(!peleas.length)h+='<div class="note">Cartelera por confirmar.</div>';
     for(const f of peleas){
-      const cer=cerrada(ev,f),mk=metodos(f,ev),open=!!S.abiertos[f.id],tres=Number(f.cuotaX)>1;
+      const cer=cerrada(ev,f),mk=conMercado(f)?metodos(f,ev):null,open=!!S.abiertos[f.id],tres=Number(f.cuotaX)>1;
       h+='<div class="ft"><div class="ft-top"><span class="ft-cat">'+esc(f.categoria||"")+'</span><span>'+
          (f.titulo?'<span class="pill ttl">título</span> ':'')+
          (f.fuente==="estimada"?'<span class="pill est">cuota estimada</span>':'')+'</span></div>';
@@ -317,8 +325,13 @@ function renderPeleas(){
         return '<button class="ob" aria-pressed="'+enSlip(f.id,mer,pick)+'" '+(cer?'disabled':'')+
           ' data-ft="'+esc(f.id)+'" data-mer="'+mer+'" data-pk="'+esc(pick)+'">'+
           '<span class="k">'+esc(kk)+'</span><span class="o">'+n2(cu)+'</span></button>';};
-      h+='<div class="odds '+(tres?"c3":"c2")+'">'+ob("ganador","A",f.cuotaA,f.a.nombre)+
-         (tres?ob("ganador","X",f.cuotaX,"Empate"):"")+ob("ganador","B",f.cuotaB,f.b.nombre)+'</div>';
+      if(!conMercado(f)){
+        h+='<div class="odds" style="grid-template-columns:1fr"><div class="ob" style="opacity:.7;cursor:default">'+
+           '<span class="k">Mercado por abrir</span><span class="o" style="font-size:13px;color:var(--tx3)">sin cuotas todavía</span></div></div>';
+      }else{
+        h+='<div class="odds '+(tres?"c3":"c2")+'">'+ob("ganador","A",f.cuotaA,f.a.nombre)+
+           (tres?ob("ganador","X",f.cuotaX,"Empate"):"")+ob("ganador","B",f.cuotaB,f.b.nombre)+'</div>';
+      }
       if(mk&&!cer){
         h+='<button class="mtog" data-tg="'+esc(f.id)+'">Ganador + método<span>'+(open?"▲":"▼")+'</span></button>';
         if(open){
@@ -478,7 +491,7 @@ function renderAdmin(){
     '<button class="btn" id="aEvGo">Crear evento</button><div class="ok hide" id="aEvOk">Evento creado.</div></div>';
 
   if(evs.length){
-    h+='<div class="box"><h3>Añadir pelea</h3><div class="hint">Mete solo el ganador: los métodos se calculan solos.</div>'+
+    h+='<div class="box"><h3>Añadir pelea</h3><div class="hint">Mete solo el ganador: los métodos se calculan solos. Puedes dejar las cuotas vacías y ponerlas luego.</div>'+
       '<div class="fld"><label>Evento</label><select id="aFtE">'+evs.map(e=>'<option value="'+esc(e.id)+'">'+esc(e.nombre)+'</option>').join("")+'</select></div>'+
       '<div class="g2"><div class="fld"><label>Luchador A</label><input id="aFtA"></div><div class="fld"><label>Récord A</label><input id="aFtAR" placeholder="17-0"></div></div>'+
       '<div class="g2"><div class="fld"><label>Luchador B</label><input id="aFtB"></div><div class="fld"><label>Récord B</label><input id="aFtBR" placeholder="20-4"></div></div>'+
@@ -498,8 +511,10 @@ function renderAdmin(){
         h+='<div class="adm-ft"><span class="nm">'+esc(f.a.nombre)+' vs '+esc(f.b.nombre)+
           (done?'<div style="font-size:11px;color:var(--grn)">'+esc(f.resultado.ganador==="A"?f.a.nombre:f.resultado.ganador==="B"?f.b.nombre:"Empate")+
                 (f.resultado.metodo?" · "+esc(MLBL[f.resultado.metodo]||""):"")+'</div>'
-               :'<div style="font-size:11px;color:var(--tx3)">'+n2(f.cuotaA)+' / '+n2(f.cuotaB)+'</div>')+
-          '</span><button class="mini" data-rs="'+esc(f.id)+'">'+(done?"Cambiar":"Resolver")+'</button>'+
+               :'<div style="font-size:11px;color:'+(conMercado(f)?'var(--tx3)">'+n2(f.cuotaA)+' / '+n2(f.cuotaB):'var(--amb)">sin cuota')+
+                (f.cierre?' · cierra '+esc(fCorta(f.cierre)):'')+'</div>')+
+          '</span><button class="mini" data-cu="'+esc(f.id)+'">Cuotas</button>'+
+          '<button class="mini" data-rs="'+esc(f.id)+'">'+(done?"Cambiar":"Resolver")+'</button>'+
           '<button class="mini" data-dl="'+esc(f.id)+'" style="color:var(--red)">✕</button></div>';}
       if(!peleas.length)h+='<div class="hint" style="margin:0">Sin peleas aún.</div>';
       h+='<button class="btn dgr" data-de="'+esc(ev.id)+'" style="margin-top:12px">Borrar evento</button></div>';}}
@@ -526,15 +541,18 @@ function wireAdmin(){
     ["#aEvN","#aEvP","#aEvL"].forEach(s=>{if($(s))$(s).value=""});ok("#aEvOk");await cargar();};
   const ft=$("#aFtGo"); if(ft)ft.onclick=async()=>{
     const eid=g("#aFtE"),na=g("#aFtA"),nb=g("#aFtB"),ca=parseFloat(g("#aFtCA")),cb=parseFloat(g("#aFtCB")),cx=parseFloat(g("#aFtCX"));
-    if(!eid||!na||!nb||!(ca>1)||!(cb>1))return alertBox("Hacen falta los dos nombres y las dos cuotas (mayores que 1).");
+    if(!eid||!na||!nb)return alertBox("Hacen falta los nombres de los dos luchadores.");
+    if((ca&&!(ca>1))||(cb&&!(cb>1)))return alertBox("Las cuotas tienen que ser mayores que 1.");
+    if((ca>1)!==(cb>1))return alertBox("Pon las dos cuotas o ninguna.");
     const row={evento_id:eid,a_nombre:na,a_record:g("#aFtAR"),b_nombre:nb,b_record:g("#aFtBR"),
-      categoria:g("#aFtC"),cuota_a:ca,cuota_b:cb,titulo:!!g("#aFtT"),
+      categoria:g("#aFtC"),cuota_a:ca>1?ca:null,cuota_b:cb>1?cb:null,titulo:!!g("#aFtT"),
       fuente:g("#aFtS")==="estimada"?"estimada":"casa"};
     if(cx>1)row.cuota_x=cx;
     const {error}=await sb.from("peleas").insert(row);
     if(error)return alertBox(error.message);
     ["#aFtA","#aFtAR","#aFtB","#aFtBR","#aFtCA","#aFtCB","#aFtCX"].forEach(s=>{if($(s))$(s).value=""});
     ok("#aFtOk");await cargar();};
+  document.querySelectorAll("[data-cu]").forEach(b=>b.onclick=()=>editarCuotas(b.dataset.cu));
   document.querySelectorAll("[data-rs]").forEach(b=>b.onclick=()=>resolver(b.dataset.rs));
   document.querySelectorAll("[data-dl]").forEach(b=>b.onclick=async()=>{
     if(!(await confirmar2("¿Borrar esta pelea? Las apuestas que la incluyan se quedan sin ella.")))return;
@@ -549,6 +567,42 @@ function wireAdmin(){
       banco_inicial:parseFloat(g("#aLgB"))||1000,apuesta_max:parseFloat(g("#aLgM"))||0,
       moneda:g("#aLgC")||"€",tope_jornada_pct:Math.max(0,Math.min(100,parseFloat(g("#aLgJ"))||0))}).eq("id",true);
     if(error)return alertBox(error.message);ok("#aLgOk");await cargar();};}
+
+function editarCuotas(fid){
+  const hit=findFight(fid); if(!hit)return;
+  const f=hit.f, box=f.cierre?new Date(f.cierre):null;
+  const local=d=>{ if(!d||isNaN(d))return "";
+    const p=n=>String(n).padStart(2,"0");
+    return d.getFullYear()+"-"+p(d.getMonth()+1)+"-"+p(d.getDate())+"T"+p(d.getHours())+":"+p(d.getMinutes()); };
+  const d=document.createElement("div");d.className="sheet on";
+  d.innerHTML='<div class="bd"></div><div class="pn"><div class="pn-in"><div class="grab"></div>'+
+    '<h2 style="font-size:19px;margin-bottom:4px">Cuotas y cierre</h2>'+
+    '<div style="font-size:12px;color:var(--tx3);margin-bottom:14px">'+esc(f.a.nombre)+' vs '+esc(f.b.nombre)+'</div>'+
+    '<div class="g3"><div class="fld"><label>'+esc(f.a.nombre.split(" ").slice(-1)[0])+'</label>'+
+      '<input id="cuA" type="number" step="0.01" inputmode="decimal" value="'+(f.cuotaA>1?n2(f.cuotaA):"")+'"></div>'+
+    '<div class="fld"><label>'+esc(f.b.nombre.split(" ").slice(-1)[0])+'</label>'+
+      '<input id="cuB" type="number" step="0.01" inputmode="decimal" value="'+(f.cuotaB>1?n2(f.cuotaB):"")+'"></div>'+
+    '<div class="fld"><label>Empate</label><input id="cuX" type="number" step="0.01" inputmode="decimal" value="'+(f.cuotaX>1?n2(f.cuotaX):"")+'"></div></div>'+
+    '<div class="fld"><label>Cierra esta pelea</label><input id="cuC" type="datetime-local" value="'+local(box)+'"></div>'+
+    '<div class="hint" style="margin:-4px 0 12px">Si lo dejas vacío, cierra con el resto de la velada.</div>'+
+    '<button class="btn" data-go="1">Guardar</button>'+
+    '<button class="btn sec" data-vaciar="1" style="margin-top:8px">Quitar las cuotas</button></div></div>';
+  document.body.appendChild(d);
+  d.querySelector(".bd").onclick=()=>d.remove();
+  const guardar=async(vaciar)=>{
+    const a=parseFloat(d.querySelector("#cuA").value), b=parseFloat(d.querySelector("#cuB").value);
+    const x=parseFloat(d.querySelector("#cuX").value), c=d.querySelector("#cuC").value;
+    if(!vaciar){
+      if(!(a>1)||!(b>1))return alertBox("Las dos cuotas tienen que ser mayores que 1.");
+    }
+    const row=vaciar?{cuota_a:null,cuota_b:null,cuota_x:null}
+                    :{cuota_a:a,cuota_b:b,cuota_x:x>1?x:null};
+    row.cierre = c ? new Date(c).toISOString() : null;
+    const {error}=await sb.from("peleas").update(row).eq("id",fid);
+    if(error)return alertBox(error.message);
+    d.remove(); await cargar();};
+  d.querySelector("[data-go]").onclick=()=>guardar(false);
+  d.querySelector("[data-vaciar]").onclick=()=>guardar(true);}
 
 function resolver(fid){
   const hit=findFight(fid);if(!hit)return;
