@@ -35,7 +35,7 @@ const S={uid:null,email:null,esAdmin:false,
   liga:{nombre:"Liga Combate",bancoInicial:1000,apuestaMax:250,moneda:"€",topeJornadaPct:25},
   eventos:[],jugadores:[],resumen:{},
   tab:"peleas",evFil:"prox",betFil:"pend",ligaFil:"mes",mesVista:mesKey(new Date()),
-  slip:[],slipModo:"combi",abiertos:{},editando:null,cargando:false};
+  slip:[],slipModo:"combi",abiertos:{},evAbiertos:{},editando:null,cargando:false};
 
 const MLBL={KO:"KO/TKO",SUB:"Sumisión",DEC:"Decisión"};
 const STL={pendiente:["p","En juego"],ganada:["g","Ganada"],perdida:["l","Perdida"],anulada:["a","Anulada"]};
@@ -306,11 +306,20 @@ function renderPeleas(){
     (S.esAdmin?'<div style="font-size:12px;margin-top:6px">Añádelos desde Admin.</div>':'')+'</div>';return;}
 
   let h=ban;
-  for(const ev of evs){
+  for(const [iEv,ev] of evs.entries()){
     const st=evEstado(ev),peleas=ev.peleas||[];
-    h+='<div class="ev"><div class="ev-h"><div class="bar"></div><div style="flex:1;min-width:0">'+
+    // la primera velada viene abierta; las demás, cerradas hasta que las toques
+    const abierta=S.evAbiertos[ev.id]!==undefined?S.evAbiertos[ev.id]:(iEv===0);
+    const conCuota=peleas.filter(f=>conMercado(f)&&!cerrada(ev,f)).length;
+    const resum=peleas.length?peleas.length+(peleas.length===1?" pelea":" peleas")+
+      (conCuota?" · "+conCuota+" con cuota":" · sin cuotas aún"):"cartelera por confirmar";
+    h+='<div class="ev"><div class="ev-h" role="button" tabindex="0" data-ev="'+esc(ev.id)+'" '+
+      'aria-expanded="'+abierta+'" style="cursor:pointer"><div class="bar"></div><div style="flex:1;min-width:0">'+
       '<h2>'+esc(ev.nombre)+' '+(st==="curso"?'<span class="pill live">en juego</span>':st==="fin"?'<span class="pill done">final</span>':'')+'</h2>'+
-      '<div class="meta">'+esc(ev.promotora||"")+' · '+esc(fFecha(ev.fecha))+(ev.lugar?' · '+esc(ev.lugar):'')+'</div></div></div>';
+      '<div class="meta">'+esc(ev.promotora||"")+' · '+esc(fFecha(ev.fecha))+(ev.lugar?' · '+esc(ev.lugar):'')+'</div>'+
+      '<div class="meta" style="color:var(--tx3)">'+esc(resum)+'</div></div>'+
+      '<div style="font-size:15px;color:var(--tx3);padding:0 2px 0 8px;align-self:center">'+(abierta?"▲":"▼")+'</div></div>';
+    if(!abierta){h+='</div>';continue;}
     if(!peleas.length)h+='<div class="note">Cartelera por confirmar.</div>';
     for(const f of peleas){
       const cer=cerrada(ev,f),mk=conMercado(f)?metodos(f,ev):null,open=!!S.abiertos[f.id],tres=Number(f.cuotaX)>1;
@@ -349,7 +358,13 @@ function renderPeleas(){
   box.innerHTML=h;
   box.querySelectorAll(".ob").forEach(b=>{if(b.disabled)return;
     b.onclick=()=>{const hit=findFight(b.dataset.ft);if(hit)toggleSel(hit.ev,hit.f,b.dataset.mer,b.dataset.pk);};});
-  box.querySelectorAll("[data-tg]").forEach(b=>b.onclick=()=>{S.abiertos[b.dataset.tg]=!S.abiertos[b.dataset.tg];renderPeleas()});}
+  box.querySelectorAll("[data-tg]").forEach(b=>b.onclick=()=>{S.abiertos[b.dataset.tg]=!S.abiertos[b.dataset.tg];renderPeleas()});
+  box.querySelectorAll("[data-ev]").forEach((b,i)=>{
+    const abre=()=>{const id=b.dataset.ev;
+      const ahora=S.evAbiertos[id]!==undefined?S.evAbiertos[id]:(i===0);
+      S.evAbiertos[id]=!ahora;renderPeleas();};
+    b.onclick=abre;
+    b.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();abre();}};});}
 
 /* ---------- tarjeta de boleto ---------- */
 function tarjetaApuesta(b,r,titulo){
