@@ -17,6 +17,7 @@ const CAB = {
 };
 
 const log = (...a) => console.log(...a);
+const AUSENCIAS_MAX = Number(process.env.AUSENCIAS_MAX || 3);
 const norm = s => (s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z ]/g, " ").replace(/\s+/g, " ").trim();
 const ENTIDADES = { amp:"&", quot:'"', apos:"'", nbsp:" ", ntilde:"ñ", Ntilde:"Ñ", ccedil:"ç", Ccedil:"Ç",
   aacute:"á", eacute:"é", iacute:"í", oacute:"ó", uacute:"ú", uuml:"ü",
@@ -254,6 +255,12 @@ const misma = (x, y) => {
   return (par(a1, a2) && par(b1, b2)) || (par(a1, b2) && par(b1, a2));
 };
 
+// escribe de verdad, o solo cuenta lo que haría si estamos en seco
+async function escribe(ruta, opts, queHaria) {
+  if (SECO) { log(`  [en seco] ${queHaria}`); return [{}]; }
+  return sb(ruta, opts);
+}
+
 async function guardar(velada) {
   if (!velada || !velada.peleas.length) return;
   const evs = await sb(`eventos?select=id,nombre,promotora,fecha,ext_id`);
@@ -268,27 +275,75 @@ async function guardar(velada) {
   }
   if (!ev) {
     if (!velada.fecha) { log(`  sin fecha y sin velada previa: no la creo`); return; }
+    if (SECO) { log(`  [en seco] crearía la velada "${velada.nombre}" con sus ${velada.peleas.length} peleas`); return; }
     [ev] = await sb("eventos", { method: "POST", body: JSON.stringify({
       nombre: velada.nombre, promotora: velada.promotora, disciplina: "mma",
       fecha: velada.fecha.toISOString(), ext_id: velada.ext }) });
     log(`  velada creada: ${ev.nombre}`);
   } else {
     log(`  velada existente: ${ev.nombre}`);
-    if (!ev.ext_id) await sb(`eventos?id=eq.${ev.id}`, { method: "PATCH", body: JSON.stringify({ ext_id: velada.ext }) });
+    if (!ev.ext_id) await escribe(`eventos?id=eq.${ev.id}`,
+      { method: "PATCH", body: JSON.stringify({ ext_id: velada.ext }) },
+      `le pondría el código ${velada.ext}`);
   }
 
-  const hay = await sb(`peleas?evento_id=eq.${ev.id}&select=id,a_nombre,b_nombre,ext_id,orden`);
+  const hay = await sb(`peleas?evento_id=eq.${ev.id}&select=id,a_nombre,b_nombre,ext_id,orden,ausencias,res_ganador`);
+
+  // ---------- 1. peleas nuevas ----------
   let nuevas = 0;
   for (const [n, p] of velada.peleas.entries()) {
     if (hay.some(h => misma(p, h))) continue;
-    await sb("peleas", { method: "POST", body: JSON.stringify({
+    await escribe("peleas", { method: "POST", body: JSON.stringify({
       evento_id: ev.id, a_nombre: p.a, b_nombre: p.b,
       categoria: p.categoria || null, titulo: !!p.titulo,
       orden: velada.peleas.length - n, fuente: "casa",
-      ext_id: `${velada.ext}#${norm(p.a).replace(/ /g, "-")}-${norm(p.b).replace(/ /g, "-")}` }) });
+      ext_id: `${velada.ext}#${norm(p.a).replace(/ /g, "-")}-${norm(p.b).replace(/ /g, "-")}` }) },
+      `metería: ${p.a} vs ${p.b}`);
     nuevas++;
   }
-  log(`  peleas nuevas metidas: ${nuevas} (ya estaban ${velada.peleas.length - nuevas})`);
+  log(`  peleas nuevas: ${nuevas} (ya estaban ${velada.peleas.length - nuevas})`);
+
+  // ---------- 2. peleas que se han caído del cartel ----------
+  // Solo toco las que metió este robot. Las que has puesto tú a mano no
+  // las cuenta: si tú la has metido, tú decides cuándo quitarla.
+  const prefijo = velada.ext + "#";
+  const mias = hay.filter(h => (h.ext_id || "").startsWith(prefijo) && !h.res_ganador);
+  const futura = ev.fecha && new Date(ev.fecha).getTime() > Date.now();
+
+  if (velada.peleas.length < 3) {
+    log(`  solo he leído ${velada.peleas.length} peleas: no me fío, no anulo nada`);
+  } else if (!futura) {
+    log(`  velada ya empezada: no anulo nada`);
+  } else {
+    let anuladas = 0, vigiladas = 0, vueltas = 0;
+    for (const h of mias) {
+      const sigue = velada.peleas.some(p => misma(p, h));
+      const n = Number(h.ausencias || 0);
+      if (sigue) {
+        if (n > 0) {
+          await escribe(`peleas?id=eq.${h.id}`, { method: "PATCH", body: JSON.stringify({ ausencias: 0 }) },
+            `ha vuelto al cartel: ${h.a_nombre} vs ${h.b_nombre}`);
+          vueltas++;
+        }
+        continue;
+      }
+      const n2 = n + 1;
+      if (n2 >= AUSENCIAS_MAX) {
+        await escribe(`peleas?id=eq.${h.id}`, { method: "PATCH", body: JSON.stringify({
+          res_ganador: "NC", res_detalle: "Combate caído del cartel", ausencias: n2 }) },
+          `ANULARÍA: ${h.a_nombre} vs ${h.b_nombre}`);
+        log(`  ✕ anulada: ${h.a_nombre} vs ${h.b_nombre}`);
+        anuladas++;
+      } else {
+        await escribe(`peleas?id=eq.${h.id}`, { method: "PATCH", body: JSON.stringify({ ausencias: n2 }) },
+          `la pondría en observación (${n2}/${AUSENCIAS_MAX}): ${h.a_nombre} vs ${h.b_nombre}`);
+        log(`  ? ya no aparece (${n2}/${AUSENCIAS_MAX}): ${h.a_nombre} vs ${h.b_nombre}`);
+        vigiladas++;
+      }
+    }
+    if (anuladas || vigiladas || vueltas)
+      log(`  caídas: ${anuladas} anuladas, ${vigiladas} en observación, ${vueltas} recuperadas`);
+  }
 }
 
 // =====================================================================
@@ -328,8 +383,7 @@ async function main() {
     for (const p of v.peleas) log(`   ${p.a}  vs  ${p.b}${p.categoria ? "   [" + p.categoria + "]" : ""}${p.titulo ? " *título*" : ""}`);
   }
 
-  if (SECO) { log("\nEn seco: no he escrito nada."); return; }
-  log("\n================ GUARDANDO ================");
+  log(SECO ? "\n========== LO QUE HARÍA (sin tocar nada) ==========" : "\n================ GUARDANDO ================");
   for (const v of todas) { log(`\n${v.promotora} — ${v.nombre}`); await guardar(v); }
 }
 
