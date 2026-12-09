@@ -243,7 +243,7 @@ async function sb(ruta, opts = {}) {
       "content-type": "application/json", prefer: "return=representation", ...(opts.headers || {}) }
   });
   const t = await r.text();
-  if (!r.ok) throw new Error(`${r.status} ${t.slice(0, 300)}`);
+  if (!r.ok) throw new Error(`${r.status} ${t.slice(0, 900)}`);
   return t ? JSON.parse(t) : [];
 }
 
@@ -284,7 +284,7 @@ async function guardar(velada) {
     await sb("peleas", { method: "POST", body: JSON.stringify({
       evento_id: ev.id, a_nombre: p.a, b_nombre: p.b,
       categoria: p.categoria || null, titulo: !!p.titulo,
-      orden: velada.peleas.length - n, fuente: "oficial",
+      orden: velada.peleas.length - n, fuente: "casa",
       ext_id: `${velada.ext}#${norm(p.a).replace(/ /g, "-")}-${norm(p.b).replace(/ /g, "-")}` }) });
     nuevas++;
   }
