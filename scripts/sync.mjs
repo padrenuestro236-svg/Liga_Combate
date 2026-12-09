@@ -1,0 +1,243 @@
+// =====================================================================
+//  Liga Combate — robot de carteleras y cuotas
+//  Se ejecuta solo desde GitHub Actions cada pocas horas.
+//
+//  Qué hace:
+//   1. Pregunta a The Odds API por los combates de MMA y boxeo.
+//   2. Agrupa los combates en veladas (cards) por cercanía en el tiempo.
+//   3. Crea las veladas y peleas nuevas, y refresca las cuotas abiertas.
+//   4. Si un combate desaparece del feed varias pasadas seguidas, lo anula
+//      (devuelve el dinero de quien hubiera apostado).
+//
+//  Qué NO hace todavía: resolver resultados. Eso va aparte.
+// =====================================================================
+
+const SUPABASE_URL  = process.env.SUPABASE_URL;
+const SERVICE_KEY   = process.env.SUPABASE_SERVICE_KEY;
+const ODDS_KEY      = process.env.ODDS_API_KEY;
+const REGION        = process.env.ODDS_REGION || "eu";
+const AUSENCIAS_MAX = Number(process.env.AUSENCIAS_MAX || 3);
+const PREFIJO       = "oddsapi:";
+const HUECO_HORAS   = 8;        // separación que parte una velada en dos
+const SECO          = process.env.DRY_RUN === "1";
+
+const GRUPOS = ["Mixed Martial Arts", "Boxing"];
+
+/* ---------------- utilidades ---------------- */
+const log = (...a) => console.log(...a);
+
+export function mediana(xs) {
+  const v = xs.filter(n => Number.isFinite(n) && n > 1).sort((a, b) => a - b);
+  if (!v.length) return null;
+  const m = Math.floor(v.length / 2);
+  const x = v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2;
+  return Math.round(x * 100) / 100;
+}
+
+// "sáb 12 dic" en hora de Madrid, para nombrar veladas nuevas
+export function etiquetaFecha(iso) {
+  const f = new Intl.DateTimeFormat("es-ES", {
+    timeZone: "Europe/Madrid", weekday: "short", day: "numeric", month: "short"
+  });
+  return f.format(new Date(iso)).replace(/\./g, "");
+}
+
+export function claveDia(iso) {
+  return new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Madrid" })
+    .format(new Date(iso));   // AAAA-MM-DD
+}
+
+/* ---------------- agrupar combates en veladas ----------------
+   The Odds API devuelve cada combate suelto. Una velada es un grupo de
+   combates seguidos: si entre uno y el siguiente hay más de 8 horas,
+   es otra velada. Así un UFC que cruza la medianoche en España no se
+   parte en dos. */
+export function agruparEnVeladas(bouts, huecoHoras = HUECO_HORAS) {
+  const orden = [...bouts].sort((a, b) => new Date(a.inicio) - new Date(b.inicio));
+  const grupos = [];
+  let actual = null;
+  for (const b of orden) {
+    const t = new Date(b.inicio).getTime();
+    if (!actual || (t - actual.fin) > huecoHoras * 3600e3) {
+      actual = { deporte: b.deporte, titulo: b.titulo, inicio: b.inicio, fin: t, bouts: [] };
+      grupos.push(actual);
+    }
+    actual.fin = Math.max(actual.fin, t);
+    actual.bouts.push(b);
+  }
+  return grupos.map(g => ({
+    extId: PREFIJO + g.deporte + "|" + claveDia(g.inicio),
+    deporte: g.deporte,
+    disciplina: g.deporte.includes("boxing") ? "boxeo" : "mma",
+    nombre: (g.deporte.includes("boxing") ? "Boxeo · " : "MMA · ") + etiquetaFecha(g.inicio),
+    promotora: g.titulo || (g.deporte.includes("boxing") ? "Boxeo" : "MMA"),
+    fecha: g.inicio,          // cierre de apuestas: primer combate
+    bouts: g.bouts
+  }));
+}
+
+/* ---------------- The Odds API ---------------- */
+async function odds(path, params = {}) {
+  const u = new URL("https://api.the-odds-api.com/v4" + path);
+  u.searchParams.set("apiKey", ODDS_KEY);
+  for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v);
+  const r = await fetch(u);
+  if (!r.ok) throw new Error(`Odds API ${path} → ${r.status} ${await r.text()}`);
+  log(`  créditos restantes: ${r.headers.get("x-requests-remaining") ?? "?"}`);
+  return r.json();
+}
+
+export function boutDesdeEvento(ev) {
+  const precios = {};                     // nombre -> [cuotas]
+  for (const bk of ev.bookmakers || []) {
+    const m = (bk.markets || []).find(x => x.key === "h2h");
+    if (!m) continue;
+    for (const o of m.outcomes || []) {
+      (precios[o.name] = precios[o.name] || []).push(Number(o.price));
+    }
+  }
+  const cuotaA = mediana(precios[ev.home_team] || []);
+  const cuotaB = mediana(precios[ev.away_team] || []);
+  const empate = mediana(precios["Draw"] || []);
+  if (!cuotaA || !cuotaB) return null;    // sin mercado utilizable
+  return {
+    extId: PREFIJO + ev.id,
+    deporte: ev.sport_key,
+    titulo: ev.sport_title,
+    inicio: ev.commence_time,
+    a: ev.home_team, b: ev.away_team,
+    cuotaA, cuotaB, cuotaX: empate
+  };
+}
+
+/* ---------------- Supabase (PostgREST) ---------------- */
+async function db(path, { method = "GET", body, prefer } = {}) {
+  const r = await fetch(SUPABASE_URL + "/rest/v1" + path, {
+    method,
+    headers: {
+      apikey: SERVICE_KEY,
+      Authorization: "Bearer " + SERVICE_KEY,
+      "Content-Type": "application/json",
+      ...(prefer ? { Prefer: prefer } : {})
+    },
+    body: body ? JSON.stringify(body) : undefined
+  });
+  if (!r.ok) throw new Error(`Supabase ${method} ${path} → ${r.status} ${await r.text()}`);
+  const t = await r.text();
+  return t ? JSON.parse(t) : null;
+}
+
+/* ---------------- el trabajo ---------------- */
+export async function sincronizar() {
+  if (!SUPABASE_URL || !SERVICE_KEY || !ODDS_KEY)
+    throw new Error("Faltan SUPABASE_URL, SUPABASE_SERVICE_KEY u ODDS_API_KEY.");
+
+  // 1. deportes que nos interesan (esta llamada no gasta créditos)
+  const deportes = (await odds("/sports/", { all: "true" }))
+    .filter(s => GRUPOS.includes(s.group) && s.active !== false)
+    .map(s => s.key);
+  log("deportes:", deportes.join(", ") || "(ninguno activo)");
+
+  // 2. combates con cuotas
+  const bouts = [];
+  for (const key of deportes) {
+    let evs = [];
+    try {
+      evs = await odds(`/sports/${key}/odds/`, {
+        regions: REGION, markets: "h2h", oddsFormat: "decimal"
+      });
+    } catch (e) { log("  aviso:", e.message); continue; }
+    for (const ev of evs) { const b = boutDesdeEvento(ev); if (b) bouts.push(b); }
+  }
+  log(`combates con mercado: ${bouts.length}`);
+  if (!bouts.length) { log("nada que hacer"); return; }
+
+  // 3. estado actual en la base de datos
+  const eventosDb = await db("/eventos?select=id,ext_id,fecha,nombre_manual");
+  const peleasDb  = await db("/peleas?select=id,ext_id,evento_id,a_nombre,b_nombre,cuota_a,cuota_b,cuota_x,res_ganador,ausencias");
+  const porExtEv  = new Map(eventosDb.filter(e => e.ext_id).map(e => [e.ext_id, e]));
+  const porExtPe  = new Map(peleasDb.filter(p => p.ext_id).map(p => [p.ext_id, p]));
+
+  const veladas = agruparEnVeladas(bouts);
+  log(`veladas detectadas: ${veladas.length}`);
+
+  let nuevasV = 0, nuevasP = 0, cambios = 0;
+  const vistos = new Set();
+
+  for (const v of veladas) {
+    // --- la velada
+    let ev = porExtEv.get(v.extId);
+    if (!ev) {
+      if (SECO) { log(`  [seco] crearía velada ${v.nombre}`); continue; }
+      const [creado] = await db("/eventos", {
+        method: "POST", prefer: "return=representation",
+        body: [{ nombre: v.nombre, promotora: v.promotora, disciplina: v.disciplina,
+                 fecha: v.fecha, lugar: "", ext_id: v.extId }]
+      });
+      ev = creado; porExtEv.set(v.extId, ev); nuevasV++;
+      log(`  + velada: ${v.nombre}`);
+    } else if (new Date(ev.fecha).getTime() !== new Date(v.fecha).getTime()) {
+      if (!SECO) await db(`/eventos?id=eq.${ev.id}`, { method: "PATCH", body: { fecha: v.fecha } });
+      log(`  ~ hora de ${ev.ext_id} → ${v.fecha}`);
+    }
+
+    // --- sus combates
+    for (const b of v.bouts) {
+      vistos.add(b.extId);
+      const p = porExtPe.get(b.extId);
+      if (!p) {
+        if (SECO) { log(`  [seco] crearía ${b.a} vs ${b.b}`); continue; }
+        await db("/peleas", { method: "POST", body: [{
+          evento_id: ev.id, a_nombre: b.a, b_nombre: b.b, categoria: "",
+          cuota_a: b.cuotaA, cuota_b: b.cuotaB, cuota_x: b.cuotaX,
+          fuente: "casa", ext_id: b.extId
+        }]});
+        nuevasP++; log(`  + ${b.a} vs ${b.b} (${b.cuotaA} / ${b.cuotaB})`);
+        continue;
+      }
+      if (p.res_ganador) continue;             // ya resuelta, no se toca
+
+      // las cuotas van por nombre, no por posición: el feed puede darles la vuelta
+      const mapa = {};
+      mapa[b.a] = b.cuotaA; mapa[b.b] = b.cuotaB;
+      const nuevaA = mapa[p.a_nombre], nuevaB = mapa[p.b_nombre];
+      const parche = {};
+      if (nuevaA && Math.abs(nuevaA - Number(p.cuota_a)) >= 0.05) parche.cuota_a = nuevaA;
+      if (nuevaB && Math.abs(nuevaB - Number(p.cuota_b)) >= 0.05) parche.cuota_b = nuevaB;
+      if (b.cuotaX && Math.abs(b.cuotaX - Number(p.cuota_x || 0)) >= 0.05) parche.cuota_x = b.cuotaX;
+      if (Number(p.ausencias) > 0) parche.ausencias = 0;
+      if (Object.keys(parche).length) {
+        if (!SECO) await db(`/peleas?id=eq.${p.id}`, { method: "PATCH", body: parche });
+        if (parche.cuota_a || parche.cuota_b) {
+          cambios++; log(`  ~ ${p.a_nombre} vs ${p.b_nombre}: ${parche.cuota_a ?? p.cuota_a} / ${parche.cuota_b ?? p.cuota_b}`);
+        }
+      }
+    }
+  }
+
+  // 4. combates que ya no están en el feed
+  let anulados = 0, sospechosos = 0;
+  for (const p of peleasDb) {
+    if (!p.ext_id || !p.ext_id.startsWith(PREFIJO)) continue;  // los tuyos a mano, en paz
+    if (p.res_ganador) continue;
+    if (vistos.has(p.ext_id)) continue;
+    const n = Number(p.ausencias) + 1;
+    if (n >= AUSENCIAS_MAX) {
+      if (!SECO) await db(`/peleas?id=eq.${p.id}`, {
+        method: "PATCH",
+        body: { res_ganador: "NC", res_detalle: "Combate caído del cartel", ausencias: n }
+      });
+      anulados++; log(`  ✕ anulada: ${p.a_nombre} vs ${p.b_nombre}`);
+    } else {
+      if (!SECO) await db(`/peleas?id=eq.${p.id}`, { method: "PATCH", body: { ausencias: n } });
+      sospechosos++; log(`  ? no aparece (${n}/${AUSENCIAS_MAX}): ${p.a_nombre} vs ${p.b_nombre}`);
+    }
+  }
+
+  log(`\nResumen: ${nuevasV} veladas, ${nuevasP} peleas nuevas, ${cambios} cuotas movidas, ` +
+      `${anulados} anuladas, ${sospechosos} en observación.`);
+}
+
+if (process.argv[1] && process.argv[1].endsWith("sync.mjs")) {
+  sincronizar().catch(e => { console.error("FALLO:", e.message); process.exit(1); });
+}
