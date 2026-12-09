@@ -19,12 +19,25 @@ const REGION        = process.env.ODDS_REGION || "eu";
 const AUSENCIAS_MAX = Number(process.env.AUSENCIAS_MAX || 3);
 const PREFIJO       = "oddsapi:";
 const HUECO_HORAS   = 8;        // separación que parte una velada en dos
+const DIAS_VISTA    = Number(process.env.DIAS_VISTA || 45);
 const SECO          = process.env.DRY_RUN === "1";
 
-const GRUPOS = ["Mixed Martial Arts", "Boxing"];
+// Deportes que se traen de la API.
+// Solo MMA (UFC y demás). Para añadir boxeo, deja la línea así:
+//   const GRUPOS = ["Mixed Martial Arts", "Boxing"];
+const GRUPOS = ["Mixed Martial Arts"];
 
 /* ---------------- utilidades ---------------- */
 const log = (...a) => console.log(...a);
+
+// Comparar cuotas en céntimos enteros: 1.65 - 1.60 en coma flotante da
+// 0.04999999999999982 y se escapaba de cualquier umbral de 0.05.
+export const CENTIMOS_MIN = 2;
+export function movida(nueva, vieja) {
+  const a = Math.round(Number(nueva) * 100);
+  const b = Math.round(Number(vieja || 0) * 100);
+  return Math.abs(a - b) >= CENTIMOS_MIN;
+}
 
 export function mediana(xs) {
   const v = xs.filter(n => Number.isFinite(n) && n > 1).sort((a, b) => a - b);
@@ -47,33 +60,71 @@ export function claveDia(iso) {
     .format(new Date(iso));   // AAAA-MM-DD
 }
 
+// "Roque Conceição" y "Roque Conceicao" son el mismo tío
+export function norm(s) {
+  return String(s || "").normalize("NFD").replace(/\p{Diacritic}/gu, "")
+    .toLowerCase().replace(/[^a-z0-9ñ ]/g, " ").replace(/\s+/g, " ").trim();
+}
+export function mismaPelea(p, a, b) {
+  const pa = norm(p.a_nombre), pb = norm(p.b_nombre), na = norm(a), nb = norm(b);
+  return (pa === na && pb === nb) || (pa === nb && pb === na);
+}
+
 /* ---------------- agrupar combates en veladas ----------------
    The Odds API devuelve cada combate suelto. Una velada es un grupo de
    combates seguidos: si entre uno y el siguiente hay más de 8 horas,
    es otra velada. Así un UFC que cruza la medianoche en España no se
    parte en dos. */
 export function agruparEnVeladas(bouts, huecoHoras = HUECO_HORAS) {
-  const orden = [...bouts].sort((a, b) => new Date(a.inicio) - new Date(b.inicio));
-  const grupos = [];
-  let actual = null;
-  for (const b of orden) {
-    const t = new Date(b.inicio).getTime();
-    if (!actual || (t - actual.fin) > huecoHoras * 3600e3) {
-      actual = { deporte: b.deporte, titulo: b.titulo, inicio: b.inicio, fin: t, bouts: [] };
-      grupos.push(actual);
-    }
-    actual.fin = Math.max(actual.fin, t);
-    actual.bouts.push(b);
+  // Primero por deporte: un combate de boxeo y uno de MMA la misma noche
+  // NO son la misma velada, por mucho que caigan a la misma hora.
+  const porDeporte = new Map();
+  for (const b of bouts) {
+    if (!porDeporte.has(b.deporte)) porDeporte.set(b.deporte, []);
+    porDeporte.get(b.deporte).push(b);
   }
-  return grupos.map(g => ({
-    extId: PREFIJO + g.deporte + "|" + claveDia(g.inicio),
-    deporte: g.deporte,
-    disciplina: g.deporte.includes("boxing") ? "boxeo" : "mma",
-    nombre: (g.deporte.includes("boxing") ? "Boxeo · " : "MMA · ") + etiquetaFecha(g.inicio),
-    promotora: g.titulo || (g.deporte.includes("boxing") ? "Boxeo" : "MMA"),
-    fecha: g.inicio,          // cierre de apuestas: primer combate
-    bouts: g.bouts
-  }));
+
+  const grupos = [];
+  for (const [deporte, lista] of porDeporte) {
+    const orden = [...lista].sort((a, b) => new Date(a.inicio) - new Date(b.inicio));
+    let actual = null;
+    for (const b of orden) {
+      const t = new Date(b.inicio).getTime();
+      if (!actual || (t - actual.fin) > huecoHoras * 3600e3) {
+        actual = { deporte, titulo: b.titulo, inicio: b.inicio, fin: t, bouts: [] };
+        grupos.push(actual);
+      }
+      actual.fin = Math.max(actual.fin, t);
+      actual.bouts.push(b);
+    }
+  }
+
+  // Dos bloques del mismo deporte y el mismo día comparten identificador.
+  // Si empiezan con pocas horas de diferencia son la misma velada y se juntan;
+  // si no (una de madrugada y otra de noche), se les da identificador propio.
+  const porId = new Map();
+  for (const g of grupos) {
+    const base = PREFIJO + g.deporte + "|" + claveDia(g.inicio);
+    let id = base, n = 1;
+    while (porId.has(id)) {
+      const otra = porId.get(id);
+      const horas = Math.abs(new Date(g.inicio) - new Date(otra.fecha)) / 3600e3;
+      if (horas <= 12) break;        // misma velada: se funden
+      id = base + "#" + (++n);       // velada distinta el mismo día
+    }
+    const ya = porId.get(id);
+    if (ya) { ya.bouts.push(...g.bouts); continue; }
+    porId.set(id, {
+      extId: id,
+      deporte: g.deporte,
+      disciplina: g.deporte.includes("boxing") ? "boxeo" : "mma",
+      nombre: (g.deporte.includes("boxing") ? "Boxeo · " : "MMA · ") + etiquetaFecha(g.inicio),
+      promotora: g.titulo || (g.deporte.includes("boxing") ? "Boxeo" : "MMA"),
+      fecha: g.inicio,          // cierre de apuestas: primer combate
+      bouts: [...g.bouts]
+    });
+  }
+  return [...porId.values()].sort((a, b) => new Date(a.fecha) - new Date(b.fecha));
 }
 
 /* ---------------- The Odds API ---------------- */
@@ -150,6 +201,14 @@ export async function sincronizar() {
     for (const ev of evs) { const b = boutDesdeEvento(ev); if (b) bouts.push(b); }
   }
   log(`combates con mercado: ${bouts.length}`);
+
+  // Fuera lo que esté a más de DIAS_VISTA días: hay combates anunciados
+  // con diez meses de antelación y no pintan nada en la liga todavía.
+  const limite = Date.now() + DIAS_VISTA * 864e5;
+  const lejanos = bouts.filter(b => new Date(b.inicio).getTime() > limite).length;
+  const cercanos = bouts.filter(b => new Date(b.inicio).getTime() <= limite);
+  if (lejanos) log(`  (${lejanos} combates a más de ${DIAS_VISTA} días, los dejo para más adelante)`);
+  bouts.length = 0; bouts.push(...cercanos);
   if (!bouts.length) { log("nada que hacer"); return; }
 
   // 3. estado actual en la base de datos
@@ -157,6 +216,7 @@ export async function sincronizar() {
   const peleasDb  = await db("/peleas?select=id,ext_id,evento_id,a_nombre,b_nombre,cuota_a,cuota_b,cuota_x,res_ganador,ausencias");
   const porExtEv  = new Map(eventosDb.filter(e => e.ext_id).map(e => [e.ext_id, e]));
   const porExtPe  = new Map(peleasDb.filter(p => p.ext_id).map(p => [p.ext_id, p]));
+  const porEvId   = new Map(eventosDb.map(e => [e.id, e]));
 
   const veladas = agruparEnVeladas(bouts);
   log(`veladas detectadas: ${veladas.length}`);
@@ -165,26 +225,62 @@ export async function sincronizar() {
   const vistos = new Set();
 
   for (const v of veladas) {
-    // --- la velada
+    // --- ¿alguno de estos combates ya está en la base de datos?
+    //     Puede estar por ext_id (lo metió el robot) o metido a mano por ti.
+    const resueltos = [];     // {bout, pelea|null}
+    for (const b of v.bouts) {
+      let p = porExtPe.get(b.extId);
+      if (!p) {
+        // adopción: misma pareja de nombres, sin resolver, en fecha cercana
+        p = peleasDb.find(x =>
+          !x.res_ganador && !porExtPe.has(b.extId) &&
+          (!x.ext_id || !x.ext_id.startsWith(PREFIJO)) &&
+          mismaPelea(x, b.a, b.b) &&
+          Math.abs(new Date((porEvId.get(x.evento_id) || {}).fecha || 0) - new Date(b.inicio)) < 3 * 864e5
+        );
+        if (p) {
+          if (!SECO) await db(`/peleas?id=eq.${p.id}`, { method: "PATCH", body: { ext_id: b.extId } });
+          p.ext_id = b.extId; porExtPe.set(b.extId, p);
+          log(`  = adoptada la que ya tenías: ${p.a_nombre} vs ${p.b_nombre}`);
+        }
+      }
+      resueltos.push({ b, p: p || null });
+      if (p) vistos.add(b.extId);
+    }
+
+    // --- la velada: si los combates ya viven en un evento tuyo, se usa ese
     let ev = porExtEv.get(v.extId);
     if (!ev) {
-      if (SECO) { log(`  [seco] crearía velada ${v.nombre}`); continue; }
+      const cuenta = {};
+      for (const r of resueltos) if (r.p) cuenta[r.p.evento_id] = (cuenta[r.p.evento_id] || 0) + 1;
+      const mayoritario = Object.entries(cuenta).sort((a, b) => b[1] - a[1])[0];
+      if (mayoritario) {
+        ev = porEvId.get(mayoritario[0]);
+        log(`  = velada existente: ${ev.nombre}`);
+      }
+    }
+    if (!ev) {
+      if (SECO) {
+        log(`  [seco] velada nueva: ${v.nombre} (${v.bouts.length} combates, ${v.fecha})`);
+        for (const r of resueltos) if (!r.p) log(`  [seco]     + ${r.b.a} vs ${r.b.b}  ${r.b.cuotaA}/${r.b.cuotaB}`);
+        continue;
+      }
       const [creado] = await db("/eventos", {
         method: "POST", prefer: "return=representation",
         body: [{ nombre: v.nombre, promotora: v.promotora, disciplina: v.disciplina,
                  fecha: v.fecha, lugar: "", ext_id: v.extId }]
       });
-      ev = creado; porExtEv.set(v.extId, ev); nuevasV++;
+      ev = creado; porExtEv.set(v.extId, ev); porEvId.set(ev.id, ev); nuevasV++;
       log(`  + velada: ${v.nombre}`);
-    } else if (new Date(ev.fecha).getTime() !== new Date(v.fecha).getTime()) {
+    } else if (ev.ext_id === v.extId &&
+               new Date(ev.fecha).getTime() !== new Date(v.fecha).getTime()) {
       if (!SECO) await db(`/eventos?id=eq.${ev.id}`, { method: "PATCH", body: { fecha: v.fecha } });
-      log(`  ~ hora de ${ev.ext_id} → ${v.fecha}`);
+      log(`  ~ hora de ${ev.nombre} → ${v.fecha}`);
     }
 
-    // --- sus combates
-    for (const b of v.bouts) {
+    // --- los combates
+    for (const { b, p } of resueltos) {
       vistos.add(b.extId);
-      const p = porExtPe.get(b.extId);
       if (!p) {
         if (SECO) { log(`  [seco] crearía ${b.a} vs ${b.b}`); continue; }
         await db("/peleas", { method: "POST", body: [{
@@ -195,21 +291,22 @@ export async function sincronizar() {
         nuevasP++; log(`  + ${b.a} vs ${b.b} (${b.cuotaA} / ${b.cuotaB})`);
         continue;
       }
-      if (p.res_ganador) continue;             // ya resuelta, no se toca
+      if (p.res_ganador) continue;
 
       // las cuotas van por nombre, no por posición: el feed puede darles la vuelta
       const mapa = {};
-      mapa[b.a] = b.cuotaA; mapa[b.b] = b.cuotaB;
-      const nuevaA = mapa[p.a_nombre], nuevaB = mapa[p.b_nombre];
+      mapa[norm(b.a)] = b.cuotaA; mapa[norm(b.b)] = b.cuotaB;
+      const nuevaA = mapa[norm(p.a_nombre)], nuevaB = mapa[norm(p.b_nombre)];
       const parche = {};
-      if (nuevaA && Math.abs(nuevaA - Number(p.cuota_a)) >= 0.05) parche.cuota_a = nuevaA;
-      if (nuevaB && Math.abs(nuevaB - Number(p.cuota_b)) >= 0.05) parche.cuota_b = nuevaB;
-      if (b.cuotaX && Math.abs(b.cuotaX - Number(p.cuota_x || 0)) >= 0.05) parche.cuota_x = b.cuotaX;
+      if (nuevaA && movida(nuevaA, p.cuota_a)) parche.cuota_a = nuevaA;
+      if (nuevaB && movida(nuevaB, p.cuota_b)) parche.cuota_b = nuevaB;
+      if (b.cuotaX && movida(b.cuotaX, p.cuota_x)) parche.cuota_x = b.cuotaX;
       if (Number(p.ausencias) > 0) parche.ausencias = 0;
       if (Object.keys(parche).length) {
         if (!SECO) await db(`/peleas?id=eq.${p.id}`, { method: "PATCH", body: parche });
+        Object.assign(p, parche);
         if (parche.cuota_a || parche.cuota_b) {
-          cambios++; log(`  ~ ${p.a_nombre} vs ${p.b_nombre}: ${parche.cuota_a ?? p.cuota_a} / ${parche.cuota_b ?? p.cuota_b}`);
+          cambios++; log(`  ~ ${p.a_nombre} vs ${p.b_nombre}: ${p.cuota_a} / ${p.cuota_b}`);
         }
       }
     }
