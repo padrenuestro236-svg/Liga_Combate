@@ -278,17 +278,17 @@ export async function sincronizar() {
       if (p) vistos.add(b.extId);
     }
 
-    // --- la velada: si los combates ya viven en un evento tuyo, se usa ese
-    let ev = porExtEv.get(v.extId);
-    if (!ev) {
-      const cuenta = {};
-      for (const r of resueltos) if (r.p) cuenta[r.p.evento_id] = (cuenta[r.p.evento_id] || 0) + 1;
-      const mayoritario = Object.entries(cuenta).sort((a, b) => b[1] - a[1])[0];
-      if (mayoritario) {
-        ev = porEvId.get(mayoritario[0]);
-        log(`  = velada existente: ${ev.nombre}`);
-      }
+    // --- la velada. Manda dónde viven ya los combates, no el identificador:
+    // dos veladas del mismo día comparten identificador y se confundían.
+    let ev = null;
+    const cuenta = {};
+    for (const r of resueltos) if (r.p) cuenta[r.p.evento_id] = (cuenta[r.p.evento_id] || 0) + 1;
+    const mayoritario = Object.entries(cuenta).sort((a, b) => b[1] - a[1])[0];
+    if (mayoritario) {
+      ev = porEvId.get(mayoritario[0]);
+      if (ev) log(`  = velada existente: ${ev.nombre} (${mayoritario[1]} de sus combates)`);
     }
+    if (!ev) ev = porExtEv.get(v.extId) || null;
     if (!v.bouts.length) continue;
     if (!ev) {
       if (SECO) {
