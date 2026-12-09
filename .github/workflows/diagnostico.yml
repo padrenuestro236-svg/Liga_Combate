@@ -1,0 +1,69 @@
+# Prueba de un solo uso: ¿se dejan leer las webs oficiales desde un robot simple?
+# No toca la base de datos ni gasta créditos de la API de cuotas.
+name: Probar webs oficiales
+
+on:
+  workflow_dispatch:
+
+jobs:
+  probar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Leer ufc.com y ufcalendar
+        run: |
+          cat > /tmp/diag.mjs <<'EOF'
+          const CABECERAS = {
+            "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
+            "accept": "text/html,application/xhtml+xml",
+            "accept-language": "en-US,en;q=0.9"
+          };
+
+          async function probar(nombre, url, busca) {
+            console.log("\n============================================");
+            console.log(nombre);
+            console.log(url);
+            console.log("============================================");
+            let html = "";
+            try {
+              const r = await fetch(url, { headers: CABECERAS, redirect: "follow" });
+              html = await r.text();
+              console.log("respuesta:", r.status, r.statusText, "|", html.length, "caracteres");
+            } catch (e) {
+              console.log("FALLO al conectar:", e.message);
+              return;
+            }
+            let encontrados = 0;
+            console.log("\n¿vienen los nombres en la página?");
+            for (const t of busca) {
+              const n = html.split(t).length - 1;
+              if (n > 0) encontrados++;
+              console.log("  " + t.padEnd(22) + n + " veces");
+            }
+            if (!encontrados) {
+              console.log("\nVEREDICTO: la página llega VACÍA. Hace falta navegador completo.");
+              console.log("--- primeros 400 caracteres ---");
+              console.log(html.slice(0, 400).replace(/\s+/g, " "));
+              return;
+            }
+            console.log("\nVEREDICTO: SE PUEDE LEER (" + encontrados + " de " + busca.length + " encontrados)");
+            const i = html.indexOf(busca.find(t => html.includes(t)));
+            console.log("--- cómo viene marcado, para escribir el lector ---");
+            console.log(html.slice(Math.max(0, i - 600), i + 600).replace(/\s+/g, " "));
+          }
+
+          await probar("UFC — cartelera y resultados",
+            "https://www.ufc.com/event/ufc-335",
+            ["Oliveira", "Diego Lopes", "Pavlovich", "King Green", "Method", "Round"]);
+
+          await probar("WOW — cartelera (web oficial)",
+            "https://www.wowmma.com/wow-events/wow-35-madrid",
+            ["Ibragimov", "Nick Fiore", "Grozdev", "Pepe Torres", "Naiara", "ACADEMY"]);
+
+          await probar("WOW — cartelera (alternativa)",
+            "https://www.ufcalendar.com/events/wow-35-2026-12-12",
+            ["Ibragimov", "Nick Fiore", "Grozdev", "Pepe Torres", "Bantamweight"]);
+          EOF
+          node /tmp/diag.mjs
