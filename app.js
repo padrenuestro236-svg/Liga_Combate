@@ -58,8 +58,17 @@ function findFight(fid){
   for(const e of S.eventos) for(const f of (e.peleas||[])) if(f.id===fid) return {ev:e,f:f};
   return null;}
 function cierreDe(ev,f){ return (f&&f.cierre)||ev.fecha; }
+// El mercado de una velada se cierra entero con su primera pelea: así todos
+// apuestan con la misma información. Las anuladas no cuentan para esa hora.
+function cierreEv(ev){
+  let t=new Date(ev.fecha).getTime(); if(isNaN(t))t=Infinity;
+  for(const f of (ev.peleas||[])){
+    if(f.resultado||!f.cierre)continue;
+    const d=new Date(f.cierre).getTime();
+    if(!isNaN(d)&&d<t)t=d;}
+  return t;}
 function cerrada(ev,f){ if(f.resultado)return true;
-  const d=new Date(cierreDe(ev,f)); return !isNaN(d)&&d.getTime()<=Date.now();}
+  const t=cierreEv(ev); return isFinite(t)&&t<=Date.now();}
 function conMercado(f){ return Number(f.cuotaA)>1 && Number(f.cuotaB)>1; }
 // las anuladas (cambio de rival, caídas del cartel) no cuentan para nada:
 // ni se enseñan ni deciden si la velada está en juego
@@ -319,8 +328,11 @@ function renderPeleas(){
     // la primera velada viene abierta; las demás, cerradas hasta que las toques
     const abierta=S.evAbiertos[ev.id]!==undefined?S.evAbiertos[ev.id]:(iEv===0);
     const conCuota=peleas.filter(f=>conMercado(f)&&!cerrada(ev,f)).length;
+    const tc=cierreEv(ev);
     const resum=peleas.length?peleas.length+(peleas.length===1?" pelea":" peleas")+
-      (conCuota?" · "+conCuota+" con cuota":" · sin cuotas aún"):"cartelera por confirmar";
+      (conCuota?" · "+conCuota+" con cuota":" · sin cuotas aún")+
+      (isFinite(tc)&&tc>Date.now()?" · cierra "+fCorta(new Date(tc).toISOString()):"")
+      :"cartelera por confirmar";
     h+='<div class="ev"><div class="ev-h" role="button" tabindex="0" data-ev="'+esc(ev.id)+'" '+
       'aria-expanded="'+abierta+'" style="cursor:pointer"><div class="bar"></div><div style="flex:1;min-width:0">'+
       '<h2>'+esc(ev.nombre)+' '+(st==="curso"?'<span class="pill live">en juego</span>':st==="fin"?'<span class="pill done">final</span>':'')+'</h2>'+
