@@ -35,7 +35,7 @@ const S={uid:null,email:null,esAdmin:false,
   liga:{nombre:"Liga Combate",bancoInicial:1000,apuestaMax:250,moneda:"€",topeJornadaPct:25},
   eventos:[],jugadores:[],resumen:{},
   tab:"peleas",evFil:"prox",betFil:"pend",ligaFil:"mes",mesVista:mesKey(new Date()),
-  slip:[],slipModo:"combi",abiertos:{},evAbiertos:{},editando:null,cargando:false};
+  slip:[],slipModo:"combi",abiertos:{},evAbiertos:{},btAbiertos:{},editando:null,cargando:false};
 
 const MLBL={KO:"KO/TKO",SUB:"Sumisión",DEC:"Decisión"};
 const STL={pendiente:["p","En juego"],ganada:["g","Ganada"],perdida:["l","Perdida"],anulada:["a","Anulada"]};
@@ -375,11 +375,23 @@ function renderPeleas(){
     b.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();abre();}};});}
 
 /* ---------- tarjeta de boleto ---------- */
-function tarjetaApuesta(b,r,titulo){
+function cableaBoletos(box,volverADibujar){
+  box.querySelectorAll("[data-bt]").forEach(b=>b.onclick=()=>{
+    const k=b.dataset.bt;S.btAbiertos[k]=!S.btAbiertos[k];volverADibujar();});}
+
+function tarjetaApuesta(b,r,titulo,pref){
   let cu=1;for(const s of (b.sel||[]))cu*=Number(s.cuota)||1;
   const st=STL[r.estado]||STL.pendiente;
+  const sels=b.sel||[],clave=(pref||"m")+":"+b.id;
+  // las simples se ven enteras; las combinadas vienen plegadas para que quepan
+  const plegable=sels.length>1, abierto=!plegable||!!S.btAbiertos[clave];
   let h='<div class="bt"><div class="bt-h"><span class="t">'+titulo+'</span><span class="st '+st[0]+'">'+st[1]+'</span></div>';
-  (b.sel||[]).forEach((s,i)=>{
+  if(plegable){
+    const g=(r.legs||[]).filter(e=>e==="gana").length,pe=(r.legs||[]).filter(e=>e==="pierde").length;
+    const res=r.estado==="pendiente"?(g?g+" de "+sels.length+" ya acertadas":sels.length+" selecciones")
+      :(pe?pe+(pe===1?" fallada":" falladas")+" de "+sels.length:sels.length+" selecciones");
+    h+='<button class="mtog" data-bt="'+esc(clave)+'">'+esc(res)+'<span>'+(abierto?"▲":"▼")+'</span></button>';}
+  if(abierto)sels.forEach((s,i)=>{
     const e=(r.legs||[])[i],cl=e==="gana"?"g":e==="pierde"?"l":e==="anula"?"a":"";
     h+='<div class="leg '+cl+'"><span class="dot"></span><span style="flex:1;min-width:0"><div>'+esc(s.etq)+
        '</div><div class="sub">'+esc(s.sub)+'</div></span><span class="cq">'+n2(s.cuota)+'</span></div>';});
@@ -405,7 +417,8 @@ function renderApuestas(){
   const pre=S.slip.length?'<button class="btn" id="verBoleto" style="margin:10px 0 14px">Ver mi boleto ('+S.slip.length+')</button>':"";
   const wire=()=>{const v=$("#verBoleto");if(v)v.onclick=abrirSheet;
     box.querySelectorAll("[data-bo]").forEach(b=>b.onclick=()=>borrarBoleto(b.dataset.bo));
-    box.querySelectorAll("[data-ed]").forEach(b=>b.onclick=()=>editarBoleto(b.dataset.ed));};
+    box.querySelectorAll("[data-ed]").forEach(b=>b.onclick=()=>editarBoleto(b.dataset.ed));
+    cableaBoletos(box,renderApuestas);};
   if(!out.length){box.innerHTML=pre+'<div class="empty"><div class="big">🎟️</div><div>Aquí no hay nada todavía.</div>'+
     '<div style="font-size:12px;margin-top:6px">Ve a Peleas y toca una cuota.</div></div>';wire();return;}
   let h="";
@@ -495,8 +508,9 @@ function renderLiga(){
     if(!vis.length)h+='<div class="empty" style="padding:26px"><div class="big">🔒</div>Todo tapado hasta que cierren los mercados.</div>';
     for(const x of vis){const r=resolBet(x.b),mio=x.j.id===S.uid;
       h+=tarjetaApuesta(x.b,r,esc(nombreDe(x.j))+" · "+(x.b.sel.length>1?"combinada de "+x.b.sel.length:"simple")+" · "+esc(fCorta(x.b.ts))+
-        ((mio&&!destapada(x.b))?' · <span style="color:var(--amb)">solo lo ves tú</span>':""));}}
+        ((mio&&!destapada(x.b))?' · <span style="color:var(--amb)">solo lo ves tú</span>':""),"muro");}}
   box.innerHTML=h;
+  cableaBoletos(box,renderLiga);
   const sm=$("#selMes");if(sm)sm.onchange=()=>{S.mesVista=sm.value;renderLiga();renderHeader();};}
 
 /* ---------- admin ---------- */
