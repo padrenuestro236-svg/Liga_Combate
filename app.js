@@ -61,11 +61,14 @@ function cierreDe(ev,f){ return (f&&f.cierre)||ev.fecha; }
 function cerrada(ev,f){ if(f.resultado)return true;
   const d=new Date(cierreDe(ev,f)); return !isNaN(d)&&d.getTime()<=Date.now();}
 function conMercado(f){ return Number(f.cuotaA)>1 && Number(f.cuotaB)>1; }
+// las anuladas (cambio de rival, caídas del cartel) no cuentan para nada:
+// ni se enseñan ni deciden si la velada está en juego
+function anulada(f){ return !!(f.resultado&&f.resultado.ganador==="NC"); }
+function vivas(ev){ return (ev.peleas||[]).filter(f=>!anulada(f)); }
 function evEstado(ev){
-  const ps=ev.peleas||[],res=ps.filter(f=>f.resultado).length;
+  const ps=vivas(ev),res=ps.filter(f=>f.resultado).length;
   if(ps.length&&res===ps.length)return "fin";
-  const alguna=ps.some(f=>cerrada(ev,f));
-  if(alguna)return "curso";
+  if(ps.some(f=>cerrada(ev,f)))return "curso";
   const d=new Date(ev.fecha);
   return (!isNaN(d)&&d.getTime()<=Date.now())?"curso":"prox";}
 function etiqueta(f,mer,pick){
@@ -311,7 +314,7 @@ function renderPeleas(){
     // las peleas anuladas (cambio de rival, caídas del cartel) no se enseñan:
     // ensucian la cartelera y ya no se puede apostar a ellas. El boleto de quien
     // la tuviera sí la sigue mostrando, con su devolución.
-    const peleas=todas.filter(f=>!(f.resultado&&f.resultado.ganador==="NC"));
+    const peleas=vivas(ev);
     if(!peleas.length&&todas.length)continue;
     // la primera velada viene abierta; las demás, cerradas hasta que las toques
     const abierta=S.evAbiertos[ev.id]!==undefined?S.evAbiertos[ev.id]:(iEv===0);
