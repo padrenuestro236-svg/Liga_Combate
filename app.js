@@ -307,7 +307,12 @@ function renderPeleas(){
 
   let h=ban;
   for(const [iEv,ev] of evs.entries()){
-    const st=evEstado(ev),peleas=ev.peleas||[];
+    const st=evEstado(ev),todas=ev.peleas||[];
+    // las peleas anuladas (cambio de rival, caídas del cartel) no se enseñan:
+    // ensucian la cartelera y ya no se puede apostar a ellas. El boleto de quien
+    // la tuviera sí la sigue mostrando, con su devolución.
+    const peleas=todas.filter(f=>!(f.resultado&&f.resultado.ganador==="NC"));
+    if(!peleas.length&&todas.length)continue;
     // la primera velada viene abierta; las demás, cerradas hasta que las toques
     const abierta=S.evAbiertos[ev.id]!==undefined?S.evAbiertos[ev.id]:(iEv===0);
     const conCuota=peleas.filter(f=>conMercado(f)&&!cerrada(ev,f)).length;
