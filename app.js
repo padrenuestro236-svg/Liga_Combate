@@ -55,7 +55,11 @@ function tasaDecision(cat,disc){
   if(c.includes("paja"))return 0.62;
   return 0.47;}
 // Solo en veladas de la UFC: fuera de ahí no hay datos fiables de la categoría.
+// Mercado retirado: las cuotas estimadas se desviaban demasiado de las reales.
+// Para reactivarlo, quita la línea de abajo y vuelve a ejecutar el SQL 12.
+const DISTANCIA_ACTIVA=false;
 function distancia(f,ev){
+  if(!DISTANCIA_ACTIVA)return null;
   if(!conMercado(f))return null;
   if(!/ufc/i.test((ev&&ev.promotora)||""))return null;
   const p=tasaDecision(f.categoria,ev&&ev.disciplina),mg=1.09;
