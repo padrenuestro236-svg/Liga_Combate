@@ -38,6 +38,29 @@ const S={uid:null,email:null,esAdmin:false,
   slip:[],slipModo:"combi",abiertos:{},evAbiertos:{},btAbiertos:{},editando:null,cargando:false};
 
 const MLBL={KO:"KO/TKO",SUB:"Sumisión",DEC:"Decisión"};
+// Cuántas peleas de cada categoría llegan a las tarjetas de los jueces.
+// Tiene que coincidir con tasa_decision() del servidor.
+function sinTildes(x){return (x||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();}
+function tasaDecision(cat,disc){
+  const c=sinTildes(cat);
+  if(disc==="boxeo")return 0.55;
+  if(c.includes("semipesado"))return 0.36;
+  if(c.includes("pesado"))return 0.32;
+  if(c.includes("medio"))return 0.40;
+  if(c.includes("lter"))return 0.47;
+  if(c.includes("ligero"))return 0.47;
+  if(c.includes("pluma"))return 0.52;
+  if(c.includes("gallo"))return 0.53;
+  if(c.includes("mosca"))return 0.54;
+  if(c.includes("paja"))return 0.62;
+  return 0.47;}
+// Solo en veladas de la UFC: fuera de ahí no hay datos fiables de la categoría.
+function distancia(f,ev){
+  if(!conMercado(f))return null;
+  if(!/ufc/i.test((ev&&ev.promotora)||""))return null;
+  const p=tasaDecision(f.categoria,ev&&ev.disciplina),mg=1.09;
+  const q=x=>Math.max(1.05,Math.round((1/(x*mg))*100)/100);
+  return {SI:q(p),NO:q(1-p)};}
 const STL={pendiente:["p","En juego"],ganada:["g","Ganada"],perdida:["l","Perdida"],anulada:["a","Anulada"]};
 
 /* ---------- cuotas de método (misma fórmula que el servidor) ---------- */
@@ -82,10 +105,12 @@ function evEstado(ev){
   return (!isNaN(d)&&d.getTime()<=Date.now())?"curso":"prox";}
 function etiqueta(f,mer,pick){
   if(mer==="ganador")return "Gana "+(pick==="A"?f.a.nombre:pick==="B"?f.b.nombre:"empate");
+  if(mer==="distancia")return pick==="SI"?"Llega al final":"Acaba antes del final";
   const p=pick.split("-");return (p[0]==="A"?f.a.nombre:f.b.nombre)+" por "+(MLBL[p[1]]||p[1]);}
 function subtexto(ev,f){return f.a.nombre+" vs "+f.b.nombre+" · "+ev.nombre}
 function cuotaDe(ev,f,mer,pick){
   if(mer==="ganador")return pick==="A"?f.cuotaA:pick==="B"?f.cuotaB:f.cuotaX;
+  if(mer==="distancia"){const d=distancia(f,ev);return d?d[pick]:null;}
   const mk=metodos(f,ev);return mk?mk[pick]:null;}
 
 /* ---------- resolución ---------- */
@@ -361,15 +386,21 @@ function renderPeleas(){
         h+='<div class="odds '+(tres?"c3":"c2")+'">'+ob("ganador","A",f.cuotaA,f.a.nombre)+
            (tres?ob("ganador","X",f.cuotaX,"Empate"):"")+ob("ganador","B",f.cuotaB,f.b.nombre)+'</div>';
       }
-      if(mk&&!cer){
-        h+='<button class="mtog" data-tg="'+esc(f.id)+'">Ganador + método<span>'+(open?"▲":"▼")+'</span></button>';
+      const dist=cer?null:distancia(f,ev);
+      if((mk||dist)&&!cer){
+        h+='<button class="mtog" data-tg="'+esc(f.id)+'">Más mercados<span>'+(open?"▲":"▼")+'</span></button>';
         if(open){
           h+='<div class="mwrap">';
-          for(const sd of [["A",f.a.nombre],["B",f.b.nombre]]){
+          if(dist){
+            h+='<p class="mlbl">¿Llega al final?</p><div class="mgrid">'+
+               ob("distancia","SI",dist.SI,"Sí, decisión")+ob("distancia","NO",dist.NO,"No, KO o sumisión")+'</div>';}
+          if(mk)for(const sd of [["A",f.a.nombre],["B",f.b.nombre]]){
             h+='<p class="mlbl">Gana '+esc(sd[1])+' por…</p><div class="mgrid">';
             for(const m of ["KO","SUB","DEC"]){const k=sd[0]+"-"+m;if(mk[k])h+=ob("metodo",k,mk[k],MLBL[m]);}
             h+='</div>';}
-          h+='<div style="font-size:11px;color:var(--tx3)">Cuotas de método calculadas a partir de la del ganador.</div></div>';}}
+          h+='<div style="font-size:11px;color:var(--tx3)">'+
+             (mk?"Cuotas de método calculadas a partir de la del ganador. ":"")+
+             (dist?"La de llegar al final sale del histórico de la categoría de peso.":"")+'</div></div>';}}
       if(f.resultado){
         const r=f.resultado,gn=r.ganador==="A"?f.a.nombre:r.ganador==="B"?f.b.nombre:r.ganador==="X"?"Empate":"Sin resultado";
         h+='<div class="res">Resultado: <b>'+esc(gn)+'</b>'+(r.metodo?' · '+esc(MLBL[r.metodo]||r.metodo):'')+(r.detalle?' · '+esc(r.detalle):'')+'</div>';}
