@@ -1,0 +1,40 @@
+# Lee las webs oficiales y resuelve las peleas ya disputadas.
+# En cuanto marca un resultado, los boletos y los saldos se actualizan solos.
+# Nunca pisa una pelea que ya tenga resultado puesto.
+#
+# Dos horarios:
+#   · cada media hora, mirando solo las últimas 14 horas. Si no hay velada
+#     en marcha ni recién acabada, no visita ninguna web y termina.
+#   · una vez al día, mirando 10 días atrás, por si algo se quedó colgado.
+name: Resolver resultados
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"
+    - cron: "23 7 * * *"
+  workflow_dispatch:
+    inputs:
+      seco:
+        description: "Prueba en seco: mira y cuenta, pero no resuelve nada"
+        type: boolean
+        default: true
+      horas:
+        description: "Cuántas horas atrás mirar"
+        type: string
+        default: "72"
+
+jobs:
+  resultados:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Leer resultados oficiales
+        env:
+          SUPABASE_URL:         ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          SECO:                 ${{ inputs.seco && '1' || '0' }}
+          VENTANA_HORAS:        ${{ inputs.horas || (github.event.schedule == '23 7 * * *' && '240' || '14') }}
+        run: node scripts/resultados.mjs
