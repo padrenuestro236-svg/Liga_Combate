@@ -78,24 +78,25 @@ export function resultadosUFC(html) {
     if (nombres.length < 2) continue;
     if (norm(nombres[0]) === norm(nombres[1])) continue;
 
-    // Dónde empieza cada esquina, para saber a quién pertenece cada "Win"
-    const iRojo = b.search(/c-listing-fight__corner-body--red|corner-body--red/);
-    const iAzul = b.search(/c-listing-fight__corner-body--blue|corner-body--blue/);
-    const marcas = [...b.matchAll(/c-listing-fight__outcome[^>]*>\s*([A-Za-z ]{2,12}?)\s*</g)]
-      .map(m => ({ i: m.index, t: norm(m[1]) }));
+    // Parto el bloque en dos mitades, una por esquina, y miro en cuál está
+    // la marca de victoria. Si aparece en las dos o en ninguna, no me la juego.
+    const iRojo = b.search(/corner-body--red/);
+    const iAzul = b.search(/corner-body--blue/);
+    let ganador = null, duda = "";
+    const sinResultado = /outcome[^>]*>\s*No\s*Contest|>\s*No\s*Contest\s*</i.test(b);
+    const empate = /outcome[^>]*>\s*Draw\s*</i.test(b);
 
-    let ganador = null;            // "A" (primero) o "B" (segundo)
-    const sinResultado = marcas.some(x => x.t.includes("no contest"));
-    if (!sinResultado && iRojo >= 0 && iAzul >= 0) {
-      for (const m of marcas) {
-        if (m.t !== "win") continue;
-        // la marca pertenece a la esquina cuyo inicio está antes y más cerca
-        const dRojo = m.i - iRojo, dAzul = m.i - iAzul;
-        if (dRojo >= 0 && (dAzul < 0 || dRojo < dAzul)) ganador = "A";
-        else if (dAzul >= 0) ganador = "B";
-        break;
-      }
-    }
+    if (iRojo >= 0 && iAzul >= 0) {
+      const corte = Math.max(iRojo, iAzul);
+      const primera = b.slice(0, corte), segunda = b.slice(corte);
+      const ganaEn = x => /outcome--win|outcome[^>]*>\s*Win\s*</i.test(x);
+      const g1 = ganaEn(primera), g2 = ganaEn(segunda);
+      const rojoPrimero = iRojo < iAzul;
+      if (g1 && !g2) ganador = rojoPrimero ? "A" : "B";
+      else if (g2 && !g1) ganador = rojoPrimero ? "B" : "A";
+      else if (g1 && g2) duda = "la marca de victoria sale en las dos esquinas";
+      else duda = "no encuentro la marca de victoria";
+    } else duda = "no distingo las dos esquinas";
 
     const campo = etq => {
       const re = new RegExp('c-listing-fight__result-text\\s+' + etq + '[^>]*>([^<]*)<');
@@ -104,11 +105,16 @@ export function resultadosUFC(html) {
     };
     const metTxt = campo("method"), asalto = campo("round"), tiempo = campo("time");
     let metodo = metodoDe(metTxt);
-    if (sinResultado) { ganador = "NC"; metodo = null; }
-    else if (metodo === "NC") { ganador = "NC"; metodo = null; }
-    else if (metodo === "X") { ganador = "X"; metodo = "DEC"; }
+    if (sinResultado || metodo === "NC") { ganador = "NC"; metodo = null; duda = ""; }
+    else if (empate || metodo === "X") { ganador = "X"; metodo = "DEC"; duda = ""; }
 
     if (!ganador && !metTxt) continue;     // todavía sin disputar
+    // Antes que resolver mal, no resuelvo: lo dejo para que lo mires tú
+    if (!ganador) {
+      out.push({ a: nombres[0], b: nombres[1], ganador: null, duda: duda || "sin ganador claro",
+                 muestra: b.slice(0, 1200).replace(/\s+/g, " ") });
+      continue;
+    }
     out.push({ a: nombres[0], b: nombres[1], ganador, metodo,
                detalle: [metTxt, asalto && "R" + asalto, tiempo].filter(Boolean).join(" · ") });
   }
@@ -218,6 +224,11 @@ async function main() {
         (mismoNombre(x.a, p.a_nombre) && mismoNombre(x.b, p.b_nombre)) ||
         (mismoNombre(x.a, p.b_nombre) && mismoNombre(x.b, p.a_nombre)));
       if (!r) { log(`  ? sin resultado aún: ${p.a_nombre} vs ${p.b_nombre}`); continue; }
+      if (!r.ganador) {
+        log(`  ! NO la resuelvo, ${r.duda}: ${p.a_nombre} vs ${p.b_nombre}`);
+        log(`      código: ${r.muestra}`);
+        continue;
+      }
 
       // La web puede listar los nombres al revés que la base: hay que darle la vuelta
       const alReves = mismoNombre(r.a, p.b_nombre);
