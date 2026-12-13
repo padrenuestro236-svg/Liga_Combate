@@ -234,33 +234,51 @@ async function paginaSherdog(sitio, nombre) {
 
 export function resultadosSherdog(html) {
   const out = [];
-  const texto = t => limpia(t);
+  // Me quedo con la zona del cartel y la tabla de resultados, para no coger
+  // peleadores de los menús o de "noticias relacionadas".
+  const ini = Math.max(0, html.search(/fight_card|new_table/i));
+  const fin = (() => { const k = html.indexOf("</table>", html.search(/new_table/i)); return k > 0 ? k : html.length; })();
+  const zona = html.slice(ini, fin);
 
-  // 1) El combate estelar va fuera de la tabla. Los nombres los saco del
-  //    enlace de cada peleador, que no arrastra texto de alrededor.
-  const cab = html.slice(0, Math.max(0, html.indexOf("<table")));
-  // El método, el asalto y el minuto del estelar están en una tablita aparte,
-  // antes de la tabla grande de resultados.
-  const iTabla = html.search(/new_table|<table[^>]*class="[^"]*result/i);
-  const est = texto(html.slice(0, iTabla > 0 ? iTabla : html.length));
-  const deEnlace = [...cab.matchAll(/\/fighter\/([A-Za-z0-9ÀÄÃÅÁÂÈÉÊËÌÍÎÏÒÓÔÕÖÙÚÛÜÑÇàáâãäèéêëìíîïòóôõöùúûüñç'.\-]+?)-\d+/g)]
-    .map(m => limpia(decodeURIComponent(m[1]).replace(/-/g, " ")));
-  const marcas = [...cab.matchAll(/final_result[^>]*>\s*(win|loss|draw|nc)\s*</gi)].map(m => m[1]);
-  if (deEnlace.length >= 2 && marcas.length >= 2) {
-    const met = (est.match(/Method\s+(.{2,60}?)\s+(?:Referee|Round)/i) || [])[1] || "";
-    const rnd = (est.match(/Round\s+(\d+)/i) || [])[1] || "";
-    const tim = (est.match(/Time\s+(\d+:\d{2})/i) || [])[1] || "";
-    out.push(fila(deEnlace[0], marcas[0], deEnlace[1], marcas[1], met, rnd, tim));
+  // Enlaces de peleador y marcas de resultado, en el orden en que aparecen
+  const puntos = [];
+  for (const m of zona.matchAll(/\/fighter\/([^"'?\s]+?)-\d+/g))
+    puntos.push({ i: m.index, tipo: "peleador", v: limpia(decodeURIComponent(m[1]).replace(/-/g, " ")) });
+  for (const m of zona.matchAll(/final_result[^>]*>\s*([A-Za-z ]{2,12}?)\s*</gi))
+    puntos.push({ i: m.index, tipo: "marca", v: norm(m[1]) });
+  puntos.sort((a, b) => a.i - b.i);
+
+  // Cada peleador se queda con la primera marca que venga después de él
+  const lados = [];
+  for (let k = 0; k < puntos.length; k++) {
+    if (puntos[k].tipo !== "peleador") continue;
+    const sig = puntos.slice(k + 1).find(x => x.tipo === "marca");
+    const otro = puntos.slice(k + 1).find(x => x.tipo === "peleador");
+    if (!sig) continue;
+    if (otro && otro.i < sig.i) continue;          // dos peleadores seguidos: no fío
+    lados.push({ nombre: puntos[k].v, marca: sig.v, i: puntos[k].i, fin: sig.i });
   }
 
-  // 2) Las demás, fila a fila de la tabla
-  for (const tr of html.split(/<tr[\s>]/).slice(1)) {
-    const t = texto(tr);
-    const m = t.match(/^\s*\d+\s+(.+?)\s+(win|loss|draw|nc)\s+vs\.?\s+(.+?)\s+(win|loss|draw|nc)\s+(.*?)\s*(\d+)\s+(\d+:\d{2})\s*$/i);
-    if (!m) continue;
-    out.push(fila(m[1], m[2], m[3], m[4], m[5], m[6], m[7]));
+  // De dos en dos: primero y segundo de cada combate
+  for (let k = 0; k + 1 < lados.length; k += 2) {
+    const a = lados[k], b = lados[k + 1];
+    const trozo = limpia(zona.slice(b.fin, lados[k + 2] ? lados[k + 2].i : Math.min(zona.length, b.fin + 900)));
+    const mm = trozo.match(/(KO\/TKO|TKO|KO|Submission|Decision|No Contest|Could Not Continue|Overturned|Draw|DQ)\s*(\([^)]{0,50}\))?/i);
+    const met = mm ? limpia(mm[1] + " " + (mm[2] || "")) : "";
+    const rnd = (trozo.match(/Round\s+(\d+)/i) || [])[1]
+             || (trozo.match(/\b(\d)\s+\d+:\d{2}/) || [])[1] || "";
+    const tim = (trozo.match(/(\d+:\d{2})/) || [])[1] || "";
+    const f = fila(a.nombre, a.marca, b.nombre, b.marca, met, rnd, tim);
+    if (f) out.push(f);
   }
-  return out.filter(Boolean);
+
+  if (!out.length) {
+    const k = html.search(/final_result/i);
+    out.push({ saltada: true, muestra: k >= 0
+      ? html.slice(Math.max(0, k - 900), k + 900).replace(/\s+/g, " ")
+      : "en esta página no aparece 'final_result'; primeros 900: " + html.slice(ini, ini + 900).replace(/\s+/g, " ") });
+  }
+  return out;
 }
 
 function fila(n1, r1, n2, r2, met, rnd, tim) {
@@ -342,13 +360,21 @@ async function main() {
        (mismoNombre(x.a, p.b_nombre) && mismoNombre(x.b, p.a_nombre)))));
     if (falta.length) {
       log(`  quedan ${falta.length} sin resolver; voy a Sherdog`);
-      const urlSh = await paginaSherdog(sitio || (/ufc/i.test(ev.promotora || "") ? "ufc" : "wow"), ev.nombre);
+      const quien = sitio || (/ufc/i.test(ev.promotora || "") ? "ufc"
+                           : /wow/i.test(ev.promotora || "") ? "wow" : null);
+      if (!quien) { log("  Sherdog solo cubre MMA; esta velada va a mano."); continue; }
+      const urlSh = await paginaSherdog(quien, ev.nombre);
       if (urlSh) {
         const htmlSh = await bajar(urlSh);
         if (htmlSh) {
           const deSh = resultadosSherdog(htmlSh);
-          log(`  Sherdog: ${deSh.length} combates`);
-          res = res.concat(deSh);
+          for (const x of deSh.filter(x => x.saltada)) {
+            log("  ! Sherdog: no sé leer su tabla. Código:");
+            log(`      ${x.muestra}`);
+          }
+          const buenos = deSh.filter(x => !x.saltada);
+          log(`  Sherdog: ${buenos.length} combates`);
+          res = res.concat(buenos);
         }
       }
     }
