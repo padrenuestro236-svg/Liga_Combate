@@ -73,9 +73,21 @@ export function resultadosUFC(html) {
   const trozos = html.split('c-listing-fight__content');
   for (let i = 1; i < trozos.length; i++) {
     const b = trozos[i].slice(0, 9000);
-    const nombres = [...b.matchAll(/c-listing-fight__corner-given-name[^>]*>([^<]*)<[\s\S]{0,200}?c-listing-fight__corner-family-name[^>]*>([^<]*)</g)]
-      .map(m => limpia(m[1] + " " + m[2]));
-    if (nombres.length < 2) continue;
+    // Nombre + apellido. Si la página mete algo en medio (un apodo, un enlace),
+    // el hueco puede ser grande, así que no me ciño a 200 caracteres.
+    let nombres = [...b.matchAll(/corner-given-name[^>]*>([^<]*)<[\s\S]{0,900}?corner-family-name[^>]*>([^<]*)</g)]
+      .map(m => limpia(m[1] + " " + m[2])).filter(Boolean);
+    // Plan B: si solo encuentro los apellidos, me valen
+    if (nombres.length < 2) {
+      nombres = [...b.matchAll(/corner-family-name[^>]*>([^<]*)</g)].map(m => limpia(m[1])).filter(Boolean);
+    }
+    // Plan C: el título del combate, "Fulano vs Mengano"
+    if (nombres.length < 2) {
+      const t = limpia((b.match(/c-listing-fight__detail[\s\S]{0,600}?>([^<]*\svs\s[^<]*)</i) || [])[1] || "");
+      const par = t.split(/\s+vs\.?\s+/i);
+      if (par.length === 2) nombres = par.map(x => limpia(x));
+    }
+    if (nombres.length < 2) { out.push({ saltada: true, muestra: b.slice(0, 900).replace(/\s+/g, " ") }); continue; }
     if (norm(nombres[0]) === norm(nombres[1])) continue;
 
     // Parto el bloque en dos mitades, una por esquina, y miro en cuál está
@@ -162,6 +174,87 @@ export function resultadosWOW(html) {
   return out;
 }
 
+
+// =====================================================================
+//  SHERDOG — segunda fuente
+//  Es la base de datos de referencia del MMA y publica todas las veladas,
+//  también las del WOW. Se usa cuando la web oficial no ha publicado.
+//  Su tabla pone al ganador siempre en la columna de la izquierda, con la
+//  palabra "win" al lado, y luego el método, el asalto y el minuto.
+// =====================================================================
+const SHERDOG = {
+  wow: "https://www.sherdog.com/organizations/The-Way-of-Warrior-16398",
+  ufc: "https://www.sherdog.com/organizations/Ultimate-Fighting-Championship-2"
+};
+
+// "WOW 35 Madrid" -> "wow 35";  "UFC 335: Oliveira vs Lopes" -> "ufc 335"
+function clave(nombre) {
+  const m = norm(nombre).match(/^([a-z]+)\s*(\d+)/);
+  return m ? m[1] + " " + m[2] : null;
+}
+
+async function paginaSherdog(sitio, nombre) {
+  const org = SHERDOG[sitio];
+  const k = clave(nombre);
+  if (!org || !k) return null;
+  const html = await bajar(org);
+  if (!html) return null;
+  const cand = [...html.matchAll(/href="(\/events\/[^"]*-\d+)"[^>]*>([\s\S]{0,200}?)<\/a>/g)]
+    .map(m => ({ url: "https://www.sherdog.com" + m[1], txt: norm(limpia(m[2])) }))
+    .filter(x => x.txt.startsWith(k) || x.txt.includes(k));
+  if (!cand.length) { log(`  Sherdog: no encuentro "${k}" en su listado`); return null; }
+  return cand[0].url;
+}
+
+export function resultadosSherdog(html) {
+  const out = [];
+  const texto = t => limpia(t);
+
+  // 1) El combate estelar va fuera de la tabla. Los nombres los saco del
+  //    enlace de cada peleador, que no arrastra texto de alrededor.
+  const cab = html.slice(0, Math.max(0, html.indexOf("<table")));
+  // El método, el asalto y el minuto del estelar están en una tablita aparte,
+  // antes de la tabla grande de resultados.
+  const iTabla = html.search(/new_table|<table[^>]*class="[^"]*result/i);
+  const est = texto(html.slice(0, iTabla > 0 ? iTabla : html.length));
+  const deEnlace = [...cab.matchAll(/\/fighter\/([A-Za-z0-9ÀÄÃÅÁÂÈÉÊËÌÍÎÏÒÓÔÕÖÙÚÛÜÑÇàáâãäèéêëìíîïòóôõöùúûüñç'.\-]+?)-\d+/g)]
+    .map(m => limpia(decodeURIComponent(m[1]).replace(/-/g, " ")));
+  const marcas = [...cab.matchAll(/final_result[^>]*>\s*(win|loss|draw|nc)\s*</gi)].map(m => m[1]);
+  if (deEnlace.length >= 2 && marcas.length >= 2) {
+    const met = (est.match(/Method\s+(.{2,60}?)\s+(?:Referee|Round)/i) || [])[1] || "";
+    const rnd = (est.match(/Round\s+(\d+)/i) || [])[1] || "";
+    const tim = (est.match(/Time\s+(\d+:\d{2})/i) || [])[1] || "";
+    out.push(fila(deEnlace[0], marcas[0], deEnlace[1], marcas[1], met, rnd, tim));
+  }
+
+  // 2) Las demás, fila a fila de la tabla
+  for (const tr of html.split(/<tr[\s>]/).slice(1)) {
+    const t = texto(tr);
+    const m = t.match(/^\s*\d+\s+(.+?)\s+(win|loss|draw|nc)\s+vs\.?\s+(.+?)\s+(win|loss|draw|nc)\s+(.*?)\s*(\d+)\s+(\d+:\d{2})\s*$/i);
+    if (!m) continue;
+    out.push(fila(m[1], m[2], m[3], m[4], m[5], m[6], m[7]));
+  }
+  return out.filter(Boolean);
+}
+
+function fila(n1, r1, n2, r2, met, rnd, tim) {
+  const limpiaN = x => limpia(String(x).replace(/\s*[\d]+-[\d]+-[\d]+.*$/, "").replace(/['"][^'"]*['"]/g, ""));
+  const a = limpiaN(n1), b = limpiaN(n2);
+  if (!a || !b || norm(a) === norm(b)) return null;
+  const e1 = norm(r1), e2 = norm(r2);
+  let ganador = null;
+  if (e1 === "win" && e2 !== "win") ganador = "A";
+  else if (e2 === "win" && e1 !== "win") ganador = "B";
+  else if (e1 === "draw" || e2 === "draw") ganador = "X";
+  else if (e1 === "nc" || e2 === "nc") ganador = "NC";
+  let metodo = metodoDe(met);
+  if (ganador === "NC" || metodo === "NC") { ganador = "NC"; metodo = null; }
+  if (ganador === "X") metodo = "DEC";
+  if (!ganador) return { a, b, ganador: null, duda: "Sherdog no marca ganador", muestra: `${n1} [${r1}] vs ${n2} [${r2}]` };
+  return { a, b, ganador, metodo,
+           detalle: [limpia(met), rnd && "R" + rnd, tim].filter(Boolean).join(" · ") };
+}
+
 // =====================================================================
 //  Base de datos
 // =====================================================================
@@ -191,33 +284,51 @@ async function main() {
     log(`\n--- ${ev.nombre} (${String(ev.fecha).slice(0,10)}) · ${peleas.length} sin resolver ---`);
     if (!peleas.length) continue;
 
-    // El código de web dice de qué página leer. Solo sé leer ufc.com y wowmma.com.
     const cod = (ev.ext_id || "").match(/^(ufc|wow):(.+)$/);
-    if (!cod) {
-      log(`  no sé de qué web leer esta velada (código: ${ev.ext_id || "ninguno"}). Resuélvela a mano en Admin.`);
-      continue;
-    }
-    const [, sitio, slug] = cod;
+    const sitio = cod ? cod[1] : null, slug = cod ? cod[2] : null;
     const esUFC = sitio === "ufc";
+    let res = [];
 
-    const url = esUFC ? "https://www.ufc.com/event/" + slug
-                      : "https://www.wowmma.com/wow-events/" + slug;
-    const html = await bajar(url);
-    if (!html) { log("  no he podido leer la página"); continue; }
-
-    const ancla = esUFC ? "c-listing-fight__content" : "wow-result-fight-element";
-    if (!html.includes(ancla)) {
-      log(`  esa página no tiene cartelera: puede que el código de web esté mal.`);
-      continue;
+    // ---------- Fuente 1: la web oficial ----------
+    if (cod) {
+      const url = esUFC ? "https://www.ufc.com/event/" + slug
+                        : "https://www.wowmma.com/wow-events/" + slug;
+      const html = await bajar(url);
+      const ancla = esUFC ? "c-listing-fight__content" : "wow-result-fight-element";
+      if (!html) log("  no he podido leer la web oficial");
+      else if (!html.includes(ancla)) log("  esa página no tiene cartelera: revisa el código de web");
+      else {
+        const leidos = esUFC ? resultadosUFC(html) : resultadosWOW(html);
+        for (const x of leidos.filter(x => x.saltada)) {
+          log("  ! no he sabido leer un combate de la web oficial:");
+          log(`      código: ${x.muestra}`);
+        }
+        res = leidos.filter(x => !x.saltada);
+        log(`  web oficial: ${res.length} combates`);
+      }
+    } else {
+      log(`  sin código de web oficial (${ev.ext_id || "ninguno"}); pruebo con Sherdog`);
     }
 
-    const res = esUFC ? resultadosUFC(html) : resultadosWOW(html);
-    log(`  resultados publicados: ${res.length}`);
-    if (!res.length) {
-      log("  la cartelera está, pero sin resultados todavía.");
-      log("  muestra:", muestra(html, esUFC ? "c-listing-fight__result" : "wow-result-fight-element"));
-      continue;
+    // ---------- Fuente 2: Sherdog, para lo que falte ----------
+    const falta = peleas.filter(p => !res.some(x => x.ganador &&
+      ((mismoNombre(x.a, p.a_nombre) && mismoNombre(x.b, p.b_nombre)) ||
+       (mismoNombre(x.a, p.b_nombre) && mismoNombre(x.b, p.a_nombre)))));
+    if (falta.length) {
+      log(`  quedan ${falta.length} sin resolver; voy a Sherdog`);
+      const urlSh = await paginaSherdog(sitio || (/ufc/i.test(ev.promotora || "") ? "ufc" : "wow"), ev.nombre);
+      if (urlSh) {
+        const htmlSh = await bajar(urlSh);
+        if (htmlSh) {
+          const deSh = resultadosSherdog(htmlSh);
+          log(`  Sherdog: ${deSh.length} combates`);
+          res = res.concat(deSh);
+        }
+      }
     }
+
+    for (const x of res) log(`      · ${x.a} vs ${x.b}${x.ganador ? "" : "  (sin ganador claro)"}`);
+    if (!res.length) { log("  ninguna fuente tiene resultados todavía."); continue; }
 
     for (const p of peleas) {
       const r = res.find(x =>
