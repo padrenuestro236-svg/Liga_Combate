@@ -81,13 +81,25 @@ export function resultadosUFC(html) {
     if (nombres.length < 2) {
       nombres = [...b.matchAll(/corner-family-name[^>]*>([^<]*)</g)].map(m => limpia(m[1])).filter(Boolean);
     }
-    // Plan C: el título del combate, "Fulano vs Mengano"
+    // Plan C: el texto que haya dentro de cada bloque de esquina, tal cual
     if (nombres.length < 2) {
-      const t = limpia((b.match(/c-listing-fight__detail[\s\S]{0,600}?>([^<]*\svs\s[^<]*)</i) || [])[1] || "");
+      nombres = [...b.matchAll(/corner-name[^>]*>([\s\S]{0,400}?)<\/div>/g)]
+        .map(m => limpia(m[1])).filter(x => x && x.length > 2 && /[a-zA-ZÀ-ÿ]/.test(x));
+    }
+    // Plan D: el título del combate, "Fulano vs Mengano"
+    if (nombres.length < 2) {
+      const t = limpia((b.match(/c-listing-fight__detail[\s\S]{0,800}?>([^<]*\svs\s[^<]*)</i) || [])[1] || "");
       const par = t.split(/\s+vs\.?\s+/i);
       if (par.length === 2) nombres = par.map(x => limpia(x));
     }
-    if (nombres.length < 2) { out.push({ saltada: true, muestra: b.slice(0, 900).replace(/\s+/g, " ") }); continue; }
+    if (nombres.length < 2) {
+      // Un bloque sin nombres suele ser la versión para móvil de la página: no molesto con eso.
+      // Solo aviso si parece un combate de verdad, y enseño la zona de los nombres.
+      const iN = b.search(/corner-name|corner-given-name|__detail/);
+      if (iN >= 0) out.push({ saltada: true,
+        muestra: b.slice(Math.max(0, iN - 200), iN + 1600).replace(/\s+/g, " ") });
+      continue;
+    }
     if (norm(nombres[0]) === norm(nombres[1])) continue;
 
     // Parto el bloque en dos mitades, una por esquina, y miro en cuál está
@@ -189,20 +201,34 @@ const SHERDOG = {
 
 // "WOW 35 Madrid" -> "wow 35";  "UFC 335: Oliveira vs Lopes" -> "ufc 335"
 function clave(nombre) {
-  const m = norm(nombre).match(/^([a-z]+)\s*(\d+)/);
+  // Ojo: norm() quita los números, así que aquí normalizo a mano y los conservo
+  const t = (nombre || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+  const m = t.match(/^([a-z]+)\s*(\d+)/);
   return m ? m[1] + " " + m[2] : null;
 }
 
 async function paginaSherdog(sitio, nombre) {
   const org = SHERDOG[sitio];
+  if (!org) return null;
   const k = clave(nombre);
-  if (!org || !k) return null;
+  // Las veladas sin número (los Fight Night) las busco por los dos apellidos
+  // del combate estelar: "UFC Fight Night: Pyfer vs Nickal" -> pyfer, nickal
+  const par = (nombre || "").split(":").pop().split(/\s+vs\.?\s+/i).map(x => norm(x)).filter(Boolean);
+  const porNombres = par.length === 2 ? par.map(x => apellido(x)) : null;
+  if (!k && !porNombres) return null;
+
   const html = await bajar(org);
   if (!html) return null;
   const cand = [...html.matchAll(/href="(\/events\/[^"]*-\d+)"[^>]*>([\s\S]{0,200}?)<\/a>/g)]
-    .map(m => ({ url: "https://www.sherdog.com" + m[1], txt: norm(limpia(m[2])) }))
-    .filter(x => x.txt.startsWith(k) || x.txt.includes(k));
-  if (!cand.length) { log(`  Sherdog: no encuentro "${k}" en su listado`); return null; }
+    .map(m => ({ url: "https://www.sherdog.com" + m[1], txt: limpia(m[2]).toLowerCase() }))
+    .filter(x => k ? x.txt.replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").includes(k)
+                   : porNombres.every(ap => x.txt.includes(ap)));
+  if (!cand.length) {
+    log(`  Sherdog: no encuentro "${k || porNombres.join(" vs ")}" en su listado`);
+    return null;
+  }
+  log(`  Sherdog: ${cand[0].url}`);
   return cand[0].url;
 }
 
