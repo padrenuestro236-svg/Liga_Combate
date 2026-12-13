@@ -349,6 +349,14 @@ export async function sincronizar() {
     if (!p.ext_id || !p.ext_id.startsWith(PREFIJO)) continue;  // los tuyos a mano, en paz
     if (p.res_ganador) continue;
     if (vistos.has(p.ext_id)) continue;
+    // Una pelea ya disputada desaparece del listado de las casas porque ya se
+    // ha peleado, no porque se haya caído del cartel. Si su velada ya empezó,
+    // no la toco: de eso se encarga el robot de resultados.
+    const evP = porEvId.get(p.evento_id);
+    if (evP && new Date(evP.fecha).getTime() <= Date.now()) {
+      log(`  · ya disputada, la dejo para el robot de resultados: ${p.a_nombre} vs ${p.b_nombre}`);
+      continue;
+    }
     const n = Number(p.ausencias) + 1;
     if (n >= AUSENCIAS_MAX) {
       if (!SECO) await db(`/peleas?id=eq.${p.id}`, {
