@@ -440,7 +440,8 @@ function tarjetaApuesta(b,r,titulo,pref){
     h+='<button class="mtog" data-bt="'+esc(clave)+'">'+esc(res)+'<span>'+(abierto?"▲":"▼")+'</span></button>';}
   if(abierto)sels.forEach((s,i)=>{
     const e=(r.legs||[])[i],cl=e==="gana"?"g":e==="pierde"?"l":e==="anula"?"a":"";
-    h+='<div class="leg '+cl+'"><span class="dot"></span><span style="flex:1;min-width:0"><div>'+esc(s.etq)+
+    const marca=e==="gana"?' <span class="mark">✓</span>':e==="pierde"?' <span class="mark">✕</span>':e==="anula"?' <span class="mark">devuelta</span>':"";
+    h+='<div class="leg '+cl+'"><span class="dot"></span><span style="flex:1;min-width:0"><div class="nm">'+esc(s.etq)+marca+
        '</div><div class="sub">'+esc(s.sub)+'</div></span><span class="cq">'+n2(s.cuota)+'</span></div>';});
   h+='<div class="bt-f"><span>Importe<b>'+money(b.importe)+S.liga.moneda+'</b></span><span>'+
      ((b.sel||[]).length>1?"Cuota total":"Cuota")+'<b>'+n2(cu)+'</b></span>'+
