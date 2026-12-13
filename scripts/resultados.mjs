@@ -185,19 +185,31 @@ async function main() {
     log(`\n--- ${ev.nombre} (${String(ev.fecha).slice(0,10)}) · ${peleas.length} sin resolver ---`);
     if (!peleas.length) continue;
 
-    const esUFC = /ufc/i.test(ev.promotora || "") || /^ufc:/.test(ev.ext_id || "");
-    const slug = (ev.ext_id || "").replace(/^(ufc|wow):/, "");
-    if (!slug) { log("  sin código de web: no sé de dónde leerlo. Resuélvela a mano."); continue; }
+    // El código de web dice de qué página leer. Solo sé leer ufc.com y wowmma.com.
+    const cod = (ev.ext_id || "").match(/^(ufc|wow):(.+)$/);
+    if (!cod) {
+      log(`  no sé de qué web leer esta velada (código: ${ev.ext_id || "ninguno"}). Resuélvela a mano en Admin.`);
+      continue;
+    }
+    const [, sitio, slug] = cod;
+    const esUFC = sitio === "ufc";
 
     const url = esUFC ? "https://www.ufc.com/event/" + slug
                       : "https://www.wowmma.com/wow-events/" + slug;
     const html = await bajar(url);
     if (!html) { log("  no he podido leer la página"); continue; }
 
+    const ancla = esUFC ? "c-listing-fight__content" : "wow-result-fight-element";
+    if (!html.includes(ancla)) {
+      log(`  esa página no tiene cartelera: puede que el código de web esté mal.`);
+      continue;
+    }
+
     const res = esUFC ? resultadosUFC(html) : resultadosWOW(html);
     log(`  resultados publicados: ${res.length}`);
     if (!res.length) {
-      log("  muestra:", muestra(html, esUFC ? "c-listing-fight__result-text" : "wow-result-fight-element"));
+      log("  la cartelera está, pero sin resultados todavía.");
+      log("  muestra:", muestra(html, esUFC ? "c-listing-fight__result" : "wow-result-fight-element"));
       continue;
     }
 
