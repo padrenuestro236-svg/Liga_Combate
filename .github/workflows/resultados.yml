@@ -6,6 +6,9 @@
 #   · cada media hora, mirando solo las últimas 14 horas. Si no hay velada
 #     en marcha ni recién acabada, no visita ninguna web y termina.
 #   · una vez al día, mirando 10 días atrás, por si algo se quedó colgado.
+#
+# Los días 1 y 15 deja un latido: escribe la fecha en .github/latido.txt y
+# lo sube. Eso cuenta como actividad y evita que GitHub apague los robots.
 name: Resolver resultados
 
 on:
@@ -26,6 +29,8 @@ on:
 jobs:
   resultados:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -38,3 +43,19 @@ jobs:
           SECO:                 ${{ inputs.seco && '1' || '0' }}
           VENTANA_HORAS:        ${{ inputs.horas || (github.event.schedule == '23 7 * * *' && '240' || '14') }}
         run: node scripts/resultados.mjs
+
+      - name: Latido
+        if: github.event_name == 'schedule' && github.event.schedule == '23 7 * * *'
+        run: |
+          DIA=$(date -u +%d)
+          if [ "$DIA" != "01" ] && [ "$DIA" != "15" ]; then
+            echo "Hoy no toca latido (día $DIA)."
+            exit 0
+          fi
+          date -u "+%Y-%m-%d %H:%M UTC" > .github/latido.txt
+          git config user.name  "Robot Liga Combate"
+          git config user.email "robot@liga-combate.local"
+          git add .github/latido.txt
+          git commit -m "Latido: mantener vivos los robots" || exit 0
+          git push
+          echo "Latido dejado."
