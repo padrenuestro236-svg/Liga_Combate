@@ -63,46 +63,140 @@ function meteEstilos() {
   const st = document.createElement("style");
   st.id = "mgrCss";
   st.textContent = `
-#mgr{display:none;max-width:720px;margin:0 auto;padding:12px 12px 90px}
+#mgr{display:none;max-width:720px;margin:0 auto;padding:12px 12px 96px}
 #mgr.on{display:block}
-.mgr-top{display:flex;align-items:center;gap:10px;margin-bottom:14px}
-.mgr-top h2{font-size:19px;flex:1;margin:0}
-.mgr-volver{background:none;border:1px solid var(--line,#262a36);border-radius:9px;
-  padding:5px 9px;font-size:11.5px;font-weight:700;color:var(--tx2,#9aa3b2);flex:none}
+.mgr-top{display:none}
+
+/* ---------- ficha del peleador ---------- */
+.mgr-hero{background:linear-gradient(160deg,var(--card2,#1e2330),var(--card,#171b25));
+  border:1px solid var(--line,#272d3b);border-radius:16px;padding:16px;margin-bottom:12px}
+.mgr-id{display:flex;align-items:center;gap:12px;margin-bottom:14px}
+.mgr-av{width:52px;height:52px;border-radius:14px;flex:none;display:grid;place-items:center;
+  font-family:'Barlow Condensed',sans-serif;font-size:23px;font-weight:700;color:#0b0d12}
+.mgr-id .nm{min-width:0;flex:1}
+.mgr-id .nm h3{font-size:22px;line-height:1.05;margin:0}
+.mgr-id .nm small{display:block;font-size:12px;color:var(--tx2,#99a2b5);margin-top:3px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mgr-rec{text-align:right;flex:none}
+.mgr-rec b{font-family:'Barlow Condensed',sans-serif;font-size:28px;line-height:1;display:block}
+.mgr-rec span{font-size:9px;letter-spacing:.8px;text-transform:uppercase;color:var(--tx3,#67708a);font-weight:600}
+
+/* ---------- barras de atributo ---------- */
+.mgr-ats{display:grid;grid-template-columns:1fr 1fr;gap:7px 14px}
+.mgr-a{min-width:0}
+.mgr-a .t{display:flex;justify-content:space-between;font-size:11px;margin-bottom:3px}
+.mgr-a .t span{color:var(--tx2,#99a2b5);text-transform:uppercase;letter-spacing:.5px;font-weight:600}
+.mgr-a .t b{font-family:'Barlow Condensed',sans-serif;font-size:14px}
+.mgr-a .b{height:5px;border-radius:4px;background:#0b0d12;overflow:hidden}
+.mgr-a .b i{display:block;height:100%;border-radius:4px;background:var(--acc,#c9fa4b);
+  transition:width .4s cubic-bezier(.2,.8,.2,1)}
+.mgr-a.sube .b i{background:var(--grn,#3ddc84)}
+
+/* ---------- la escalera ---------- */
+.mgr-esc{margin-bottom:12px}
+.mgr-esc .p{display:flex;align-items:center;gap:9px;padding:7px 10px;border-radius:10px;
+  font-size:12.5px;color:var(--tx3,#67708a);margin-bottom:3px}
+.mgr-esc .p i{width:5px;height:5px;border-radius:50%;background:var(--line,#272d3b);flex:none;font-style:normal}
+.mgr-esc .p.hecho{color:var(--tx2,#99a2b5)}
+.mgr-esc .p.hecho i{background:var(--grn,#3ddc84)}
+.mgr-esc .p.aqui{background:var(--card,#171b25);border:1px solid var(--acc,#c9fa4b);
+  color:var(--tx,#eef1f6);font-weight:700;font-size:14px;padding:11px 10px}
+.mgr-esc .p.aqui i{background:var(--acc,#c9fa4b);width:7px;height:7px}
+.mgr-esc .p b{margin-left:auto;font-size:11px;color:var(--acc,#c9fa4b);font-weight:700}
+
+/* ---------- ofertas ---------- */
+.mgr-of{background:var(--card,#171b25);border:1px solid var(--line,#272d3b);
+  border-radius:14px;padding:14px;margin-bottom:9px}
+.mgr-of .ch{display:flex;align-items:center;gap:10px;margin-bottom:9px}
+.mgr-of .ch h4{font-family:'Barlow Condensed',sans-serif;font-size:19px;margin:0;flex:1;
+  text-transform:uppercase;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mgr-of .ch .rc{font-size:12px;color:var(--tx2,#99a2b5);flex:none}
+.mgr-of .gr{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;margin-bottom:11px}
+.mgr-of .gr div{text-align:center}
+.mgr-of .gr small{display:block;font-size:9px;letter-spacing:.4px;text-transform:uppercase;
+  color:var(--tx2,#99a2b5);margin-bottom:4px;font-weight:600}
+.mgr-of .gr i{display:block;height:6px;border-radius:4px;background:#05070b;overflow:hidden;font-style:normal;
+  border:1px solid var(--line,#272d3b)}
+.mgr-of .gr i u{display:block;height:100%;background:var(--blu,#5aa9ff);opacity:.85;text-decoration:none}
+.mgr-of .pie{display:flex;align-items:center;gap:10px}
+.mgr-of .eur{font-family:'Barlow Condensed',sans-serif;font-size:24px;color:var(--acc,#c9fa4b);line-height:1}
+.mgr-of .pie small{font-size:11px;color:var(--tx3,#67708a);flex:1}
+
+/* ---------- la pelea ---------- */
+.mgr-cage{background:var(--card,#171b25);border:1px solid var(--line,#272d3b);
+  border-radius:16px;padding:14px;margin-bottom:12px}
+.mgr-vs{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.mgr-vs .q{flex:1;min-width:0}
+.mgr-vs .q h4{font-family:'Barlow Condensed',sans-serif;font-size:19px;margin:0 0 6px;
+  text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1}
+.mgr-vs .q.der{text-align:right}
+.mgr-vs .vs{font-family:'Barlow Condensed',sans-serif;font-size:13px;color:var(--tx3,#67708a);flex:none}
+.mgr-hp{height:6px;border-radius:4px;background:#0b0d12;overflow:hidden;margin-bottom:4px}
+.mgr-hp i{display:block;height:100%;background:var(--grn,#3ddc84);transition:width .5s}
+.mgr-hp.bajo i{background:var(--amb,#ffb340)}
+.mgr-hp.critico i{background:var(--red,#ff4d5e)}
+.mgr-vs .q small{font-size:9px;letter-spacing:.5px;text-transform:uppercase;color:var(--tx3,#67708a);font-weight:600}
+.mgr-rd{text-align:center;font-family:'Barlow Condensed',sans-serif;font-size:13px;
+  letter-spacing:2px;color:var(--tx3,#67708a);text-transform:uppercase;margin-bottom:11px}
+.mgr-play{font-size:14px;line-height:1.85;min-height:120px}
+.mgr-play div{opacity:0;transform:translateY(5px);transition:opacity .3s,transform .3s}
+.mgr-play div.ok{opacity:1;transform:none}
+.mgr-play div.fuerte{color:var(--amb,#ffb340);font-weight:600}
+.mgr-play div.fin{color:var(--acc,#c9fa4b);font-weight:700;font-size:15.5px}
+
+/* ---------- esquina ---------- */
+.mgr-esq{width:100%;text-align:left;background:var(--card,#171b25);
+  border:1px solid var(--line,#272d3b);border-radius:13px;padding:13px 14px;margin-bottom:8px;
+  display:flex;align-items:center;gap:11px}
+.mgr-esq b{font-family:'Barlow Condensed',sans-serif;font-size:17px;text-transform:uppercase;flex:1}
+.mgr-esq small{font-size:11.5px;color:var(--tx3,#67708a);display:block;margin-top:2px;
+  font-family:Inter,sans-serif;text-transform:none;font-weight:400}
+.mgr-esq.rem{border-color:var(--red,#ff4d5e)}
+.mgr-esq.rem b{color:var(--red,#ff4d5e)}
+
+/* ---------- veredicto ---------- */
+.mgr-ver{text-align:center;padding:22px 14px}
+.mgr-ver h2{font-size:42px;line-height:1}
+.mgr-ver h2.g{color:var(--grn,#3ddc84)} .mgr-ver h2.l{color:var(--red,#ff4d5e)}
+.mgr-ver p{font-size:13.5px;color:var(--tx2,#99a2b5);margin:7px 0 0}
+.mgr-ver .eur{font-family:'Barlow Condensed',sans-serif;font-size:32px;color:var(--acc,#c9fa4b);margin-top:14px}
+
+/* ---------- varios ---------- */
 .mgr-pick{position:fixed;inset:0;z-index:200;background:var(--bg,#0b0d12);
   display:flex;flex-direction:column;justify-content:center;gap:14px;padding:24px}
 .mgr-pick .tt{text-align:center;margin-bottom:6px}
-.mgr-pick .tt h2{font-size:25px;margin:0 0 6px}
-.mgr-pick .tt p{font-size:13.5px;color:var(--tx2,#9aa3b2);margin:0}
+.mgr-pick .tt h2{font-size:30px;margin:0 0 6px}
+.mgr-pick .tt p{font-size:13.5px;color:var(--tx2,#99a2b5);margin:0}
 .mgr-card{width:100%;max-width:420px;margin:0 auto;text-align:left;
-  background:var(--card,#161922);border:1px solid var(--line,#262a36);
-  border-radius:16px;padding:17px 18px}
-.mgr-card b{display:block;font-size:16.5px;margin-bottom:5px}
-.mgr-card span{font-size:13px;color:var(--tx2,#9aa3b2);line-height:1.45}
-.mgr-card:active{border-color:var(--acc,#c3f53c)}
-.mgr-bar{height:7px;border-radius:5px;background:var(--line,#262a36);overflow:hidden;margin-top:6px}
-.mgr-bar i{display:block;height:100%;background:var(--acc,#c3f53c);transition:width .15s}
+  background:var(--card,#171b25);border:1px solid var(--line,#272d3b);border-radius:16px;padding:17px 18px}
+.mgr-card b{display:block;font-family:'Barlow Condensed',sans-serif;font-size:21px;
+  text-transform:uppercase;margin-bottom:4px}
+.mgr-card span{font-size:13px;color:var(--tx2,#99a2b5);line-height:1.45}
+.mgr-card:active{border-color:var(--acc,#c9fa4b)}
+.mgr-bar{height:7px;border-radius:5px;background:var(--line,#272d3b);overflow:hidden;margin-top:6px}
+.mgr-bar i{display:block;height:100%;background:var(--acc,#c9fa4b);transition:width .15s}
 .mgr-at{margin-bottom:13px}
 .mgr-at .l{display:flex;align-items:baseline;gap:8px;font-size:13.5px;margin-bottom:3px}
 .mgr-at .l b{font-size:14px}
-.mgr-at .l span{color:var(--tx3,#6b7384);font-size:11.5px;flex:1}
+.mgr-at .l span{color:var(--tx3,#67708a);font-size:11.5px;flex:1}
 .mgr-at .l i{font-style:normal;font-variant-numeric:tabular-nums;font-weight:700;font-size:15px}
-.mgr-at input[type=range]{width:100%;accent-color:var(--acc,#c3f53c)}
-.mgr-at .pr{font-size:11px;color:var(--tx3,#6b7384)}
-.mgr-cred{position:sticky;top:0;z-index:5;background:var(--bg,#0b0d12);
-  padding:9px 0 11px;margin-bottom:4px}
+.mgr-at input[type=range]{width:100%;accent-color:var(--acc,#c9fa4b)}
+.mgr-at .pr{font-size:11px;color:var(--tx3,#67708a)}
+.mgr-cred{position:sticky;top:0;z-index:5;background:var(--bg,#0b0d12);padding:9px 0 11px;margin-bottom:4px}
 .mgr-cred .n{display:flex;justify-content:space-between;font-size:13.5px;margin-bottom:2px}
 .mgr-cred .n b{font-variant-numeric:tabular-nums}
-.mgr-cred.mal .n b{color:var(--red,#ef4444)}
-.mgr-pill{display:inline-block;background:var(--line,#262a36);border-radius:999px;
-  padding:3px 10px;font-size:12px;font-weight:600;margin-right:6px}
+.mgr-cred.mal .n b{color:var(--red,#ff4d5e)}
+.mgr-pill{display:inline-block;background:var(--line,#272d3b);border-radius:999px;
+  padding:3px 10px;font-size:11.5px;font-weight:600;margin-right:5px}
 .mgr-cat{display:flex;flex-wrap:wrap;gap:6px}
-.mgr-cat button{background:var(--card,#161922);border:1px solid var(--line,#262a36);
-  border-radius:10px;padding:7px 11px;font-size:12.5px;font-weight:600;color:var(--tx2,#9aa3b2)}
-.mgr-cat button[aria-pressed=true]{border-color:var(--acc,#c3f53c);color:var(--acc,#c3f53c)}
-.mgr-nota{font-size:12.5px;color:var(--tx3,#6b7384);line-height:1.5;margin-top:5px}
-#mgrModo{background:none;border:1px solid var(--line,#262a36);border-radius:9px;
-  padding:5px 9px;font-size:11.5px;font-weight:700;color:var(--tx2,#9aa3b2);flex:none}
+.mgr-cat button{background:var(--card2,#1e2330);border:1px solid var(--line,#272d3b);
+  border-radius:10px;padding:8px 12px;font-size:12.5px;font-weight:600;color:var(--tx2,#99a2b5)}
+.mgr-cat button[aria-pressed=true]{border-color:var(--acc,#c9fa4b);color:var(--acc,#c9fa4b)}
+.mgr-nota{font-size:12.5px;color:var(--tx3,#67708a);line-height:1.5;margin-top:5px}
+.mgr-volver{background:none;border:1px solid var(--line,#272d3b);border-radius:9px;
+  padding:5px 9px;font-size:11.5px;font-weight:700;color:var(--tx2,#99a2b5);flex:none}
+#mgrModo{background:none;border:1px solid var(--line,#272d3b);border-radius:9px;
+  padding:5px 9px;font-size:11.5px;font-weight:700;color:var(--tx2,#99a2b5);flex:none;margin-left:8px}
 `;
   document.head.appendChild(st);
 }
@@ -410,6 +504,25 @@ const NOMBRES = ["Marco","Dani","Iván","Hugo","Rubén","Aitor","Sergio","Nico",
 const APELLIDOS = ["Ferreira","Kowalski","Prats","Petrov","Mendes","Osei","Varela","Nikolić",
   "Duarte","Bakker","Rossi","Colombo","Navarro","Haddad","Lindgren","Moyano","Esteche",
   "Brito","Fiore","Belk","Vasilev","Okafor"];
+function colorDe(semilla) {
+  let h = 0; const t = String(semilla || "x");
+  for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) >>> 0;
+  return "hsl(" + (h % 360) + " 72% 62%)";
+}
+// En el cara a cara va el apellido solo, como en los carteles de pelea.
+function apellidoDe(nm) {
+  const p = String(nm || "").trim().split(/\s+/);
+  return (p.length > 1 ? p[p.length - 1] : p[0]) || "?";
+}
+function iniciales(nm) {
+  const p = String(nm || "?").trim().split(/\s+/);
+  return ((p[0] || "?")[0] + (p[1] ? p[1][0] : "")).toUpperCase();
+}
+function barraAt(nom, v, resalta) {
+  return '<div class="mgr-a' + (resalta ? ' sube' : '') + '"><div class="t">' +
+    '<span>' + nom + '</span><b>' + v + '</b></div>' +
+    '<div class="b"><i style="width:' + Math.round(100 * v / 95) + '%"></i></div></div>';
+}
 const rnd = n => Math.floor(Math.random() * n);
 const elige = a => a[rnd(a.length)];
 function gauss(med, des) {
@@ -562,18 +675,27 @@ async function pintaCarrera(c) {
   }
   h += barraPestanas(S.tab);
 
-  // --- ficha
-  h += '<div class="box" style="margin-bottom:12px">' +
-    '<div style="display:flex;align-items:baseline;gap:8px;margin-bottom:9px">' +
-    '<div style="font-size:16px;font-weight:700;flex:1">' + esc(esc_[0]) + '</div>' +
-    '<div style="font-size:13px;color:var(--tx2)">' + (car.victorias || 0) + '-' + (car.derrotas || 0) + '</div></div>' +
-    '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:9px">' +
-    ATRIB.map(([k, n]) => '<span class="mgr-pill">' + n + ' ' + p[k] + '</span>').join("") +
-    '<span class="mgr-pill">Mentón ' + p.menton + '</span></div>' +
-    '<div style="font-size:12.5px;color:var(--tx3)">' +
-    (CATEGORIAS.find(x => x[0] === p.categoria) || [])[1] + ' · ' + p.peso_natural + ' kg · ' +
-    (gim.dinero || 0) + ' € en el gimnasio · ' +
-    (car.victorias_escalon || 0) + ' de ' + esc_[2] + ' victorias para subir</div></div>';
+  // --- ficha del peleador
+  h += '<div class="mgr-hero"><div class="mgr-id">' +
+    '<div class="mgr-av" style="background:' + colorDe(p.id) + '">' + iniciales(p.nombre) + '</div>' +
+    '<div class="nm"><h3>' + esc(p.nombre) + '</h3><small>' +
+    (p.apodo ? '«' + esc(p.apodo) + '» · ' : '') +
+    esc((CATEGORIAS.find(x => x[0] === p.categoria) || [])[1] || p.categoria) +
+    ' · ' + p.peso_natural + ' kg</small></div>' +
+    '<div class="mgr-rec"><b>' + (car.victorias || 0) + '-' + (car.derrotas || 0) + '</b>' +
+    '<span>récord</span></div></div>' +
+    '<div class="mgr-ats">' +
+    ATRIB.map(([k, n]) => barraAt(n, p[k], false)).join("") +
+    barraAt("Mentón", p.menton, false) + '</div></div>';
+
+  // --- la escalera, para que veas lo que te queda
+  h += '<div class="mgr-esc">' + ESCALERA.map((e, i) => {
+    const cls = i < car.escalon ? "hecho" : i === car.escalon ? "aqui" : "";
+    const falta = esc_[2] - (car.victorias_escalon || 0);
+    return '<div class="p ' + cls + '"><i></i>' + esc(e[0]) +
+      (i === car.escalon ? '<b>' + falta + ' ' + (falta === 1 ? 'victoria' : 'victorias') + '</b>' : '') +
+      '</div>';
+  }).join("") + '</div>';
 
   if (S.tab === "campamento") {
     c.innerHTML = h + pintaCampamento(p, car, gim, hechas);
@@ -600,12 +722,21 @@ async function pintaCarrera(c) {
     h += '<div style="font-size:13px;color:var(--tx2);margin:0 0 8px 2px">' +
       'Tres ofertas. Elige una. Te quedan ' + restan + ' peleas hoy.</div>';
     h += ofertas.map(o => {
-      const kg = Math.max(0, Number(p.peso_natural) - CAT_LIM(o.categoria));
-      return '<div class="box" style="margin-bottom:10px">' +
-        fichaRival(o.rival) +
-        '<div style="display:flex;align-items:center;gap:10px;margin-top:11px">' +
-        '<div style="flex:1;font-size:13px"><b style="font-size:15px">' + o.bolsa + ' €</b>' +
-        '<span style="color:var(--tx3)"> · ' + o.asaltos + ' asaltos</span></div>' +
+      const r = o.rival;
+      const cols = [["PEG", r.pegada], ["TÉC", r.tecnica], ["LUC", r.lucha],
+                    ["SUE", r.suelo], ["CAR", r.cardio]];
+      return '<div class="mgr-of">' +
+        '<div class="ch">' +
+        '<div class="mgr-av" style="width:36px;height:36px;border-radius:10px;font-size:15px;background:' +
+          colorDe(r.nombre) + '">' + iniciales(r.nombre) + '</div>' +
+        '<h4>' + esc(r.nombre) + '</h4>' +
+        '<span class="rc">' + esc(r.record) + '</span></div>' +
+        '<div class="gr">' + cols.map(([n, v]) =>
+          '<div><small>' + n + '</small><i><u style="width:' +
+          Math.round(100 * Math.max(20, Math.min(95, v + rnd(7) - 3)) / 95) + '%"></u></i></div>').join("") +
+        '</div>' +
+        '<div class="pie"><div class="eur">' + o.bolsa + ' €</div>' +
+        '<small>' + estiloNombre(r.estilo) + ' · ' + o.asaltos + ' asaltos</small>' +
         '<button class="btn" data-of="' + o.id + '" style="width:auto;padding:9px 16px">Aceptar</button>' +
         '</div></div>';
     }).join("");
@@ -694,81 +825,110 @@ function frase(e) {
   }
 }
 
+function hp(v, max) {
+  const pc = Math.max(0, Math.min(100, Math.round(100 * v / max)));
+  const cls = pc <= 25 ? " critico" : pc <= 55 ? " bajo" : "";
+  return '<div class="mgr-hp' + cls + '"><i style="width:' + pc + '%"></i></div>';
+}
+
+function caraACara(F, estado) {
+  const m = F.motor, soyA = F.mio.nombre === m.a.p.nombre;
+  const yo = soyA ? m.a : m.b, el = soyA ? m.b : m.a;
+  const q = (e, der) =>
+    '<div class="q' + (der ? ' der' : '') + '">' +
+    '<h4>' + esc(apellidoDe(e.p.nombre)) + '</h4>' +
+    hp(e.stam, 100) +
+    '<small>entero ' + Math.max(0, Math.round(100 - 100 * e.dano / e.umbral())) + '%</small></div>';
+  return '<div class="mgr-cage"><div class="mgr-vs">' +
+    q(yo, false) + '<div class="vs">VS</div>' + q(el, true) + '</div>' +
+    '<div class="mgr-rd">' + estado + '</div>' +
+    '<div class="mgr-play" id="mgRelato"></div></div>';
+}
+
 function pintaPelea(c) {
   const F = S.pelea, m = F.motor;
   const yoSoy = F.mio.nombre;
 
   if (F.fase === "aviso") {
-    c.innerHTML = cabecera("Pesaje") + '<div class="box">' +
+    c.innerHTML =
+      '<div class="mgr-hero" style="text-align:center;padding:30px 16px">' +
       (F.dioPeso
-        ? '<div style="font-size:16px;font-weight:700;color:var(--grn,#22c55e);margin-bottom:6px">Peso dado</div>' +
-          '<div class="mgr-nota">' + (F.kg > 0 ? 'Bajaste ' + F.kg + ' kg y los diste. ' : '') + 'Todo en orden.</div>'
-        : '<div style="font-size:16px;font-weight:700;color:var(--red,#ef4444);margin-bottom:6px">No has dado el peso</div>' +
-          '<div class="mgr-nota">Te has quedado por encima. Pierdes un tercio de la bolsa y entras vacío.</div>') +
-      '<button class="btn" id="mgSigue" style="margin-top:14px">Empieza la pelea</button></div>';
+        ? '<h2 style="font-size:34px;color:var(--grn,#3ddc84)">PESO DADO</h2>' +
+          '<p style="font-size:13.5px;color:var(--tx2);margin:8px 0 0">' +
+          (F.kg > 0 ? 'Bajaste ' + F.kg + ' kg y los diste.' : 'Sin cortar nada.') + '</p>'
+        : '<h2 style="font-size:34px;color:var(--red,#ff4d5e)">NO DA EL PESO</h2>' +
+          '<p style="font-size:13.5px;color:var(--tx2);margin:8px 0 0">' +
+          'Te quedas por encima. Un tercio de la bolsa fuera y entras vacío.</p>') +
+      '</div>' +
+      '<button class="btn" id="mgSigue">Al cage</button>';
     cableaSalir();
     $("#mgSigue").onclick = () => { F.fase = "asalto"; F.instruccion = null; pinta(); };
     return;
   }
 
   if (F.fase === "asalto") {
+    F.antes = { sa: m.a.stam, sb: m.b.stam, da: m.a.dano, db: m.b.dano };
     const r = m.jugarAsalto(F.instruccion, m.asalto === 0 ? null : esquinaRival(m));
-    F.lineas = m.eventos.filter(e => e.asalto === m.asalto).map(frase).filter(Boolean);
+    F.eventos = m.eventos.filter(e => e.asalto === m.asalto && e.tipo !== "fin_asalto");
     F.resumen = m.fin ? null : r;
     F.fase = m.fin ? "final" : "esquina";
     if (m.fin && !F.guardada) { F.guardada = true; guardaPelea(); }
   }
 
-  let h = cabecera("Asalto " + m.asalto);
-  h += '<div class="box" style="margin-bottom:12px"><div id="mgRelato" style="font-size:13.5px;line-height:1.75"></div></div>';
+  if (F.fase === "final" && F.verdicto) return pintaVeredicto(c);
+
+  let h = caraACara(F, F.fase === "final" ? "FINAL" : "ASALTO " + m.asalto);
 
   if (F.fase === "esquina") {
-    const r = F.resumen;
-    const mio = yoSoy === m.a.p.nombre;
-    h += '<div class="box" style="margin-bottom:12px">' +
-      '<div style="font-size:13px;color:var(--tx2);margin-bottom:7px">Fin del asalto ' + r.asalto + '</div>' +
-      '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
-      '<span class="mgr-pill">Tu fuelle ' + (mio ? r.stamA : r.stamB) + '%</span>' +
-      '<span class="mgr-pill">Su fuelle ' + (mio ? r.stamB : r.stamA) + '%</span>' +
-      '<span class="mgr-pill">Castigo ' + (mio ? r.danoA : r.danoB) + '-' + (mio ? r.danoB : r.danoA) + '</span>' +
-      '</div></div>';
-    const puedeRematar = mio ? r.remateA : r.remateB;
-    h += '<div style="font-size:13px;color:var(--tx2);margin:0 0 8px 2px">La esquina. ¿Qué le dices?</div>';
+    const r = F.resumen, soyA = yoSoy === m.a.p.nombre;
+    const puedeRematar = soyA ? r.remateA : r.remateB;
+    h += '<div class="mgr-rd" style="text-align:left;margin:0 0 8px 2px">LA ESQUINA</div>';
+    const txt = {
+      suelo: "Más derribos. Si tu lucha es buena, ahí mandas.",
+      pie: "Más intercambios. Más KO, para los dos.",
+      aguanta: "Bajas el ritmo y recuperas. Pierdes el asalto.",
+      remate: "Está tocado. O lo acabas, o te abres entero.",
+    };
     for (const k of ["suelo", "pie", "aguanta"].concat(puedeRematar ? ["remate"] : [])) {
-      h += '<button class="box" data-ins="' + k + '" style="width:100%;text-align:left;margin-bottom:8px;' +
-        (k === "remate" ? "border-color:var(--red,#ef4444)" : "") + '">' +
-        '<b style="font-size:14.5px">' + ESQUINAS[k].etiqueta + '</b></button>';
+      h += '<button class="mgr-esq' + (k === "remate" ? " rem" : "") + '" data-ins="' + k + '">' +
+        '<b>' + ESQUINAS[k].etiqueta + '<small>' + txt[k] + '</small></b></button>';
     }
-  } else if (F.fase === "final") {
-    const gana = m.fin.gana;
-    const gane = gana && gana.nombre === yoSoy;
-    h += '<div class="box"><div style="font-size:19px;font-weight:800;margin-bottom:5px;color:' +
-      (gane ? "var(--grn,#22c55e)" : "var(--red,#ef4444)") + '">' +
-      (gana ? (gane ? "Victoria" : "Derrota") : "Empate") + '</div>' +
-      '<div style="font-size:13.5px;color:var(--tx2)">' + m.fin.metodo +
-      ' en el asalto ' + m.fin.asalto + '</div>' +
-      '<div id="mgPago" class="mgr-nota" style="margin-top:12px"></div>' +
-      '<button class="btn" id="mgFin" style="margin-top:14px">Seguir</button></div>';
   }
 
   c.innerHTML = h;
   cableaSalir();
 
-  // el relato sale línea a línea
+  // el relato cae línea a línea, y las barras se mueven con él
   const caja = $("#mgRelato");
+  const evs = F.eventos || [];
+  const bars = c.querySelectorAll(".mgr-hp i");
+  const fin = { sa: m.a.stam, sb: m.b.stam, da: m.a.dano, db: m.b.dano };
+  const soyA = yoSoy === m.a.p.nombre;
   let i = 0;
-  const siguiente = () => {
-    if (i >= F.lineas.length) return;
-    const d = document.createElement("div");
-    d.textContent = F.lineas[i++];
-    d.style.opacity = 0;
-    caja.appendChild(d);
-    requestAnimationFrame(() => { d.style.transition = "opacity .25s"; d.style.opacity = 1; });
-    caja.scrollIntoView({ block: "end", behavior: "smooth" });
-    S.timer = setTimeout(siguiente, 420);
+  const paso = () => {
+    if (i >= evs.length) { if (F.fase === "final") setTimeout(() => { F.verdicto = true; pinta(); }, 700); return; }
+    const e = evs[i];
+    const t = frase(e);
+    if (t) {
+      const d = document.createElement("div");
+      d.textContent = t;
+      if (e.tipo === "ko" || e.tipo === "sumision") d.className = "fin";
+      else if (e.tipo === "contra" || (e.tipo === "golpe" && e.dano >= 8)) d.className = "fuerte";
+      caja.appendChild(d);
+      requestAnimationFrame(() => d.classList.add("ok"));
+      caja.parentElement.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    }
+    i++;
+    const k = i / Math.max(1, evs.length);
+    const mez = (a, b) => a + (b - a) * k;
+    if (bars.length >= 2) {
+      bars[0].style.width = Math.round(mez(soyA ? F.antes.sa : F.antes.sb, soyA ? fin.sa : fin.sb)) + "%";
+      bars[1].style.width = Math.round(mez(soyA ? F.antes.sb : F.antes.sa, soyA ? fin.sb : fin.sa)) + "%";
+    }
+    S.timer = setTimeout(paso, e.tipo === "ko" || e.tipo === "sumision" ? 900 : 480);
   };
   clearTimeout(S.timer);
-  siguiente();
+  paso();
 
   c.querySelectorAll("[data-ins]").forEach(b => b.onclick = () => {
     clearTimeout(S.timer);
@@ -776,9 +936,24 @@ function pintaPelea(c) {
     F.fase = "asalto";
     pinta();
   });
-  const fin = $("#mgFin");
-  if (fin) fin.onclick = async () => { clearTimeout(S.timer); S.pelea = null; await cargar(); pinta(); };
-  if (F.fase === "final") pintaPago();
+}
+
+function pintaVeredicto(c) {
+  const F = S.pelea, m = F.motor;
+  const gana = m.fin.gana, gane = !!(gana && gana.nombre === F.mio.nombre);
+  c.innerHTML = '<div class="mgr-hero mgr-ver">' +
+    '<h2 class="' + (gana ? (gane ? "g" : "l") : "") + '">' +
+    (gana ? (gane ? "VICTORIA" : "DERROTA") : "EMPATE") + '</h2>' +
+    '<p>' + m.fin.metodo + ' · asalto ' + m.fin.asalto + '</p>' +
+    '<div class="eur" id="mgPago">—</div>' +
+    '<div class="mgr-nota" id="mgSube"></div></div>' +
+    '<button class="btn" id="mgFin">Seguir</button>';
+  cableaSalir();
+  pintaPago();
+  $("#mgFin").onclick = async () => {
+    clearTimeout(S.timer); S.pelea = null; S.tab = "campamento";
+    await cargar(); pinta();
+  };
 }
 
 // El rival también tiene esquina: no es un saco.
@@ -998,12 +1173,16 @@ async function guardaPelea() {
 }
 
 function pintaPago() {
-  const F = S.pelea, caja = $("#mgPago");
+  const F = S.pelea, caja = $("#mgPago"), sube = $("#mgSube");
   if (!caja || !F || !F.pago) return;
-  caja.innerHTML = 'Cobras <b>' + F.pago.bolsa + ' €</b>' +
-    (F.dioPeso ? '' : ' (te quitaron un tercio por no dar el peso)') +
-    (F.pago.subio ? '<br><b style="color:var(--acc,#c3f53c)">¡Subes a ' +
-      esc(ESCALERA[F.pago.escalon][0]) + '!</b>' : '');
+  caja.textContent = "+" + F.pago.bolsa + " €";
+  if (sube) {
+    sube.innerHTML = (F.dioPeso ? "" : "Un tercio menos por no dar el peso.<br>") +
+      (F.pago.subio
+        ? '<b style="color:var(--acc,#c9fa4b);font-size:14px">SUBES A ' +
+          esc(ESCALERA[F.pago.escalon][0]).toUpperCase() + '</b>'
+        : "");
+  }
 }
 // ---------------------------------------------------------------- arranque
 async function init() {
