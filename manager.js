@@ -7,6 +7,7 @@
 //  Parte 1: selector de modo y creación del peleador.
 // =====================================================================
 import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm";
+import { Pelea, ESQUINAS, aplicarCorte, riesgoPesaje } from "./motor.js";
 
 const SUPABASE_URL = "https://bleemrijqpdzpjvaamiv.supabase.co";
 const SUPABASE_KEY = "sb_publishable_hbuEsmva8RP5h54K-b7EzQ_xBtqXdjP";
@@ -180,7 +181,7 @@ function pinta() {
     return;
   }
   if (!S.peleador) return pintaCreacion(c);
-  return pintaCarrera(c);
+  pintaCarrera(c);
 }
 
 function cabecera(titulo) {
@@ -322,28 +323,381 @@ async function crear(a, menton) {
 }
 
 // ------------------------------------------------- carrera (de momento, resumen)
-function pintaCarrera(c) {
-  const p = S.peleador, car = (p.mgr_carreras || [])[0] || {};
-  const ESCALONES = ["Gimnasio de barrio", "Veladas locales", "Promotora regional",
-                     "Promotora nacional", "La antesala", "La grande"];
-  c.innerHTML = cabecera(p.nombre) +
-    '<div class="box" style="margin-bottom:12px">' +
-    (p.apodo ? '<div style="font-size:13px;color:var(--tx2);margin-bottom:8px">«' + esc(p.apodo) + '»</div>' : '') +
-    '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px">' +
-    ATRIB.map(([k, n]) => '<span class="mgr-pill">' + n + ' ' + p[k] + '</span>').join("") +
-    '<span class="mgr-pill">Mentón ' + p.menton + '</span></div>' +
-    '<div style="font-size:13px;color:var(--tx2)">' +
-    esc((CATEGORIAS.find(x => x[0] === p.categoria) || [])[1] || p.categoria) +
-    ' · ' + p.peso_natural + ' kg · ' + estiloNombre(Number(p.estilo)) + '</div></div>' +
-    '<div class="box"><div style="font-size:13px;color:var(--tx2);margin-bottom:4px">Estás en</div>' +
-    '<div style="font-size:18px;font-weight:700;margin-bottom:10px">' +
-    esc(ESCALONES[car.escalon || 0]) + '</div>' +
-    '<div style="font-size:13px;color:var(--tx2)">Récord ' + (car.victorias || 0) + '-' + (car.derrotas || 0) + '</div>' +
-    '<div class="mgr-nota" style="margin-top:14px">Las ofertas de pelea, el campamento y el gimnasio ' +
-    'llegan en la siguiente entrega.</div></div>';
-  cableaSalir();
+// =====================================================================
+//  PARTE 2: la escalera, las ofertas, el corte de peso y la pelea
+// =====================================================================
+
+// escalón: nombre, fuerza media del rival, victorias para subir, bolsa al ganar
+const ESCALERA = [
+  ["Gimnasio de barrio", 330, 2,   0, 2],
+  ["Veladas locales",    368, 3,  15, 3],
+  ["Promotora regional", 402, 3,  35, 3],
+  ["Promotora nacional", 440, 3,  70, 3],
+  ["La antesala",        478, 2, 140, 3],
+  ["La grande",          508, 4, 300, 3],
+];
+const COSTE_PUNTO = 45;     // lo que cuesta subir un punto con dinero
+const TOPE_COMPRA = 2;      // puntos que puedes comprar por pelea
+
+const NOMBRES = ["Marco","Dani","Iván","Hugo","Rubén","Aitor","Sergio","Nico","Bilal",
+  "Tom","Kevin","Luka","Dragan","Pavel","Yusuf","Diego","Pablo","Óscar","Adrián","Mateo"];
+const APELLIDOS = ["Ferreira","Kowalski","Prats","Petrov","Mendes","Osei","Varela","Nikolić",
+  "Duarte","Bakker","Rossi","Colombo","Navarro","Haddad","Lindgren","Moyano","Esteche",
+  "Brito","Fiore","Belk","Vasilev","Okafor"];
+const rnd = n => Math.floor(Math.random() * n);
+const elige = a => a[rnd(a.length)];
+function gauss(med, des) {
+  let u = 0, v = 0;
+  while (!u) u = Math.random();
+  while (!v) v = Math.random();
+  return med + des * Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
 }
 
+// --------------------------------------------------- generar un rival
+function generaRival(escalon, categoria) {
+  const total = Math.max(260, Math.round(gauss(ESCALERA[escalon][1], 22)));
+  const pesos = [0, 0, 0, 0, 0, 0].map(() => 0.6 + Math.random());
+  const s = pesos.reduce((x, y) => x + y, 0);
+  const v = pesos.map(p => Math.max(30, Math.min(92, Math.round(total * p / s))));
+  const peleas = 2 + rnd(14);
+  const victorias = Math.max(1, Math.round(peleas * (0.45 + Math.random() * 0.4)));
+  const r = {
+    nombre: elige(NOMBRES) + " " + elige(APELLIDOS),
+    pegada: v[0], tecnica: v[1], lucha: v[2], suelo: v[3], cardio: v[4], menton: v[5],
+    record: victorias + "-" + Math.max(0, peleas - victorias),
+    categoria,
+  };
+  r.estilo = Math.max(0.10, Math.min(0.90,
+    0.5 + ((r.pegada + r.tecnica) - (r.lucha + r.suelo)) / 160));
+  return r;
+}
+
+// Lo que ves del rival: el récord, el estilo y los atributos a ojo.
+const BANDAS = [[0, "muy baja"], [52, "baja"], [62, "media"], [72, "media-alta"], [82, "alta"]];
+function aOjo(v) {
+  const ruido = v + rnd(7) - 3;          // a ojo, no con precisión
+  let et = "media";
+  for (const [lim, nom] of BANDAS) if (ruido >= lim) et = nom;
+  return et;
+}
+function fichaRival(r) {
+  return '<div style="font-size:13px;color:var(--tx2);line-height:1.6">' +
+    '<b style="color:var(--tx1,#e8ecf3);font-size:14.5px">' + esc(r.nombre) + '</b> · ' +
+    esc(r.record) + ' · ' + estiloNombre(r.estilo) + '<br>' +
+    'Pegada ' + aOjo(r.pegada) + ' · técnica ' + aOjo(r.tecnica) + '<br>' +
+    'Lucha ' + aOjo(r.lucha) + ' · suelo ' + aOjo(r.suelo) + ' · cardio ' + aOjo(r.cardio) +
+    '</div>';
+}
+
+// --------------------------------------------------- ofertas
+async function aseguraOfertas(car, p) {
+  const { data } = await sb.from("mgr_ofertas").select("*").eq("carrera_id", car.id);
+  if (data && data.length) return data;
+  const base = ESCALERA[car.escalon][3];
+  const filas = [
+    { dura: false, mult: 0.7 },
+    { dura: true,  mult: 1.4 },
+    { dura: false, mult: 1.0 },
+  ].map(o => {
+    const r = generaRival(car.escalon + (o.dura ? 1 : 0) > 5 ? 5 : car.escalon + (o.dura ? 1 : 0),
+                          p.categoria);
+    return {
+      carrera_id: car.id,
+      rival: r,
+      bolsa: Math.round(base * o.mult),
+      categoria: p.categoria,
+      asaltos: ESCALERA[car.escalon][4],
+      titulo: false,
+    };
+  });
+  const { data: nuevas } = await sb.from("mgr_ofertas").insert(filas).select();
+  return nuevas || [];
+}
+
+// --------------------------------------------------- pantalla de carrera
+const CAT_LIM = k => (CATEGORIAS.find(x => x[0] === k) || [])[2] || 77;
+
+async function pintaCarrera(c) {
+  const p = S.peleador, car = (p.mgr_carreras || [])[0];
+  if (!car) { c.innerHTML = cabecera("Vaya") + '<div class="box">No encuentro tu carrera.</div>'; return; }
+
+  if (S.pelea) return pintaPelea(c);
+
+  c.innerHTML = cabecera(p.nombre) + '<div class="sk"></div><div class="sk"></div>';
+  cableaSalir();
+
+  const [ofertas, gim] = await Promise.all([
+    aseguraOfertas(car, p),
+    sb.rpc("mgr_mi_gimnasio").then(r => r.data || {}),
+  ]);
+  const { data: restan } = await sb.rpc("mgr_peleas_restantes", { p_carrera: car.id });
+  S.gimnasio = gim;
+
+  const esc_ = ESCALERA[car.escalon];
+  let h = cabecera(p.nombre);
+
+  // --- ficha
+  h += '<div class="box" style="margin-bottom:12px">' +
+    '<div style="display:flex;align-items:baseline;gap:8px;margin-bottom:9px">' +
+    '<div style="font-size:16px;font-weight:700;flex:1">' + esc(esc_[0]) + '</div>' +
+    '<div style="font-size:13px;color:var(--tx2)">' + (car.victorias || 0) + '-' + (car.derrotas || 0) + '</div></div>' +
+    '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:9px">' +
+    ATRIB.map(([k, n]) => '<span class="mgr-pill">' + n + ' ' + p[k] + '</span>').join("") +
+    '<span class="mgr-pill">Mentón ' + p.menton + '</span></div>' +
+    '<div style="font-size:12.5px;color:var(--tx3)">' +
+    (CATEGORIAS.find(x => x[0] === p.categoria) || [])[1] + ' · ' + p.peso_natural + ' kg · ' +
+    (gim.dinero || 0) + ' € en el gimnasio · ' +
+    (car.victorias_escalon || 0) + ' de ' + esc_[2] + ' victorias para subir</div></div>';
+
+  // --- ofertas
+  if (restan <= 0) {
+    h += '<div class="box"><div style="font-size:15px;font-weight:700;margin-bottom:6px">Por hoy ya está</div>' +
+      '<div class="mgr-nota">Tu peleador ha hecho tres peleas hoy. Vuelve mañana.</div></div>';
+  } else {
+    h += '<div style="font-size:13px;color:var(--tx2);margin:0 0 8px 2px">' +
+      'Tres ofertas. Elige una. Te quedan ' + restan + ' peleas hoy.</div>';
+    h += ofertas.map(o => {
+      const kg = Math.max(0, Number(p.peso_natural) - CAT_LIM(o.categoria));
+      return '<div class="box" style="margin-bottom:10px">' +
+        fichaRival(o.rival) +
+        '<div style="display:flex;align-items:center;gap:10px;margin-top:11px">' +
+        '<div style="flex:1;font-size:13px"><b style="font-size:15px">' + o.bolsa + ' €</b>' +
+        '<span style="color:var(--tx3)"> · ' + o.asaltos + ' asaltos</span></div>' +
+        '<button class="btn" data-of="' + o.id + '" style="width:auto;padding:9px 16px">Aceptar</button>' +
+        '</div></div>';
+    }).join("");
+  }
+  c.innerHTML = h;
+  cableaSalir();
+  c.querySelectorAll("[data-of]").forEach(b => b.onclick = () => {
+    const o = ofertas.find(x => x.id === b.dataset.of);
+    if (o) pantallaCorte(o, car, p);
+  });
+}
+
+// --------------------------------------------------- corte de peso
+function pantallaCorte(oferta, car, p) {
+  const c = contenedor();
+  const lim = CAT_LIM(oferta.categoria);
+  const maxCorte = Math.max(0, Math.round(Number(p.peso_natural) - lim));
+  let kg = Math.min(maxCorte, 2);
+
+  const pinta2 = () => {
+    const tras = aplicarCorte(p, kg, true);
+    const riesgo = Math.round(100 * riesgoPesaje(p, kg));
+    let aviso = "";
+    if (riesgo >= 20) aviso = '<div class="err" style="margin-top:10px">Riesgo alto de no dar el peso. Si fallas, pierdes un tercio de la bolsa y entras hecho polvo.</div>';
+    else if (riesgo >= 8) aviso = '<div class="mgr-nota" style="color:var(--amb,#f59e0b)">Hay riesgo de no dar el peso.</div>';
+    $("#mgCorteBox").innerHTML =
+      '<div class="mgr-at"><div class="l"><b>Bajas</b><span>de ' + p.peso_natural + ' kg</span>' +
+      '<i>' + kg + ' kg</i></div>' +
+      '<input type="range" id="mgKg" min="0" max="' + maxCorte + '" value="' + kg + '"></div>' +
+      '<div style="display:flex;flex-wrap:wrap;gap:6px;margin:8px 0">' +
+      '<span class="mgr-pill">Pegada ' + tras.pegada + '</span>' +
+      '<span class="mgr-pill">Lucha ' + tras.lucha + '</span>' +
+      '<span class="mgr-pill">Cardio ' + tras.cardio + '</span></div>' +
+      '<div class="mgr-nota">Riesgo de no dar el peso: <b>' + riesgo + '%</b></div>' + aviso;
+    $("#mgKg").oninput = e => { kg = parseInt(e.target.value, 10); pinta2(); };
+  };
+
+  c.innerHTML = cabecera("El pesaje") +
+    '<div class="box" style="margin-bottom:12px">' + fichaRival(oferta.rival) + '</div>' +
+    '<div class="box"><div id="mgCorteBox"></div>' +
+    '<button class="btn" id="mgPelear" style="margin-top:14px">Al cage</button>' +
+    '<button class="mgr-volver" id="mgAtras" style="width:100%;margin-top:9px;padding:10px">Pensármelo</button>' +
+    '</div>';
+  cableaSalir();
+  pinta2();
+  $("#mgAtras").onclick = () => pinta();
+  $("#mgPelear").onclick = () => arrancaPelea(oferta, car, p, kg);
+}
+
+// --------------------------------------------------- la pelea
+function arrancaPelea(oferta, car, p, kg) {
+  const dioPeso = Math.random() >= riesgoPesaje(p, kg);
+  const mio = { ...aplicarCorte(p, kg, dioPeso), nombre: p.nombre, estilo: Number(p.estilo) };
+  const suyo = { ...oferta.rival, nombre: oferta.rival.nombre };
+  S.pelea = {
+    oferta, car, p, kg, dioPeso, mio, suyo,
+    motor: new Pelea(mio, suyo, oferta.asaltos),
+    fase: "aviso", lineas: [], resumen: null, guardada: false,
+  };
+  pinta();
+}
+
+const FLOJO = ["{a} toca con el jab.", "Intercambio corto, mejor {a}.",
+               "{a} entra y sale sin que le contesten.", "Mano suelta de {a}."];
+const MEDIO = ["{a} conecta un cross limpio.", "Buena combinación de {a} arriba.",
+               "{a} le planta una patada al cuerpo.", "{a} acierta de lleno y {b} lo acusa."];
+const FUERTE = ["¡Mano enorme de {a}! {b} se va para atrás.", "{a} lo tambalea.",
+                "¡Rodillazo de {a}! {b} se agarra como puede.", "¡Bombazo de {a}!"];
+
+function frase(e) {
+  const F = (t, a, b) => t.replace("{a}", a).replace("{b}", b);
+  switch (e.tipo) {
+    case "golpe": {
+      const banco = e.dano < 4 ? FLOJO : e.dano < 8 ? MEDIO : FUERTE;
+      return F(elige(banco), e.quien, e.rival);
+    }
+    case "derribo": return e.quien + " se tira a las piernas y lo lleva al suelo.";
+    case "derribo_fallado": return e.quien + " busca el derribo y se queda corto.";
+    case "contra": return "¡" + e.quien + " lo castiga a la entrada!";
+    case "levanta": return e.quien + " hace pared y se pone de pie.";
+    case "sumision": return "¡" + e.quien + " cierra la sumisión " +
+      (e.desde === "arriba" ? "desde arriba" : "desde la guardia") + "! " + e.rival + " golpea el suelo.";
+    case "ko": return "¡Se acabó! " + e.rival + " cae y el árbitro se mete.";
+    default: return null;
+  }
+}
+
+function pintaPelea(c) {
+  const F = S.pelea, m = F.motor;
+  const yoSoy = F.mio.nombre;
+
+  if (F.fase === "aviso") {
+    c.innerHTML = cabecera("Pesaje") + '<div class="box">' +
+      (F.dioPeso
+        ? '<div style="font-size:16px;font-weight:700;color:var(--grn,#22c55e);margin-bottom:6px">Peso dado</div>' +
+          '<div class="mgr-nota">' + (F.kg > 0 ? 'Bajaste ' + F.kg + ' kg y los diste. ' : '') + 'Todo en orden.</div>'
+        : '<div style="font-size:16px;font-weight:700;color:var(--red,#ef4444);margin-bottom:6px">No has dado el peso</div>' +
+          '<div class="mgr-nota">Te has quedado por encima. Pierdes un tercio de la bolsa y entras vacío.</div>') +
+      '<button class="btn" id="mgSigue" style="margin-top:14px">Empieza la pelea</button></div>';
+    cableaSalir();
+    $("#mgSigue").onclick = () => { F.fase = "asalto"; F.instruccion = null; pinta(); };
+    return;
+  }
+
+  if (F.fase === "asalto") {
+    const r = m.jugarAsalto(F.instruccion, m.asalto === 0 ? null : esquinaRival(m));
+    F.lineas = m.eventos.filter(e => e.asalto === m.asalto).map(frase).filter(Boolean);
+    F.resumen = m.fin ? null : r;
+    F.fase = m.fin ? "final" : "esquina";
+    if (m.fin && !F.guardada) { F.guardada = true; guardaPelea(); }
+  }
+
+  let h = cabecera("Asalto " + m.asalto);
+  h += '<div class="box" style="margin-bottom:12px"><div id="mgRelato" style="font-size:13.5px;line-height:1.75"></div></div>';
+
+  if (F.fase === "esquina") {
+    const r = F.resumen;
+    const mio = yoSoy === m.a.p.nombre;
+    h += '<div class="box" style="margin-bottom:12px">' +
+      '<div style="font-size:13px;color:var(--tx2);margin-bottom:7px">Fin del asalto ' + r.asalto + '</div>' +
+      '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+      '<span class="mgr-pill">Tu fuelle ' + (mio ? r.stamA : r.stamB) + '%</span>' +
+      '<span class="mgr-pill">Su fuelle ' + (mio ? r.stamB : r.stamA) + '%</span>' +
+      '<span class="mgr-pill">Castigo ' + (mio ? r.danoA : r.danoB) + '-' + (mio ? r.danoB : r.danoA) + '</span>' +
+      '</div></div>';
+    const puedeRematar = mio ? r.remateA : r.remateB;
+    h += '<div style="font-size:13px;color:var(--tx2);margin:0 0 8px 2px">La esquina. ¿Qué le dices?</div>';
+    for (const k of ["suelo", "pie", "aguanta"].concat(puedeRematar ? ["remate"] : [])) {
+      h += '<button class="box" data-ins="' + k + '" style="width:100%;text-align:left;margin-bottom:8px;' +
+        (k === "remate" ? "border-color:var(--red,#ef4444)" : "") + '">' +
+        '<b style="font-size:14.5px">' + ESQUINAS[k].etiqueta + '</b></button>';
+    }
+  } else if (F.fase === "final") {
+    const gana = m.fin.gana;
+    const gane = gana && gana.nombre === yoSoy;
+    h += '<div class="box"><div style="font-size:19px;font-weight:800;margin-bottom:5px;color:' +
+      (gane ? "var(--grn,#22c55e)" : "var(--red,#ef4444)") + '">' +
+      (gana ? (gane ? "Victoria" : "Derrota") : "Empate") + '</div>' +
+      '<div style="font-size:13.5px;color:var(--tx2)">' + m.fin.metodo +
+      ' en el asalto ' + m.fin.asalto + '</div>' +
+      '<div id="mgPago" class="mgr-nota" style="margin-top:12px"></div>' +
+      '<button class="btn" id="mgFin" style="margin-top:14px">Seguir</button></div>';
+  }
+
+  c.innerHTML = h;
+  cableaSalir();
+
+  // el relato sale línea a línea
+  const caja = $("#mgRelato");
+  let i = 0;
+  const siguiente = () => {
+    if (i >= F.lineas.length) return;
+    const d = document.createElement("div");
+    d.textContent = F.lineas[i++];
+    d.style.opacity = 0;
+    caja.appendChild(d);
+    requestAnimationFrame(() => { d.style.transition = "opacity .25s"; d.style.opacity = 1; });
+    caja.scrollIntoView({ block: "end", behavior: "smooth" });
+    S.timer = setTimeout(siguiente, 420);
+  };
+  clearTimeout(S.timer);
+  siguiente();
+
+  c.querySelectorAll("[data-ins]").forEach(b => b.onclick = () => {
+    clearTimeout(S.timer);
+    F.instruccion = b.dataset.ins;
+    F.fase = "asalto";
+    pinta();
+  });
+  const fin = $("#mgFin");
+  if (fin) fin.onclick = async () => { clearTimeout(S.timer); S.pelea = null; await cargar(); pinta(); };
+  if (F.fase === "final") pintaPago();
+}
+
+// El rival también tiene esquina: no es un saco.
+function esquinaRival(m) {
+  const b = m.b;
+  if (b.stam < 35) return "aguanta";
+  if (m.a.dano / m.a.umbral() >= 0.36) return "remate";
+  return Math.random() < 0.5 ? "pie" : "suelo";
+}
+
+// --------------------------------------------------- guardar el resultado
+async function guardaPelea() {
+  const F = S.pelea, m = F.motor, { oferta, car, p } = F;
+  const gana = m.fin.gana;
+  const gane = !!(gana && gana.nombre === F.mio.nombre);
+  let bolsa = gane ? oferta.bolsa : Math.floor(oferta.bolsa / 2);
+  if (!F.dioPeso) bolsa = Math.floor(bolsa * 2 / 3);
+
+  // la pelea
+  await sb.from("mgr_peleas").insert({
+    carrera_id: car.id, rival: oferta.rival, escalon: car.escalon,
+    categoria: oferta.categoria, corte: F.kg, dio_peso: F.dioPeso,
+    gane, metodo: m.fin.metodo, asalto: m.fin.asalto, bolsa,
+    relato: m.eventos.slice(0, 400),
+  });
+
+  // la carrera
+  const esc_ = ESCALERA[car.escalon];
+  let { escalon, victorias_escalon: ve, derrotas_seguidas: ds,
+        victorias: v, derrotas: d, peleas_dia: pd, dia } = car;
+  if (dia !== new Date().toISOString().slice(0, 10)) { pd = 0; }
+  pd = Math.min(3, (pd || 0) + 1);
+  let subio = false;
+  if (gane) {
+    v++; ve++; ds = 0;
+    if (ve >= esc_[2] && escalon < 5) { escalon++; ve = 0; subio = true; }
+  } else {
+    d++; ve = 0; ds++;
+    if (ds >= 2 && escalon > 0) { escalon--; ds = 0; }
+  }
+  await sb.from("mgr_carreras").update({
+    escalon, victorias_escalon: ve, derrotas_seguidas: ds, victorias: v, derrotas: d,
+    peleas_dia: pd, dia: new Date().toISOString().slice(0, 10),
+  }).eq("id", car.id);
+
+  // el dinero y las ofertas gastadas
+  await sb.from("mgr_gimnasio")
+    .update({ dinero: (S.gimnasio.dinero || 0) + bolsa })
+    .eq("usuario_id", S.uid);
+  await sb.from("mgr_ofertas").delete().eq("carrera_id", car.id);
+
+  F.pago = { bolsa, subio, escalon };
+  pintaPago();
+}
+
+function pintaPago() {
+  const F = S.pelea, caja = $("#mgPago");
+  if (!caja || !F || !F.pago) return;
+  caja.innerHTML = 'Cobras <b>' + F.pago.bolsa + ' €</b>' +
+    (F.dioPeso ? '' : ' (te quitaron un tercio por no dar el peso)') +
+    (F.pago.subio ? '<br><b style="color:var(--acc,#c3f53c)">¡Subes a ' +
+      esc(ESCALERA[F.pago.escalon][0]) + '!</b>' : '');
+}
 // ---------------------------------------------------------------- arranque
 async function init() {
   meteEstilos();
