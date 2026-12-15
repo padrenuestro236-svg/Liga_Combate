@@ -125,10 +125,40 @@ function muestraModo(modo) {
   const esMgr = modo === "manager";
   if (app) app.classList.toggle("hide", esMgr);
   if (nav) nav.classList.toggle("hide", esMgr);
+  const ligaTop = document.querySelector("header.top:not(#mgrTop)");
+  if (ligaTop) ligaTop.style.display = esMgr ? "none" : "";
+  barraMgr().style.display = esMgr ? "" : "none";
   mgr.classList.toggle("on", esMgr);
   const esc_ = $("#mgrEscape");
   if (esc_) esc_.style.display = esMgr ? "" : "none";
   if (esMgr) { window.scrollTo(0, 0); pinta(); }
+}
+
+// La barra de arriba del manager: su nombre, su escalón y SU dinero.
+// La de Liga Combate se esconde, que enseñaba el saldo de las apuestas.
+function barraMgr() {
+  let h = document.getElementById("mgrTop");
+  if (h) return h;
+  h = document.createElement("header");
+  h.className = "top";
+  h.id = "mgrTop";
+  h.style.display = "none";
+  h.innerHTML = '<div class="top-in">' +
+    '<div class="logo"><span class="gl" style="font-size:16px;line-height:30px;text-align:center">🏆</span>' +
+    '<span style="min-width:0"><b id="mgHdNom">Manager</b><small id="mgHdEsc">—</small></span></div>' +
+    '<div class="purse"><div class="v num" id="mgHdDin">—</div><div class="l">en el gimnasio</div></div>' +
+    '<button class="mgr-volver" id="mgrSalir" style="margin-left:8px">LIGA COMBATE</button></div>';
+  document.body.insertBefore(h, document.body.firstChild);
+  h.querySelector("#mgrSalir").onclick = () => muestraModo("liga");
+  return h;
+}
+
+function refrescaBarra(p, car, gim) {
+  barraMgr();
+  const n = $("#mgHdNom"), e = $("#mgHdEsc"), d = $("#mgHdDin");
+  if (n) n.textContent = p ? p.nombre : "Manager";
+  if (e) e.textContent = car ? ESCALERA[car.escalon][0] : "sin peleador";
+  if (d) d.textContent = gim ? (gim.dinero || 0) + " €" : "—";
 }
 
 // Botón para cambiar de modo, metido en la cabecera de Liga Combate.
@@ -183,18 +213,16 @@ function pinta() {
     cableaSalir();
     return;
   }
-  if (!S.peleador) return pintaCreacion(c);
+  if (!S.peleador) { refrescaBarra(null, null, S.gimnasio); return pintaCreacion(c); }
   pintaCarrera(c);
 }
 
 function cabecera(titulo) {
-  return '<div class="mgr-top"><h2>' + esc(titulo) + '</h2>' +
-    '<button class="mgr-volver" id="mgrSalir">LIGA COMBATE</button></div>';
+  return '<div class="mgr-top"><h2>' + esc(titulo) + '</h2></div>';
 }
 function cableaSalir() {
   const b = $("#mgrSalir");
   if (b) b.onclick = () => muestraModo("liga");
-  // Red de seguridad: solo si por lo que sea no hay botón arriba.
   if (b) { const v = $("#mgrEscape"); if (v) v.remove(); return; }
   if (!$("#mgrEscape")) {
     const e = document.createElement("button");
@@ -345,11 +373,11 @@ async function crear(a, menton) {
 
 // escalón: nombre, fuerza media del rival, victorias para subir, bolsa al ganar
 const ESCALERA = [
-  ["Gimnasio de barrio", 330, 2,   0, 2],
-  ["Veladas locales",    368, 3,  15, 3],
-  ["Promotora regional", 402, 3,  35, 3],
-  ["Promotora nacional", 440, 3,  70, 3],
-  ["La antesala",        478, 2, 140, 3],
+  ["Gimnasio de barrio", 330, 2,  10, 2],
+  ["Veladas locales",    368, 3,  25, 3],
+  ["Promotora regional", 402, 3,  45, 3],
+  ["Promotora nacional", 440, 3,  80, 3],
+  ["La antesala",        478, 2, 150, 3],
   ["La grande",          508, 4, 300, 3],
 ];
 const COSTE_PUNTO = 45;     // lo que cuesta subir un punto con dinero
@@ -484,6 +512,7 @@ async function pintaCarrera(c) {
   ]);
   const { data: restan } = await sb.rpc("mgr_peleas_restantes", { p_carrera: car.id });
   S.gimnasio = gim;
+  refrescaBarra(p, car, gim);
 
   const esc_ = ESCALERA[car.escalon];
   let h = cabecera(p.nombre);
