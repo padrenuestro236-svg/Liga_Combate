@@ -43,7 +43,7 @@ const NEUTRA = { estilo: 0, salida: 1, koX: 1, recibeX: 1, fuelle: 0 };
 
 // El remate solo se ofrece si el rival viene muy castigado.
 export function hayRemate(danoRival, umbralRival) {
-  return danoRival / umbralRival >= 0.45;
+  return danoRival / umbralRival >= 0.36;
 }
 
 const sig = (d, k) => 1 / (1 + Math.exp(-d / k));
