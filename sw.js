@@ -1,7 +1,7 @@
 // Liga Combate — cache sencilla. Sube CACHE a v2, v3... cada vez que publiques cambios.
-const CACHE = "liga-v1";
-const BASE = ["./", "./index.html", "./app.js", "./manifest.json",
-              "./icon-192.png", "./icon-512.png", "./icon-180.png"];
+const CACHE = "liga-v2";
+const BASE = ["./", "./index.html", "./app.js", "./manager.js", "./motor.js",
+              "./manifest.json", "./icon-192.png", "./icon-512.png", "./icon-180.png"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(BASE)).then(() => self.skipWaiting()));
