@@ -730,8 +730,10 @@ function esquinaRival(m) {
 async function guardaPelea() {
   const F = S.pelea, m = F.motor, { oferta, car, p } = F;
   const gana = m.fin.gana;
+  const empate = !gana;
   const gane = !!(gana && gana.nombre === F.mio.nombre);
-  let bolsa = gane ? oferta.bolsa : Math.floor(oferta.bolsa / 2);
+  // El empate paga entero: no has perdido.
+  let bolsa = (gane || empate) ? oferta.bolsa : Math.floor(oferta.bolsa / 2);
   if (!F.dioPeso) bolsa = Math.floor(bolsa * 2 / 3);
 
   // la pelea
@@ -749,7 +751,9 @@ async function guardaPelea() {
   if (dia !== new Date().toISOString().slice(0, 10)) { pd = 0; }
   pd = Math.min(3, (pd || 0) + 1);
   let subio = false;
-  if (gane) {
+  if (empate) {
+    ds = 0;                       // ni victoria ni derrota: no cuenta para nada
+  } else if (gane) {
     v++; ve++; ds = 0;
     if (ve >= esc_[2] && escalon < 5) { escalon++; ve = 0; subio = true; }
   } else {
