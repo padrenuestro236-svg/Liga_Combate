@@ -104,6 +104,7 @@ export class Pelea {
     this.asalto = 0;
     this.suelo = null;          // null = de pie; si no, [arriba, abajo]
     this.tarjetas = [0, 0];
+    this.total = [0, 0];      // puntos de toda la pelea, para desempatar
     this.eventos = [];
     this.fin = null;            // {gana, metodo, asalto}
   }
@@ -260,6 +261,8 @@ export class Pelea {
     }
 
     // tarjetas del asalto
+    this.total[0] += this.a.puntos;
+    this.total[1] += this.b.puntos;
     if (this.a.puntos > this.b.puntos) this.tarjetas[0] += 1;
     else if (this.b.puntos > this.a.puntos) this.tarjetas[1] += 1;
     else { this.tarjetas[0] += 0.5; this.tarjetas[1] += 0.5; }
@@ -284,14 +287,17 @@ export class Pelea {
     }
 
     if (this.asalto >= this.asaltos) {
-      if (this.tarjetas[0] === this.tarjetas[1]) {
-        this.fin = { gana: null, metodo: "Empate", asalto: this.asalto };
-      } else {
-        this.fin = {
-          gana: this.tarjetas[0] > this.tarjetas[1] ? this.a.p : this.b.p,
-          metodo: "Decision", asalto: this.asalto,
-        };
+      // Empatados a asaltos (pasa mucho en peleas a 2), los jueces miran
+      // lo que ha hecho cada uno en toda la pelea. Empate de verdad casi nunca.
+      let ganador = null;
+      if (this.tarjetas[0] !== this.tarjetas[1]) {
+        ganador = this.tarjetas[0] > this.tarjetas[1] ? this.a.p : this.b.p;
+      } else if (Math.abs(this.total[0] - this.total[1]) > 0.01) {
+        ganador = this.total[0] > this.total[1] ? this.a.p : this.b.p;
       }
+      this.fin = ganador
+        ? { gana: ganador, metodo: "Decision", asalto: this.asalto }
+        : { gana: null, metodo: "Empate", asalto: this.asalto };
       return this.fin;
     }
     return resumen;
