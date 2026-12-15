@@ -67,8 +67,8 @@ function meteEstilos() {
 #mgr.on{display:block}
 .mgr-top{display:flex;align-items:center;gap:10px;margin-bottom:14px}
 .mgr-top h2{font-size:19px;flex:1;margin:0}
-.mgr-volver{background:var(--card,#161922);border:1px solid var(--line,#262a36);
-  border-radius:10px;padding:7px 11px;font-size:12.5px;font-weight:600;color:var(--tx2,#9aa3b2)}
+.mgr-volver{background:none;border:1px solid var(--line,#262a36);border-radius:9px;
+  padding:5px 9px;font-size:11.5px;font-weight:700;color:var(--tx2,#9aa3b2);flex:none}
 .mgr-pick{position:fixed;inset:0;z-index:200;background:var(--bg,#0b0d12);
   display:flex;flex-direction:column;justify-content:center;gap:14px;padding:24px}
 .mgr-pick .tt{text-align:center;margin-bottom:6px}
@@ -189,12 +189,13 @@ function pinta() {
 
 function cabecera(titulo) {
   return '<div class="mgr-top"><h2>' + esc(titulo) + '</h2>' +
-    '<button class="mgr-volver" id="mgrSalir">Liga Combate</button></div>';
+    '<button class="mgr-volver" id="mgrSalir">LIGA COMBATE</button></div>';
 }
 function cableaSalir() {
   const b = $("#mgrSalir");
   if (b) b.onclick = () => muestraModo("liga");
-  // Red de seguridad: pase lo que pase, nunca te quedas encerrado aquí.
+  // Red de seguridad: solo si por lo que sea no hay botón arriba.
+  if (b) { const v = $("#mgrEscape"); if (v) v.remove(); return; }
   if (!$("#mgrEscape")) {
     const e = document.createElement("button");
     e.id = "mgrEscape";
@@ -406,8 +407,19 @@ function fichaRival(r) {
 
 // --------------------------------------------------- ofertas
 async function aseguraOfertas(car, p) {
-  const { data } = await sb.from("mgr_ofertas").select("*").eq("carrera_id", car.id);
-  if (data && data.length) return data;
+  // Cerrojo: si la pantalla se dibuja dos veces a la vez, solo se generan una vez.
+  if (S.generando) return S.generando;
+  const { data } = await sb.from("mgr_ofertas").select("*")
+    .eq("carrera_id", car.id).order("creada", { ascending: true });
+  if (data && data.length >= 3) {
+    if (data.length > 3) {   // si alguna vez sobran, fuera
+      await sb.from("mgr_ofertas").delete().in("id", data.slice(3).map(o => o.id));
+    }
+    return data.slice(0, 3);
+  }
+  if (data && data.length) {   // quedaron sueltas: empezamos limpio
+    await sb.from("mgr_ofertas").delete().eq("carrera_id", car.id);
+  }
   const base = ESCALERA[car.escalon][3];
   const filas = [
     { dura: false, mult: 0.7 },
@@ -425,8 +437,11 @@ async function aseguraOfertas(car, p) {
       titulo: false,
     };
   });
-  const { data: nuevas } = await sb.from("mgr_ofertas").insert(filas).select();
-  return nuevas || [];
+  S.generando = sb.from("mgr_ofertas").insert(filas).select()
+    .then(r => (r.data || []).slice(0, 3));
+  const nuevas = await S.generando;
+  S.generando = null;
+  return nuevas;
 }
 
 // --------------------------------------------------- pantalla de carrera
