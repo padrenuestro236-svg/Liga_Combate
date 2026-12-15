@@ -126,6 +126,8 @@ function muestraModo(modo) {
   if (app) app.classList.toggle("hide", esMgr);
   if (nav) nav.classList.toggle("hide", esMgr);
   mgr.classList.toggle("on", esMgr);
+  const esc_ = $("#mgrEscape");
+  if (esc_) esc_.style.display = esMgr ? "" : "none";
   if (esMgr) { window.scrollTo(0, 0); pinta(); }
 }
 
@@ -176,8 +178,9 @@ function pinta() {
   const c = contenedor();
   if (S.cargando) { c.innerHTML = '<div class="sk"></div><div class="sk"></div>'; return; }
   if (S.error) {
-    c.innerHTML = '<div class="mgr-top"><h2>Vaya</h2></div>' +
+    c.innerHTML = cabecera("Vaya") +
       '<div class="box"><div style="font-size:13.5px;color:var(--tx2)">' + esc(S.error) + '</div></div>';
+    cableaSalir();
     return;
   }
   if (!S.peleador) return pintaCreacion(c);
@@ -191,6 +194,18 @@ function cabecera(titulo) {
 function cableaSalir() {
   const b = $("#mgrSalir");
   if (b) b.onclick = () => muestraModo("liga");
+  // Red de seguridad: pase lo que pase, nunca te quedas encerrado aquí.
+  if (!$("#mgrEscape")) {
+    const e = document.createElement("button");
+    e.id = "mgrEscape";
+    e.textContent = "Volver a Liga Combate";
+    e.style.cssText = "position:fixed;left:12px;right:12px;bottom:14px;z-index:150;" +
+      "padding:11px;border-radius:12px;border:1px solid var(--line,#262a36);" +
+      "background:rgba(11,13,18,.92);color:var(--tx2,#9aa3b2);font-size:12.5px;font-weight:600";
+    e.onclick = () => muestraModo("liga");
+    document.body.appendChild(e);
+  }
+  $("#mgrEscape").style.display = "";
 }
 
 // ------------------------------------------------- creación del peleador
@@ -417,9 +432,31 @@ async function aseguraOfertas(car, p) {
 // --------------------------------------------------- pantalla de carrera
 const CAT_LIM = k => (CATEGORIAS.find(x => x[0] === k) || [])[2] || 77;
 
+// Supabase devuelve la carrera como objeto (es una por peleador), pero
+// según la versión puede venir como lista. Aceptamos las dos formas.
+function carreraDe(p) {
+  const c = p && p.mgr_carreras;
+  if (!c) return null;
+  return Array.isArray(c) ? (c[0] || null) : c;
+}
+
 async function pintaCarrera(c) {
-  const p = S.peleador, car = (p.mgr_carreras || [])[0];
-  if (!car) { c.innerHTML = cabecera("Vaya") + '<div class="box">No encuentro tu carrera.</div>'; return; }
+  const p = S.peleador, car = carreraDe(p);
+  if (!car) {
+    c.innerHTML = cabecera("Vaya") +
+      '<div class="box"><div style="font-size:13.5px;color:var(--tx2);margin-bottom:12px">' +
+      'No encuentro la carrera de este peleador.</div>' +
+      '<button class="btn" id="mgArreglar">Crear la carrera que falta</button></div>';
+    cableaSalir();
+    const b = $("#mgArreglar");
+    if (b) b.onclick = async () => {
+      b.disabled = true;
+      await sb.from("mgr_carreras").insert({ peleador_id: p.id });
+      await cargar();
+      pinta();
+    };
+    return;
+  }
 
   if (S.pelea) return pintaPelea(c);
 
