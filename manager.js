@@ -108,16 +108,24 @@ function meteEstilos() {
 .mgr-of{background:var(--card,#171b25);border:1px solid var(--line,#272d3b);
   border-radius:14px;padding:14px;margin-bottom:9px}
 .mgr-of .ch{display:flex;align-items:center;gap:10px;margin-bottom:9px}
-.mgr-of .ch h4{font-family:'Barlow Condensed',sans-serif;font-size:19px;margin:0;flex:1;
-  text-transform:uppercase;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.mgr-of .ch .rc{font-size:12px;color:var(--tx2,#99a2b5);flex:none}
+.mgr-of .ch .qn{flex:1;min-width:0}
+.mgr-of .ch h4{font-family:'Barlow Condensed',sans-serif;font-size:19px;margin:0;line-height:1.05;
+  text-transform:uppercase;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mgr-of .ch .rc{display:block;font-size:11.5px;color:var(--tx2,#99a2b5);margin-top:2px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mgr-dif{font-family:'Barlow Condensed',sans-serif;font-size:11px;letter-spacing:.8px;
+  border:1px solid;border-radius:999px;padding:2px 8px;flex:none;font-weight:700}
 .mgr-of .gr{display:grid;grid-template-columns:repeat(5,1fr);gap:5px;margin-bottom:11px}
 .mgr-of .gr div{text-align:center}
 .mgr-of .gr small{display:block;font-size:9px;letter-spacing:.4px;text-transform:uppercase;
   color:var(--tx2,#99a2b5);margin-bottom:4px;font-weight:600}
 .mgr-of .gr i{display:block;height:6px;border-radius:4px;background:#05070b;overflow:hidden;font-style:normal;
   border:1px solid var(--line,#272d3b)}
-.mgr-of .gr i u{display:block;height:100%;background:var(--blu,#5aa9ff);opacity:.85;text-decoration:none}
+.mgr-of .gr i u{display:block;height:100%;background:var(--blu,#5aa9ff);opacity:.8;text-decoration:none}
+.mgr-of .gr .alto i u{background:var(--amb,#ffb340);opacity:1}
+.mgr-of .gr .alto small{color:var(--amb,#ffb340)}
+.mgr-of .gr .bajo i u{background:var(--red,#ff4d5e);opacity:.75}
+.mgr-of .gr .bajo small{color:var(--red,#ff4d5e);opacity:.8}
 .mgr-of .pie{display:flex;align-items:center;gap:10px}
 .mgr-of .eur{font-family:'Barlow Condensed',sans-serif;font-size:24px;color:var(--acc,#c9fa4b);line-height:1}
 .mgr-of .pie small{font-size:11px;color:var(--tx3,#67708a);flex:1}
@@ -521,7 +529,7 @@ function iniciales(nm) {
 function barraAt(nom, v, resalta) {
   return '<div class="mgr-a' + (resalta ? ' sube' : '') + '"><div class="t">' +
     '<span>' + nom + '</span><b>' + v + '</b></div>' +
-    '<div class="b"><i style="width:' + Math.round(100 * v / 95) + '%"></i></div></div>';
+    '<div class="b"><i style="width:' + anchoBarra(v) + '%"></i></div></div>';
 }
 const rnd = n => Math.floor(Math.random() * n);
 const elige = a => a[rnd(a.length)];
@@ -552,20 +560,45 @@ function generaRival(escalon, categoria) {
 }
 
 // Lo que ves del rival: el récord, el estilo y los atributos a ojo.
+// El "a ojo" se calcula SIEMPRE igual para el mismo rival: si cambiara
+// cada vez que se repinta la pantalla, no te podrías fiar de nada.
 const BANDAS = [[0, "muy baja"], [52, "baja"], [62, "media"], [72, "media-alta"], [82, "alta"]];
+function ruidoFijo(semilla) {
+  let h = 2166136261;
+  const t = String(semilla);
+  for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return ((h >>> 0) % 7) - 3;            // siempre entre -3 y +3
+}
+const aOjoV = (r, campo) => Math.max(20, Math.min(95, r[campo] + ruidoFijo(r.nombre + campo)));
+// La barra estira el tramo util (30 a 95). Si fuera de 0 a 95, un 60 y un 85
+// se verian casi iguales y todos los rivales parecerian el mismo.
+const anchoBarra = v => Math.max(6, Math.min(100, Math.round(100 * (v - 28) / 67)));
 function aOjo(v) {
-  const ruido = v + rnd(7) - 3;          // a ojo, no con precisión
   let et = "media";
-  for (const [lim, nom] of BANDAS) if (ruido >= lim) et = nom;
+  for (const [lim, nom] of BANDAS) if (v >= lim) et = nom;
   return et;
 }
 function fichaRival(r) {
   return '<div style="font-size:13px;color:var(--tx2);line-height:1.6">' +
     '<b style="color:var(--tx1,#e8ecf3);font-size:14.5px">' + esc(r.nombre) + '</b> · ' +
     esc(r.record) + ' · ' + estiloNombre(r.estilo) + '<br>' +
-    'Pegada ' + aOjo(r.pegada) + ' · técnica ' + aOjo(r.tecnica) + '<br>' +
-    'Lucha ' + aOjo(r.lucha) + ' · suelo ' + aOjo(r.suelo) + ' · cardio ' + aOjo(r.cardio) +
+    'Pegada ' + aOjo(aOjoV(r, "pegada")) + ' · técnica ' + aOjo(aOjoV(r, "tecnica")) + '<br>' +
+    'Lucha ' + aOjo(aOjoV(r, "lucha")) + ' · suelo ' + aOjo(aOjoV(r, "suelo")) +
+    ' · cardio ' + aOjo(aOjoV(r, "cardio")) +
     '</div>';
+}
+
+
+// Lo que suma un peleador, para poder compararlos de un vistazo.
+const fuerzaDe = f => f.pegada + f.tecnica + f.lucha + f.suelo + f.cardio + f.menton;
+
+// La etiqueta sale del rival que de verdad ha salido, no de la casilla
+// que le tocaba. Así la etiqueta nunca te miente.
+function dificultad(rival, p) {
+  const d = fuerzaDe(rival) - fuerzaDe(p);
+  if (d <= -28) return { et: "ASEQUIBLE", col: "var(--grn,#3ddc84)", d };
+  if (d >= 28)  return { et: "PELIGROSO", col: "var(--red,#ff4d5e)", d };
+  return { et: "PAREJO", col: "var(--tx2,#99a2b5)", d };
 }
 
 // --------------------------------------------------- ofertas
@@ -584,22 +617,22 @@ async function aseguraOfertas(car, p) {
     await sb.from("mgr_ofertas").delete().eq("carrera_id", car.id);
   }
   const base = ESCALERA[car.escalon][3];
-  const filas = [
-    { dura: false, mult: 0.7 },
-    { dura: true,  mult: 1.4 },
-    { dura: false, mult: 1.0 },
-  ].map(o => {
-    const r = generaRival(car.escalon + (o.dura ? 1 : 0) > 5 ? 5 : car.escalon + (o.dura ? 1 : 0),
-                          p.categoria);
+  // Una por debajo, una a tu nivel y una por encima. Pero la bolsa la
+  // decide lo dura que ha salido de verdad, no la casilla.
+  const filas = [-1, 0, 1].map(salto => {
+    const niv = Math.max(0, Math.min(5, car.escalon + salto));
+    const r = generaRival(niv, p.categoria);
+    const d = fuerzaDe(r) - fuerzaDe(p);
+    const mult = Math.max(0.6, Math.min(1.8, 1 + d / 170));
     return {
       carrera_id: car.id,
       rival: r,
-      bolsa: Math.round(base * o.mult),
+      bolsa: Math.max(1, Math.round(base * mult)),
       categoria: p.categoria,
       asaltos: ESCALERA[car.escalon][4],
       titulo: false,
     };
-  });
+  }).sort((a, b) => fuerzaDe(a.rival) - fuerzaDe(b.rival));
   S.generando = sb.from("mgr_ofertas").insert(filas).select()
     .then(r => (r.data || []).slice(0, 3));
   const nuevas = await S.generando;
@@ -609,6 +642,7 @@ async function aseguraOfertas(car, p) {
 
 // --------------------------------------------------- pantalla de carrera
 const CAT_LIM = k => (CATEGORIAS.find(x => x[0] === k) || [])[2] || 77;
+
 
 // Supabase devuelve la carrera como objeto (es una por peleador), pero
 // según la versión puede venir como lista. Aceptamos las dos formas.
@@ -723,20 +757,30 @@ async function pintaCarrera(c) {
       'Tres ofertas. Elige una. Te quedan ' + restan + ' peleas hoy.</div>';
     h += ofertas.map(o => {
       const r = o.rival;
-      const cols = [["PEG", r.pegada], ["TÉC", r.tecnica], ["LUC", r.lucha],
-                    ["SUE", r.suelo], ["CAR", r.cardio]];
+      const dif = dificultad(r, p);
+      const cols = [["PEG", "pegada"], ["TÉC", "tecnica"], ["LUC", "lucha"],
+                    ["SUE", "suelo"], ["CAR", "cardio"]];
       return '<div class="mgr-of">' +
         '<div class="ch">' +
         '<div class="mgr-av" style="width:36px;height:36px;border-radius:10px;font-size:15px;background:' +
           colorDe(r.nombre) + '">' + iniciales(r.nombre) + '</div>' +
-        '<h4>' + esc(r.nombre) + '</h4>' +
-        '<span class="rc">' + esc(r.record) + '</span></div>' +
-        '<div class="gr">' + cols.map(([n, v]) =>
-          '<div><small>' + n + '</small><i><u style="width:' +
-          Math.round(100 * Math.max(20, Math.min(95, v + rnd(7) - 3)) / 95) + '%"></u></i></div>').join("") +
-        '</div>' +
+        '<div class="qn"><h4>' + esc(r.nombre) + '</h4>' +
+        '<span class="rc">' + esc(r.record) + ' · ' + estiloNombre(r.estilo) + '</span></div>' +
+        '<div class="mgr-dif" style="color:' + dif.col + ';border-color:' + dif.col + '">' +
+        dif.et + '</div></div>' +
+        '<div class="gr">' + (() => {
+          const vals = cols.map(([, k]) => aOjoV(r, k));
+          const alto = Math.max(...vals), bajo = Math.min(...vals);
+          return cols.map(([n, k], i) => {
+            const v = vals[i];
+            const cl = (v === alto && alto - bajo >= 12) ? " alto"
+                     : (v === bajo && alto - bajo >= 12) ? " bajo" : "";
+            return '<div class="' + cl.trim() + '"><small>' + n + '</small><i><u style="width:' +
+              anchoBarra(v) + '%"></u></i></div>';
+          }).join("");
+        })() + '</div>' +
         '<div class="pie"><div class="eur">' + o.bolsa + ' €</div>' +
-        '<small>' + estiloNombre(r.estilo) + ' · ' + o.asaltos + ' asaltos</small>' +
+        '<small>' + o.asaltos + ' asaltos</small>' +
         '<button class="btn" data-of="' + o.id + '" style="width:auto;padding:9px 16px">Aceptar</button>' +
         '</div></div>';
     }).join("");
