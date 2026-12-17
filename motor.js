@@ -26,6 +26,10 @@ const P = {
   CONTRA_ACIERTO: 0.60,
   CONTRA_DANO: 1.45,
   CONTRA_KO: 2.10,
+  MOMENTOS_MAX: 3,          // como mucho tres por pelea: si salen siempre, dejan de ser momentos
+  MOMENTO_ENTRADA: 0.16,
+  MOMENTO_TOCADO: 0.42,
+  MOMENTO_APURADO: 0.26,
 };
 
 // Se sale con más chispa al principio: algo más de la mitad de los
@@ -105,6 +109,10 @@ export class Pelea {
     this.suelo = null;          // null = de pie; si no, [arriba, abajo]
     this.tarjetas = [0, 0];
     this.total = [0, 0];      // puntos de toda la pelea, para desempatar
+    this.i = 0;               // intercambio dentro del asalto
+    this.momento = null;      // momento esperando tu respuesta
+    this.momentosUsados = 0;
+    this.enfriamiento = { entrada: 0, tocado: 0, apurado: 0 };
     this.eventos = [];
     this.fin = null;            // {gana, metodo, asalto}
   }
@@ -239,27 +247,205 @@ export class Pelea {
   // ---------------------------------------------------- un asalto
   // Devuelve el resumen del asalto, o el final si se acabó la pelea.
   // instruccionA / instruccionB: claves de ESQUINAS, o null.
-  jugarAsalto(instruccionA = null, instruccionB = null) {
-    if (this.fin) return this.fin;
+  // ------------------------------------------------- los momentos
+  // Dos o tres veces por pelea, la cosa se para y decides tú.
+  // Solo le pasan al jugador, que siempre es el peleador A.
+  momentoPosible() {
+    if (this.momentosUsados >= P.MOMENTOS_MAX) return null;
+    if (this.asalto === 0) return null;
+    const yo = this.a, el = this.b;
+
+    // 1) Te entran a por las piernas
+    if (this.suelo === null && this.enfriamiento.entrada <= 0 &&
+        Math.random() < P.MOMENTO_ENTRADA * (1 - el.estilo())) {
+      return {
+        tipo: "entrada",
+        titulo: el.p.nombre + " se tira a por tus piernas",
+        opciones: [
+          { k: "sprawl",     et: "Sprawl",            dice: "Dejar caer el peso y aguantar. Lo normal." },
+          { k: "rodilla",    et: "Rodillazo",         dice: "Si le pillas entrando, se acabó. Si fallas, estás debajo." },
+          { k: "guillotina", et: "Buscar guillotina", dice: "Le dejas entrar y le cierras el cuello." },
+        ],
+      };
+    }
+
+    // 2) Lo tienes tocado
+    if (this.enfriamiento.tocado <= 0 && el.dano / el.umbral() >= 0.52 &&
+        Math.random() < P.MOMENTO_TOCADO) {
+      return {
+        tipo: "tocado",
+        titulo: el.p.nombre + " está tocado y lo sabe",
+        opciones: [
+          { k: "encima",  et: "Echársele encima", dice: "Todo o nada. Si no lo acabas, te quedas vacío." },
+          { k: "medir",   et: "Medirlo",          dice: "Esperar el tiro limpio. Menos riesgo, menos prisa." },
+          { k: "derribo", et: "Llevarlo al suelo", dice: "No falla casi nunca con él así, y desde arriba se remata." },
+        ],
+      };
+    }
+
+    // 3) Te están apretando una sumisión
+    if (this.suelo && this.suelo[1] === yo && this.enfriamiento.apurado <= 0 &&
+        Math.random() < P.MOMENTO_APURADO * (this.suelo[0].p.suelo / 75)) {
+      return {
+        tipo: "apurado",
+        titulo: "Te ha cogido el cuello. Se cierra.",
+        opciones: [
+          { k: "girar",    et: "Girar hacia dentro", dice: "Fuerza bruta. Si no sale, lo pierdes todo." },
+          { k: "mano",     et: "Pelear la mano",     dice: "Técnico. Ganas tiempo." },
+          { k: "aguantar", et: "Aguantar hasta la campana", dice: "Corazón y poco más." },
+        ],
+      };
+    }
+    return null;
+  }
+
+  // Resuelve el momento con lo que has elegido. Cuenta como un intercambio.
+  responder(k) {
+    const m = this.momento;
+    this.momento = null;
+    this.momentosUsados++;
+    const yo = this.a, el = this.b;
+    const suerte = (prob) => Math.random() < prob;
+    const dif = (mio, suyo, k2 = 26) => sig(mio - suyo, k2);
+
+    if (m.tipo === "entrada") {
+      this.enfriamiento.entrada = 3;
+      if (k === "sprawl") {
+        const p = 0.45 + 0.5 * dif(yo.p.lucha, el.p.lucha);
+        if (suerte(p)) {
+          this.ev("momento", { txt: "Dejas caer el peso encima y se queda con las manos vacías." });
+          el.stam -= 9; yo.puntos += 0.8;
+        } else {
+          this.ev("momento", { txt: "No llegas a tiempo. Te lleva al suelo." });
+          this.suelo = [el, yo]; el.puntos += 1.2;
+        }
+      } else if (k === "rodilla") {
+        const p = 0.20 + 0.34 * dif(yo.p.tecnica, el.p.tecnica);
+        if (suerte(p)) {
+          const d = uni(14, 26) * Math.pow(yo.p.pegada / 70, 0.9);
+          el.dano += d; yo.puntos += 2.5;
+          this.ev("momento", { txt: "¡Le metes la rodilla entrando! Se le van las piernas." });
+          if (el.dano >= el.umbral() || suerte(0.30 * Math.pow(yo.p.pegada / 70, 1.4))) {
+            this.ev("ko", { quien: yo.p.nombre, rival: el.p.nombre });
+            return ["ko", yo];
+          }
+        } else {
+          this.ev("momento", { txt: "Fallas la rodilla y te lleva al suelo con todo." });
+          this.suelo = [el, yo]; el.puntos += 1.5; yo.stam -= 7;
+        }
+      } else {
+        const p = 0.11 + 0.26 * dif(yo.p.suelo, el.p.suelo, 22);
+        if (suerte(p)) {
+          this.ev("sumision", { quien: yo.p.nombre, rival: el.p.nombre, desde: "guillotina" });
+          return ["sub", yo];
+        }
+        this.ev("momento", { txt: "Se te escapa el cuello y acabas debajo." });
+        this.suelo = [el, yo]; el.puntos += 1.2;
+      }
+    }
+
+    else if (m.tipo === "tocado") {
+      this.enfriamiento.tocado = 4;
+      if (k === "encima") {
+        const p = 0.19 + 0.26 * dif(yo.p.pegada, el.p.menton, 30);
+        yo.stam -= 16;
+        if (suerte(p)) {
+          this.ev("ko", { quien: yo.p.nombre, rival: el.p.nombre });
+          return ["ko", yo];
+        }
+        this.ev("momento", { txt: "Te lanzas a rematarlo y aguanta. Y tú te has vaciado." });
+        yo.dano += uni(3, 9); el.stam -= 6;
+      } else if (k === "medir") {
+        const p = 0.11 + 0.22 * dif(yo.p.tecnica, el.p.tecnica);
+        if (suerte(p)) {
+          this.ev("ko", { quien: yo.p.nombre, rival: el.p.nombre });
+          return ["ko", yo];
+        }
+        this.ev("momento", { txt: "Lo mides, no acaba de entrar, pero no te has gastado nada." });
+        el.dano += uni(4, 11); yo.puntos += 1.2;
+      } else {
+        const p = 0.62 + 0.3 * dif(yo.p.lucha, el.p.lucha);
+        if (suerte(p)) {
+          this.ev("momento", { txt: "Lo llevas al suelo con él tocado. Ahí tienes el trabajo hecho." });
+          this.suelo = [yo, el]; yo.puntos += 1.8; el.dano += uni(2, 7);
+        } else {
+          this.ev("momento", { txt: "Se agarra como puede y no lo tiras." });
+          yo.stam -= 8;
+        }
+      }
+    }
+
+    else {
+      this.enfriamiento.apurado = 5;
+      const arriba = this.suelo[0];
+      let p;
+      if (k === "girar")      p = 0.52 + 0.34 * dif(yo.p.lucha, arriba.p.suelo, 24);
+      else if (k === "mano")  p = 0.60 + 0.30 * dif(yo.p.suelo, arriba.p.suelo, 22);
+      else                    p = 0.50 + 0.38 * dif(yo.p.menton, arriba.p.suelo, 28);
+      if (suerte(p)) {
+        this.ev("momento", { txt: k === "girar" ? "Giras hacia dentro y te zafas." :
+                                  k === "mano" ? "Le peleas la mano y pierde el agarre." :
+                                                 "Aprietas los dientes y aguantas." });
+        if (k === "girar") this.suelo = null;
+        yo.stam -= k === "aguantar" ? 12 : 7;
+      } else if (Math.random() < 0.55) {
+        this.ev("sumision", { quien: arriba.p.nombre, rival: yo.p.nombre, desde: "arriba" });
+        return ["sub", arriba];
+      } else {
+        this.ev("momento", { txt: "Se te va el aire, pero llegas al final del agarre." });
+        yo.stam -= 18; yo.dano += uni(2, 7); arriba.puntos += 1.4;
+      }
+    }
+    return null;
+  }
+
+  abreAsalto(instruccionA = null, instruccionB = null) {
     this.asalto += 1;
     this.a.puntos = this.b.puntos = 0;
     this.a.mod = ESQUINAS[instruccionA] || NEUTRA;
     this.b.mod = ESQUINAS[instruccionB] || NEUTRA;
+    this.i = 0;
+  }
 
-    for (let i = 0; i < P.INTERCAMBIOS; i++) {
-      const r = this.suelo === null ? this.intercambioPie() : this.intercambioSuelo();
-      if (r && (r[0] === "ko" || r[0] === "sub")) {
-        this.fin = {
-          gana: r[1].p,
-          metodo: r[0] === "ko" ? "KO/TKO" : "Sumision",
-          asalto: this.asalto,
-        };
-        return this.fin;
-      }
-      this.a.stam = Math.max(0, this.a.stam);
-      this.b.stam = Math.max(0, this.b.stam);
+  // Un intercambio. Devuelve {momento} si hay que preguntarte,
+  // {fin} si se acabó, {finAsalto} si terminó el asalto, o null.
+  paso() {
+    if (this.fin) return { fin: this.fin };
+    if (this.i >= P.INTERCAMBIOS) return { finAsalto: this.cierraAsalto() };
+
+    if (!this.momento) {
+      const m = this.momentoPosible();
+      if (m) { this.momento = m; return { momento: m }; }
     }
+    const r = this.suelo === null ? this.intercambioPie() : this.intercambioSuelo();
+    this.i++;
+    for (const key in this.enfriamiento) this.enfriamiento[key]--;
+    this.a.stam = Math.max(0, this.a.stam);
+    this.b.stam = Math.max(0, this.b.stam);
+    if (r && (r[0] === "ko" || r[0] === "sub")) {
+      this.fin = { gana: r[1].p, metodo: r[0] === "ko" ? "KO/TKO" : "Sumision", asalto: this.asalto };
+      return { fin: this.fin };
+    }
+    if (this.i >= P.INTERCAMBIOS) return { finAsalto: this.cierraAsalto() };
+    return null;
+  }
 
+  // Igual que paso(), pero con tu respuesta al momento.
+  pasoConRespuesta(k) {
+    const r = this.responder(k);
+    this.i++;
+    for (const key in this.enfriamiento) this.enfriamiento[key]--;
+    this.a.stam = Math.max(0, this.a.stam);
+    this.b.stam = Math.max(0, this.b.stam);
+    if (r && (r[0] === "ko" || r[0] === "sub")) {
+      this.fin = { gana: r[1].p, metodo: r[0] === "ko" ? "KO/TKO" : "Sumision", asalto: this.asalto };
+      return { fin: this.fin };
+    }
+    if (this.i >= P.INTERCAMBIOS) return { finAsalto: this.cierraAsalto() };
+    return null;
+  }
+
+  cierraAsalto() {
     // tarjetas del asalto
     this.total[0] += this.a.puntos;
     this.total[1] += this.b.puntos;
@@ -302,10 +488,41 @@ export class Pelea {
     }
     return resumen;
   }
+
+
+  // Asalto entero de golpe, para los simuladores. Si sale un momento,
+  // lo resuelve una política automática (así el rival nunca se queda parado).
+  jugarAsalto(instruccionA = null, instruccionB = null, politica = null) {
+    if (this.fin) return this.fin;
+    this.abreAsalto(instruccionA, instruccionB);
+    for (;;) {
+      const r = this.paso();
+      if (r && r.fin) return r.fin;
+      if (r && r.finAsalto) return r.finAsalto;
+      if (r && r.momento) {
+        const k = politica ? politica(r.momento, this) : autoMomento(r.momento, this);
+        const r2 = this.pasoConRespuesta(k);
+        if (r2 && r2.fin) return r2.fin;
+        if (r2 && r2.finAsalto) return r2.finAsalto;
+      }
+    }
+  }
 }
 
 // Pelea entera de una sentada. esquinaA/esquinaB son funciones que
 // reciben el resumen del asalto y devuelven la instrucción siguiente.
+// Qué elige la máquina cuando el momento no es del jugador.
+export function autoMomento(m, f) {
+  if (m.tipo === "entrada") {
+    if (f.a.p.lucha >= f.b.p.lucha) return "sprawl";
+    return f.a.p.suelo > f.a.p.pegada ? "guillotina" : "rodilla";
+  }
+  if (m.tipo === "tocado") {
+    return f.a.stam > 55 ? "encima" : "medir";
+  }
+  return f.a.p.suelo >= f.a.p.lucha ? "mano" : "girar";
+}
+
 export function pelear(pa, pb, asaltos = 3, esquinaA = null, esquinaB = null) {
   const f = new Pelea(pa, pb, asaltos);
   let insA = null, insB = null;
