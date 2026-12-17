@@ -583,40 +583,91 @@ const ESCALERA = [
    "Ya estás dentro. Lo que queda es el cinturón."],
 ];
 const FASES = { calle: ["v_calle", "d_calle"], amateur: ["v_am", "d_am"], pro: ["victorias", "derrotas"] };
-const COSTE_PUNTO = 45;
-const TOPE_COMPRA = 2;
+const TOPE_COMPRA = 2;          // puntos sueltos entre pelea y pelea
 
 // Lo que cuesta cada cosa de energía. Todo bebe del mismo sitio.
 const ENERGIA = { pelear: 28, sesion: 14, campania: 18, relacion: 10 };
 
+const TOPE_ATRIB = 99;          // el límite físico, no un techo de diseño
 
-const TOPE_ATRIB = 95;      // ningún atributo pasa de aquí
+// Lo que cuesta el SIGUIENTE punto de un atributo. No hay techo que te
+// diga "no puedes": lo que hay es que cada punto cuesta más que el
+// anterior. Por eso llegar a 95 es una gesta y no un trámite.
+const precioPunto = v =>
+  v < 68 ? 10 : v < 76 ? 24 : v < 83 ? 55 : v < 88 ? 110 :
+  v < 92 ? 210 : v < 96 ? 420 : 800;
 
-// Las sesiones de campamento. El sparring da más, pero puede salirte cara.
+// Las sesiones ya no dan puntos sueltos: dan PREPARACIÓN, que cuaja en
+// puntos al precio de arriba. El sparring da el doble y puede costarte.
 const SESIONES = {
-  tecnica:  { et: "Técnica",  base: 2, dice: "Pulir lo que ya sabe hacer", riesgo: 0,
+  tecnica:  { et: "Técnica",  prep: 60,  dice: "Pulir lo que ya sabe hacer", riesgo: 0,
               campos: ["tecnica", "suelo", "lucha"] },
-  fisico:   { et: "Físico",   base: 2, dice: "Correr, pesas y aguantar",   riesgo: 0,
+  fisico:   { et: "Físico",   prep: 60,  dice: "Correr, pesas y aguantar",   riesgo: 0,
               campos: ["cardio", "pegada"] },
-  sparring: { et: "Sparring", base: 4, dice: "Lo que más sube, y lo que más duele", riesgo: 0.20,
+  sparring: { et: "Sparring", prep: 120, dice: "Lo que más sube, y lo que más duele", riesgo: 0.20,
               campos: ["pegada", "tecnica", "lucha", "suelo", "cardio"] },
 };
 
 // El entrenador rinde más si te llevas bien con él: de 0.75 a 1.25.
-const rendimiento = (base, nivelEnt, rel) =>
-  Math.max(1, Math.round(base * (1 + 0.10 * nivelEnt) *
-    (0.75 + 0.5 * ((rel == null ? 50 : rel) / 100))));
+const trato = rel => 0.75 + 0.5 * ((rel == null ? 50 : rel) / 100);
+
+// ---------- ESTANTE 3: el gimnasio (permanente, sobrevive a la retirada)
+// Cada nivel hace que entrenar ESE atributo produzca un 22% más, para
+// siempre. Es lo que hace que el peleador que venga detrás llegue antes.
+const GIM_MAX = 6;
+const GIMNASIO = {
+  pegada: "Saco pesado", tecnica: "Ring", lucha: "Jaula",
+  suelo: "Tatami", cardio: "Zona de físico",
+};
+const costeGim = n => Math.round(400 * Math.pow(3, n));
+const produce = (gim, at) => Math.pow(1.22, gim["gim_" + at] || 0);
+
+// ---------- ESTANTE 2: el equipo (del peleador, muere con él)
+// Cada nivel le da un 5% más de ese atributo, y se nota en la barra ya.
+const EQ_MAX = 5;
+const EQUIPO = {
+  pegada: "Guantillas", tecnica: "Manoplas", lucha: "Muñeco de agarre",
+  suelo: "Quimono de rodaje", cardio: "Cuerda",
+};
+const costeEq = n => Math.round(150 * Math.pow(2.8, n));
+const bonoEq = (car, at, v) => Math.round(v * 0.05 * ((car && car["eq_" + at]) || 0));
+
+// El peleador tal y como sale a pelear: lo suyo, más el equipo que le
+// has comprado, más el sparring de nivel si lo contrataste para esta.
+function paraPelear(p, car) {
+  const plus = (car && car.plus_prox) || 0;
+  const q = { ...p };
+  for (const [k] of ATRIB) {
+    q[k] = Math.min(TOPE_ATRIB, p[k] + bonoEq(car, k, p[k]) + plus);
+  }
+  return q;
+}
+
+// Un punto suelto cuesta el precio del atributo y, además, un 35% más
+// por cada punto que ya hayas comprado en esta carrera.
+const costePunto = (v, comprados) =>
+  Math.round(precioPunto(v) * 1.2 * Math.pow(1.35, comprados || 0));
+
+// ---------- ESTANTE 1: consumibles
+const CONSUMIBLES = {
+  energia:  { et: "Bebida de recuperación", precio: 60,
+              dice: "Te devuelve 40 de energía, ahora mismo" },
+  fisio:    { et: "Fisioterapia", precio: 40,
+              dice: "Te quita lo de venir tocado" },
+  sparring: { et: "Sparring de nivel", precio: 120,
+              dice: "Un compañero bueno para preparar la próxima: +4 a todo, solo esa pelea" },
+};
 
 const riesgoLesion = (tipo, nivelInst) =>
   Math.max(0, SESIONES[tipo].riesgo - 0.02 * nivelInst);
 
-const TIENDA = {
-  entrenadores: { et: "Entrenadores", max: 5, coste: n => 60 * (n + 1),
-                  dice: n => "Cada sesión rinde un " + (10 * (n + 1)) + "% más" },
-  instalaciones:{ et: "Instalaciones", max: 5, coste: n => 80 * (n + 1),
-                  dice: n => "Menos lesiones" + (n + 1 >= 3 ? ", y una sesión más" : "") },
-};
+const INSTAL_MAX = 5;
+const costeInstal = n => Math.round(500 * Math.pow(2, n));
 const sesionesDe = gim => 3 + ((gim.nivel_instalaciones || 0) >= 3 ? 1 : 0);
+
+// Preparación que da una sesión: lo suyo x gimnasio x trato del entrenador
+const prepSesion = (tipo, gim, at, rel) =>
+  Math.round(SESIONES[tipo].prep * produce(gim, at) * trato(rel));
 
 // El caché decide lo que cobras. Tope para que no sea una bola de nieve.
 const multiplicadorCache = c => 0.6 + 1.9 * Math.min(1, (c || 0) / 1000);
@@ -998,7 +1049,7 @@ function pantallaCorte(oferta, car, p) {
   let kg = Math.min(maxCorte, 2);
 
   const pinta2 = () => {
-    const tras = aplicarCorte(p, kg, true);
+    const tras = aplicarCorte(paraPelear(p, car), kg, true);
     const riesgo = Math.round(100 * riesgoPesaje(p, kg));
     let aviso = "";
     if (riesgo >= 20) aviso = '<div class="err" style="margin-top:10px">Riesgo alto de no dar el peso. Si fallas, pierdes un tercio de la bolsa y entras hecho polvo.</div>';
@@ -1030,7 +1081,8 @@ function pantallaCorte(oferta, car, p) {
 // --------------------------------------------------- la pelea
 function arrancaPelea(oferta, car, p, kg) {
   const dioPeso = Math.random() >= riesgoPesaje(p, kg);
-  const mio = { ...aplicarCorte(p, kg, dioPeso), nombre: p.nombre, estilo: Number(p.estilo) };
+  const mio = { ...aplicarCorte(paraPelear(p, car), kg, dioPeso),
+                nombre: p.nombre, estilo: Number(p.estilo) };
   const suyo = { ...oferta.rival, nombre: oferta.rival.nombre };
   S.pelea = {
     oferta, car, p, kg, dioPeso, mio, suyo,
@@ -1416,6 +1468,26 @@ function cableaBandeja(p, car, msgs) {
 // =====================================================================
 //  EL CAMPAMENTO
 // =====================================================================
+function barraPrep(p, car, gim, at) {
+  const v = p[at], pr = precioPunto(v);
+  const tiene = Number(car["prep_" + at] || 0);
+  const pct = Math.max(0, Math.min(100, Math.round(100 * tiene / pr)));
+  const bono = bonoEq(car, at, v);
+  const et = (ATRIB.find(x => x[0] === at) || [, at])[1];
+  const ng = gim["gim_" + at] || 0;
+  return '<div style="margin-bottom:9px">' +
+    '<div style="display:flex;align-items:baseline;gap:6px;font-size:13px">' +
+    '<span style="flex:1;color:var(--tx2)">' + et + '</span>' +
+    '<b style="font-size:15px">' + v + '</b>' +
+    (bono ? '<span style="color:var(--acc,#c3f53c);font-weight:700">+' + bono + '</span>' : '') +
+    (ng ? '<span class="mgr-pill" style="font-size:10px">gim ' + ng + '</span>' : '') +
+    '</div>' +
+    '<div style="height:6px;border-radius:3px;background:rgba(255,255,255,.09);overflow:hidden;margin-top:3px">' +
+    '<div style="height:100%;width:' + pct + '%;background:var(--acc,#c3f53c)"></div></div>' +
+    '<div style="font-size:11px;color:var(--tx2);margin-top:2px">' +
+    Math.round(tiene) + ' / ' + pr + ' para el punto ' + (v + 1) + '</div></div>';
+}
+
 function pintaCampamento(p, car, gim, hechas) {
   if (!ESCALERA[car.escalon][5]) {
     return '<div class="box"><div style="font-size:15px;font-weight:700;margin-bottom:6px">' +
@@ -1424,24 +1496,25 @@ function pintaCampamento(p, car, gim, hechas) {
   }
   const total = sesionesDe(gim);
   const quedan = Math.max(0, total - hechas);
-  const nivelEnt = gim.nivel_entrenadores || 0;
   const nivelIns = gim.nivel_instalaciones || 0;
 
   let h = '';
   if (car.tocado) {
     h += '<div class="box" style="margin-bottom:10px;border-color:var(--amb,#f59e0b)">' +
       '<b style="color:var(--amb,#f59e0b)">Vienes tocado</b>' +
-      '<div class="mgr-nota">Entrenar así no rinde. Pásate por el gimnasio a por fisio, ' +
+      '<div class="mgr-nota">Entrenar así cunde la mitad. Pásate por el gimnasio a por fisio, ' +
       'o descansa hasta mañana.</div></div>';
   }
 
   h += '<div class="box" style="margin-bottom:12px">' +
-    '<div style="display:flex;align-items:baseline;gap:8px">' +
-    '<div style="font-size:15px;font-weight:700;flex:1">Sesiones</div>' +
-    '<div style="font-size:19px;font-weight:800;color:var(--acc,#c3f53c)">' + quedan + ' / ' + total + '</div></div>' +
-    '<div class="mgr-nota">Se recargan cuando peleas.' +
-    (nivelEnt ? ' Tus entrenadores suben el rendimiento un ' + (10 * nivelEnt) + '%.' : '') +
-    '</div></div>';
+    '<div style="display:flex;align-items:baseline;gap:8px;margin-bottom:10px">' +
+    '<div style="font-size:15px;font-weight:700;flex:1">Cómo lo lleva</div>' +
+    '<div style="text-align:right"><div style="font-size:19px;font-weight:800;color:var(--acc,#c3f53c);line-height:1">' +
+    quedan + ' / ' + total + '</div>' +
+    '<div style="font-size:11px;color:var(--tx2)">sesiones hoy</div></div></div>' +
+    ATRIB.map(([k]) => barraPrep(p, car, gim, k)).join("") +
+    '<div class="mgr-nota">Entrenar da preparación. Cuando la barra se llena, sube el punto. ' +
+    'Cuanto más alto esté el atributo, más preparación pide el siguiente.</div></div>';
 
   if (quedan <= 0) {
     h += '<div class="box"><div class="mgr-nota">No te quedan sesiones. ' +
@@ -1451,18 +1524,20 @@ function pintaCampamento(p, car, gim, hechas) {
 
   h += '<div style="font-size:13px;color:var(--tx2);margin:0 0 8px 2px">¿Qué toca hoy?</div>';
   for (const [k, S_] of Object.entries(SESIONES)) {
-    const pts = rendimiento(S_.base, nivelEnt, car.rel_entrenador);
     const rg = Math.round(100 * riesgoLesion(k, nivelIns));
     h += '<div class="box" style="margin-bottom:10px">' +
       '<div style="display:flex;align-items:baseline;gap:8px;margin-bottom:3px">' +
       '<b style="font-size:15px;flex:1">' + S_.et + '</b>' +
-      '<span class="mgr-pill">+' + pts + '</span>' +
       (rg ? '<span class="mgr-pill" style="color:var(--amb,#f59e0b)">' + rg + '% lesión</span>' : '') +
-      '</div><div class="mgr-nota" style="margin-bottom:9px">' + S_.dice + '</div>' +
-      '<div class="mgr-cat">' + S_.campos.map(a =>
-        '<button data-ses="' + k + '" data-at="' + a + '"' +
-        (p[a] >= TOPE_ATRIB ? ' disabled style="opacity:.35"' : '') + '>' +
-        (ATRIB.find(x => x[0] === a) || [, a])[1] + ' ' + p[a] + '</button>').join("") +
+      '</div><div class="mgr-nota" style="margin-bottom:9px">' + S_.dice +
+      '. Da preparación, no puntos sueltos.</div>' +
+      '<div class="mgr-cat">' + S_.campos.map(a => {
+        const pr = prepSesion(k, gim, a, car.rel_entrenador);
+        return '<button data-ses="' + k + '" data-at="' + a + '"' +
+          (p[a] >= TOPE_ATRIB ? ' disabled style="opacity:.35"' : '') + '>' +
+          (ATRIB.find(x => x[0] === a) || [, a])[1] + ' +' +
+          (car.tocado ? Math.ceil(pr / 2) : pr) + ' prep</button>';
+      }).join("") +
       '</div></div>';
   }
   return h;
@@ -1473,24 +1548,32 @@ function cableaCampamento(p, car, gim, hechas) {
   c.querySelectorAll("[data-ses]").forEach(b => b.onclick = async () => {
     c.querySelectorAll("[data-ses]").forEach(x => x.disabled = true);
     const tipo = b.dataset.ses, at = b.dataset.at;
-    const pts = rendimiento(SESIONES[tipo].base, gim.nivel_entrenadores || 0, car.rel_entrenador);
+    let pr = prepSesion(tipo, gim, at, car.rel_entrenador);
+    if (car.tocado) pr = Math.ceil(pr / 2);
     const lesion = Math.random() < riesgoLesion(tipo, gim.nivel_instalaciones || 0);
-    const nuevoValor = Math.min(TOPE_ATRIB, p[at] + (car.tocado ? Math.ceil(pts / 2) : pts));
 
     const queda = (await sb.rpc("mgr_gastar", { p_carrera: car.id, p_cuanto: ENERGIA.sesion })).data;
     if (queda === -1) {
       S.aviso = "No te queda energía para entrenar hoy.";
       await cargar(); pinta(); return;
     }
+
+    // la preparación entra en la bolsa de ESE atributo...
+    await sb.from("mgr_carreras")
+      .update({ ["prep_" + at]: Number(car["prep_" + at] || 0) + pr })
+      .eq("id", car.id);
+    // ...y el servidor la cuaja en puntos al precio que toque
+    const { data: subio } = await sb.rpc("mgr_cuaja", { p_carrera: car.id, p_at: at });
+
     await sb.from("mgr_campamento").insert({
-      carrera_id: car.id, tipo, atributo: at,
-      puntos: nuevoValor - p[at], lesion,
+      carrera_id: car.id, tipo, atributo: at, puntos: subio || 0, lesion,
     });
-    await sb.from("mgr_peleadores").update({ [at]: nuevoValor }).eq("id", p.id);
     if (lesion) await sb.from("mgr_carreras").update({ tocado: true }).eq("id", car.id);
 
-    S.aviso = (ATRIB.find(x => x[0] === at) || [, at])[1] + " sube a " + nuevoValor +
-      (lesion ? ". Pero te has hecho daño en el sparring." : ".");
+    const et = (ATRIB.find(x => x[0] === at) || [, at])[1];
+    S.aviso = subio > 0
+      ? et + " sube a " + (p[at] + subio) + (lesion ? ". Pero te has hecho daño." : ".")
+      : et + ": +" + pr + " de preparación" + (lesion ? ", y te has hecho daño en el sparring." : ".");
     await cargar();
     pinta();
   });
@@ -1499,47 +1582,95 @@ function cableaCampamento(p, car, gim, hechas) {
 // =====================================================================
 //  EL GIMNASIO
 // =====================================================================
+function filaTienda(et, nota, boton) {
+  return '<div class="box" style="margin-bottom:8px">' +
+    '<div style="display:flex;align-items:center;gap:10px">' +
+    '<div style="flex:1;min-width:0"><b style="font-size:15px">' + et + '</b>' +
+    '<div class="mgr-nota">' + nota + '</div></div>' + boton + '</div></div>';
+}
+
+const btnPrecio = (attr, precio, puede) =>
+  '<button class="btn" ' + attr + ' style="width:auto;padding:9px 14px;white-space:nowrap"' +
+  (puede ? '' : ' disabled style="width:auto;padding:9px 14px;opacity:.35"') + '>' +
+  precio.toLocaleString("es-ES") + ' €</button>';
+
 function pintaGimnasio(p, car, gim) {
   const dinero = gim.dinero || 0;
-  let h = '<div class="box" style="margin-bottom:12px">' +
+  let h = '<div class="box" style="margin-bottom:14px">' +
     '<div style="display:flex;align-items:baseline;gap:8px">' +
     '<div style="font-size:15px;font-weight:700;flex:1">Caja</div>' +
-    '<div style="font-size:21px;font-weight:800;color:var(--acc,#c3f53c)">' + dinero + ' €</div></div>' +
+    '<div style="font-size:21px;font-weight:800;color:var(--acc,#c3f53c)">' +
+    dinero.toLocaleString("es-ES") + ' €</div></div>' +
     '<div class="mgr-nota">Esto es tuyo, no de tu peleador. Se queda cuando él se retire.</div></div>';
 
+  const titulo = (t, sub) =>
+    '<div style="margin:0 2px 8px">' +
+    '<div style="font-size:14px;font-weight:800;letter-spacing:.04em;text-transform:uppercase">' + t + '</div>' +
+    '<div style="font-size:12px;color:var(--tx2);margin-top:1px">' + sub + '</div></div>';
+
+  // ---------------- ESTANTE 1: lo de hoy
+  h += titulo("Hoy", "Se gasta al usarlo");
+  const C = CONSUMIBLES;
+  h += filaTienda(C.energia.et, C.energia.dice,
+            btnPrecio('data-con="energia"', C.energia.precio, dinero >= C.energia.precio));
   if (car.tocado) {
-    h += '<div class="box" style="margin-bottom:10px;border-color:var(--amb,#f59e0b)">' +
-      '<div style="display:flex;align-items:center;gap:10px">' +
-      '<div style="flex:1"><b>Fisioterapia</b>' +
-      '<div class="mgr-nota">Te quita lo de venir tocado, ahora mismo.</div></div>' +
-      '<button class="btn" data-com="fisio" style="width:auto;padding:9px 14px"' +
-      (dinero < 40 ? ' disabled' : '') + '>40 €</button></div></div>';
+    h += filaTienda(C.fisio.et, C.fisio.dice,
+              btnPrecio('data-con="fisio"', C.fisio.precio, dinero >= C.fisio.precio));
+  }
+  if (ESCALERA[car.escalon][5]) {
+    h += filaTienda(C.sparring.et,
+              car.plus_prox ? "Ya lo tienes contratado para la próxima." : C.sparring.dice,
+              car.plus_prox ? '<span class="mgr-pill">contratado</span>'
+                : btnPrecio('data-con="sparring"', C.sparring.precio, dinero >= C.sparring.precio));
   }
 
-  for (const [k, T] of Object.entries(TIENDA)) {
-    const n = gim["nivel_" + k] || 0;
-    const tope = n >= T.max;
-    const precio = T.coste(n);
-    h += '<div class="box" style="margin-bottom:10px">' +
-      '<div style="display:flex;align-items:center;gap:10px">' +
-      '<div style="flex:1"><b style="font-size:15px">' + T.et + '</b> ' +
-      '<span class="mgr-pill">nivel ' + n + '</span>' +
-      '<div class="mgr-nota">' + (tope ? "Al máximo." : T.dice(n)) + '</div></div>' +
-      (tope ? '' : '<button class="btn" data-com="' + k + '" style="width:auto;padding:9px 14px"' +
-        (dinero < precio ? ' disabled' : '') + '>' + precio + ' €</button>') +
-      '</div></div>';
+  // ---------------- ESTANTE 2: el equipo del peleador
+  h += '<div style="height:14px"></div>' +
+       titulo("Su equipo", "Es suyo. Se va con él cuando se retire");
+  for (const [k, et] of Object.entries(EQUIPO)) {
+    const n = car["eq_" + k] || 0, tope = n >= EQ_MAX, precio = costeEq(n);
+    const nom = (ATRIB.find(x => x[0] === k) || [, k])[1];
+    const nota = tope
+      ? "Al máximo. " + nom + " +" + bonoEq(car, k, p[k]) + "."
+      : nom + " +5%" + (n ? " más (ahora le da +" + bonoEq(car, k, p[k]) + ")" : "") + ".";
+    h += filaTienda(et + ' <span class="mgr-pill">nivel ' + n + '</span>', nota,
+              tope ? '' : btnPrecio('data-eq="' + k + '"', precio, dinero >= precio));
   }
 
+  // ---------------- ESTANTE 3: el gimnasio
+  h += '<div style="height:14px"></div>' +
+       titulo("El gimnasio", "Se queda para el que venga detrás");
+  for (const [k, et] of Object.entries(GIMNASIO)) {
+    const n = gim["gim_" + k] || 0, tope = n >= GIM_MAX, precio = costeGim(n);
+    const nom = (ATRIB.find(x => x[0] === k) || [, k])[1];
+    const pct = Math.round(100 * (produce(gim, k) - 1));
+    const nota = tope
+      ? "Al máximo. Entrenar " + nom.toLowerCase() + " produce un " + pct + "% más."
+      : "Entrenar " + nom.toLowerCase() + " produce un 22% más" + (n ? " (ahora va un " + pct + "% por encima)" : "") + ".";
+    h += filaTienda(et + ' <span class="mgr-pill">nivel ' + n + '</span>', nota,
+              tope ? '' : btnPrecio('data-gim="' + k + '"', precio, dinero >= precio));
+  }
+  const ni = gim.nivel_instalaciones || 0;
+  h += filaTienda('Instalaciones <span class="mgr-pill">nivel ' + ni + '</span>',
+    ni >= INSTAL_MAX ? "Al máximo." :
+      "Menos lesiones en el sparring" + (ni + 1 >= 3 && ni < 3 ? ", y una sesión más al día" : "") + ".",
+    ni >= INSTAL_MAX ? '' : btnPrecio('data-ins="1"', costeInstal(ni), dinero >= costeInstal(ni)));
+
+  // ---------------- puntos sueltos
   const quedan = TOPE_COMPRA - (car.comprados || 0);
-  h += '<div class="box"><b style="font-size:15px">Entrenador personal</b>' +
-    '<div class="mgr-nota" style="margin-bottom:9px">Un punto donde quieras, ' +
-    COSTE_PUNTO + ' €. Máximo ' + TOPE_COMPRA + ' entre pelea y pelea. Te quedan ' + quedan + '.</div>' +
+  h += '<div style="height:14px"></div>' +
+       titulo("Entrenador personal", "Un punto ya, sin esperar a entrenarlo");
+  h += '<div class="box"><div class="mgr-nota" style="margin-bottom:9px">' +
+    'Cada punto que compras encarece el siguiente un 35%, y se reinicia con cada peleador. ' +
+    'Máximo ' + TOPE_COMPRA + ' entre pelea y pelea; te quedan ' + quedan + '.</div>' +
     (quedan <= 0
       ? '<div class="mgr-nota">Ya has comprado los de esta pelea.</div>'
-      : '<div class="mgr-cat">' + ATRIB.map(([k, n]) =>
-          '<button data-pun="' + k + '"' +
-          (dinero < COSTE_PUNTO || p[k] >= TOPE_ATRIB ? ' disabled style="opacity:.35"' : '') +
-          '>' + n + ' ' + p[k] + '</button>').join("") + '</div>') +
+      : '<div class="mgr-cat">' + ATRIB.map(([k, n]) => {
+          const pr = costePunto(p[k], car.pts_comprados);
+          return '<button data-pun="' + k + '"' +
+            (dinero < pr || p[k] >= TOPE_ATRIB ? ' disabled style="opacity:.35"' : '') +
+            '>' + n + ' ' + pr.toLocaleString("es-ES") + ' €</button>';
+        }).join("") + '</div>') +
     '</div>';
   return h;
 }
@@ -1547,32 +1678,61 @@ function pintaGimnasio(p, car, gim) {
 function cableaGimnasio(p, car, gim) {
   const c = contenedor();
   const dinero = gim.dinero || 0;
-
-  c.querySelectorAll("[data-com]").forEach(b => b.onclick = async () => {
+  const paga = async (precio, cambiosGim, cambiosCar, aviso) => {
     c.querySelectorAll("button").forEach(x => x.disabled = true);
-    const k = b.dataset.com;
-    if (k === "fisio") {
-      await sb.from("mgr_gimnasio").update({ dinero: dinero - 40 }).eq("usuario_id", S.uid);
-      await sb.from("mgr_carreras").update({ tocado: false }).eq("id", car.id);
-      S.aviso = "Como nuevo.";
-    } else {
-      const n = gim["nivel_" + k] || 0, precio = TIENDA[k].coste(n);
-      const cambios = { dinero: dinero - precio };
-      cambios["nivel_" + k] = n + 1;
-      if (k === "instalaciones") cambios.sesiones = sesionesDe({ nivel_instalaciones: n + 1 });
-      await sb.from("mgr_gimnasio").update(cambios).eq("usuario_id", S.uid);
-      S.aviso = TIENDA[k].et + " al nivel " + (n + 1) + ".";
-    }
+    await sb.from("mgr_gimnasio")
+      .update({ dinero: dinero - precio, ...(cambiosGim || {}) }).eq("usuario_id", S.uid);
+    if (cambiosCar) await sb.from("mgr_carreras").update(cambiosCar).eq("id", car.id);
+    S.aviso = aviso;
+    await cargar();
+    pinta();
+  };
+
+  // ---- consumibles
+  c.querySelectorAll("[data-con]").forEach(b => b.onclick = async () => {
+    const k = b.dataset.con, pr = CONSUMIBLES[k].precio;
+    if (k === "fisio") return paga(pr, null, { tocado: false }, "Como nuevo.");
+    if (k === "sparring") return paga(pr, null, { plus_prox: 4 },
+      "Sparring contratado. Entras un poco más fino a la próxima.");
+    // energía: la recarga la hace el servidor
+    c.querySelectorAll("button").forEach(x => x.disabled = true);
+    await sb.from("mgr_gimnasio").update({ dinero: dinero - pr }).eq("usuario_id", S.uid);
+    await sb.rpc("mgr_recargar", { p_carrera: car.id, p_cuanto: 40 });
+    S.aviso = "Recuperas 40 de energía.";
     await cargar();
     pinta();
   });
 
+  // ---- equipo del peleador
+  c.querySelectorAll("[data-eq]").forEach(b => b.onclick = () => {
+    const k = b.dataset.eq, n = car["eq_" + k] || 0;
+    paga(costeEq(n), null, { ["eq_" + k]: n + 1 },
+      EQUIPO[k] + " al nivel " + (n + 1) + ". Se le nota ya.");
+  });
+
+  // ---- gimnasio
+  c.querySelectorAll("[data-gim]").forEach(b => b.onclick = () => {
+    const k = b.dataset.gim, n = gim["gim_" + k] || 0;
+    paga(costeGim(n), { ["gim_" + k]: n + 1 }, null,
+      GIMNASIO[k] + " al nivel " + (n + 1) + ". Esto ya no se pierde.");
+  });
+
+  c.querySelectorAll("[data-ins]").forEach(b => b.onclick = () => {
+    const n = gim.nivel_instalaciones || 0;
+    paga(costeInstal(n), { nivel_instalaciones: n + 1, sesiones: sesionesDe({ nivel_instalaciones: n + 1 }) },
+      null, "Instalaciones al nivel " + (n + 1) + ".");
+  });
+
+  // ---- puntos sueltos
   c.querySelectorAll("[data-pun]").forEach(b => b.onclick = async () => {
     c.querySelectorAll("button").forEach(x => x.disabled = true);
-    const at = b.dataset.pun;
+    const at = b.dataset.pun, pr = costePunto(p[at], car.pts_comprados);
     await sb.from("mgr_peleadores").update({ [at]: p[at] + 1 }).eq("id", p.id);
-    await sb.from("mgr_carreras").update({ comprados: (car.comprados || 0) + 1 }).eq("id", car.id);
-    await sb.from("mgr_gimnasio").update({ dinero: dinero - COSTE_PUNTO }).eq("usuario_id", S.uid);
+    await sb.from("mgr_carreras").update({
+      comprados: (car.comprados || 0) + 1,
+      pts_comprados: (car.pts_comprados || 0) + 1,
+    }).eq("id", car.id);
+    await sb.from("mgr_gimnasio").update({ dinero: dinero - pr }).eq("usuario_id", S.uid);
     S.aviso = (ATRIB.find(x => x[0] === at) || [, at])[1] + " sube a " + (p[at] + 1) + ".";
     await cargar();
     pinta();
@@ -1634,6 +1794,7 @@ async function guardaPelea() {
   Object.assign(cambios, {
     escalon, victorias_escalon: ve, derrotas_seguidas: ds,
     comprados: 0, tocado: false,
+    plus_prox: 0,              // el sparring de nivel valía solo para esta
   });
   await sb.from("mgr_carreras").update(cambios).eq("id", car.id);
 
