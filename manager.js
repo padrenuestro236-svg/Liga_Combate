@@ -238,6 +238,61 @@ function meteEstilos() {
 .mgr-nota{font-size:12.5px;color:var(--tx3,#67708a);line-height:1.5;margin-top:5px}
 .mgr-volver{background:none;border:1px solid var(--line,#272d3b);border-radius:9px;
   padding:5px 9px;font-size:11.5px;font-weight:700;color:var(--tx2,#99a2b5);flex:none}
+
+/* ---------- NOCHE DE PELEAS ---------- */
+#mgr{position:relative}
+#mgr::before{content:"";position:fixed;left:50%;top:-140px;width:560px;height:420px;
+  transform:translateX(-50%);pointer-events:none;z-index:-1;
+  background:radial-gradient(ellipse at center,rgba(201,250,75,.10),transparent 68%)}
+.mgr-hero{position:relative;overflow:hidden;
+  background:linear-gradient(158deg,#222838,#161a24 62%,#12151d)}
+.mgr-hero::after{content:"";position:absolute;inset:0 0 auto 0;height:2px;
+  background:linear-gradient(90deg,transparent,var(--acc,#c9fa4b),transparent);opacity:.55}
+.mgr-rec b{text-shadow:0 0 26px rgba(201,250,75,.35)}
+.mgr-av{box-shadow:0 6px 18px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.3)}
+
+/* el dinero es oro, no verde lima */
+.mgr-of .eur,.mgr-ver .eur{color:#f3c74f;text-shadow:0 0 22px rgba(243,199,79,.3)}
+
+/* lo que te reclama, late */
+@keyframes latido{0%,100%{box-shadow:0 0 0 0 rgba(201,250,75,.42)}
+  70%{box-shadow:0 0 0 13px rgba(201,250,75,0)}}
+.mgr-ficha{animation:latido 2.6s infinite}
+.seg button.hay::after{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;
+  background:var(--acc,#c9fa4b);margin-left:6px;vertical-align:1px;animation:latido 2s infinite}
+
+/* el cage, con su foco */
+.mgr-cage{background:
+  radial-gradient(120% 90% at 50% -10%,rgba(90,169,255,.09),transparent 60%),
+  linear-gradient(170deg,#1b2030,#14171f)}
+.mgr-vs .q h4{text-shadow:0 2px 14px rgba(0,0,0,.6)}
+
+/* el veredicto entra, no aparece */
+@keyframes entra{0%{opacity:0;transform:scale(.82)}60%{transform:scale(1.04)}100%{opacity:1;transform:scale(1)}}
+.mgr-ver h2{animation:entra .55s cubic-bezier(.2,.9,.3,1.2) both;letter-spacing:-1px}
+.mgr-ver h2.g{text-shadow:0 0 42px rgba(61,220,132,.45)}
+.mgr-ver h2.l{text-shadow:0 0 42px rgba(255,77,94,.35)}
+.mgr-ver .eur{animation:entra .5s .25s cubic-bezier(.2,.9,.3,1.2) both}
+
+/* el momento te interrumpe de verdad */
+@keyframes aviso{0%{background:rgba(255,179,64,0)}35%{background:rgba(255,179,64,.16)}100%{background:rgba(255,179,64,0)}}
+.mgr-momento h4{animation:aviso 1.1s ease-out 2}
+.mgr-esq{transition:transform .12s,border-color .12s}
+.mgr-esq:active{transform:scale(.985);border-color:var(--acc,#c9fa4b)}
+
+/* las barras brillan por dentro */
+.mgr-a .b i,.mgr-medidor .b i,.mgr-hp i{box-shadow:0 0 10px currentColor}
+.mgr-a .b i{color:var(--acc,#c9fa4b)}
+.mgr-medidor .b i{color:var(--blu,#5aa9ff)}
+.mgr-medidor.cache .b i{color:var(--amb,#ffb340)}
+.mgr-hp i{color:var(--grn,#3ddc84)}
+.mgr-hp.bajo i{color:var(--amb,#ffb340)}
+.mgr-hp.critico i{color:var(--red,#ff4d5e)}
+
+/* el escalón donde estás, iluminado */
+.mgr-esc .p.aqui{background:linear-gradient(90deg,rgba(201,250,75,.10),transparent);
+  box-shadow:0 0 22px rgba(201,250,75,.10)}
+
 #mgrModo{background:none;border:1px solid var(--line,#272d3b);border-radius:9px;
   padding:5px 9px;font-size:11.5px;font-weight:700;color:var(--tx2,#99a2b5);flex:none;margin-left:8px}
 `;
@@ -733,7 +788,8 @@ function barraPestanas(activa) {
   const t = [["bandeja", "Bandeja"], ["peleas", "Peleas"],
              ["campamento", "Campamento"], ["gimnasio", "Gimnasio"]];
   return '<div class="seg" style="margin-bottom:10px">' + t.map(([k, n]) =>
-    '<button data-tab="' + k + '" aria-pressed="' + (k === activa) + '">' + n + '</button>'
+    '<button data-tab="' + k + '" aria-pressed="' + (k === activa) + '"' +
+    (k === "bandeja" && S.sinLeer ? ' class="hay"' : '') + '>' + n + '</button>'
   ).join("") + '</div>';
 }
 
@@ -777,6 +833,11 @@ async function pintaCarrera(c) {
   refrescaBarra(p, car, gim);
 
   const hechas = (await sb.rpc("mgr_sesiones_hechas", { p_carrera: car.id })).data || 0;
+  const { count: sinLeer } = await sb.from("mgr_mensajes")
+    .select("id", { count: "exact", head: true })
+    .eq("carrera_id", car.id).eq("leido", false);
+  S.sinLeer = (sinLeer || 0) > 0 ||
+    ((car.victorias_escalon || 0) >= ESCALERA[car.escalon][2] && car.escalon < ESCALERA.length - 1);
   S.hechas = hechas;
   const esc_ = ESCALERA[car.escalon];
   S.tab = S.tab || "bandeja";
@@ -1623,10 +1684,23 @@ async function guardaPelea() {
   pintaPago();
 }
 
+// Los números suben, no aparecen. Es la mitad de la gracia.
+function cuentaHasta(el, fin, sufijo) {
+  if (!el) return;
+  const ini = 0, t0 = performance.now(), dur = 850;
+  const paso = (t) => {
+    const k = Math.min(1, (t - t0) / dur);
+    const suave = 1 - Math.pow(1 - k, 3);
+    el.textContent = "+" + Math.round(ini + (fin - ini) * suave) + (sufijo || "");
+    if (k < 1) requestAnimationFrame(paso);
+  };
+  requestAnimationFrame(paso);
+}
+
 function pintaPago() {
   const F = S.pelea, caja = $("#mgPago"), sube = $("#mgSube");
   if (!caja || !F || !F.pago) return;
-  caja.textContent = "+" + F.pago.bolsa + " €";
+  cuentaHasta(caja, F.pago.bolsa, " €");
   if (sube) {
     const mov = F.pago.mov || 0;
     sube.innerHTML =
