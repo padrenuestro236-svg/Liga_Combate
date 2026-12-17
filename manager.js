@@ -82,6 +82,17 @@ function meteEstilos() {
 .mgr-rec span{font-size:9px;letter-spacing:.8px;text-transform:uppercase;color:var(--tx3,#67708a);font-weight:600}
 
 /* ---------- barras de atributo ---------- */
+.mgr-otros{font-size:11.5px;color:var(--tx3,#67708a);margin:-6px 0 12px;letter-spacing:.2px}
+.mgr-medidor{margin-top:11px}
+.mgr-medidor .t{display:flex;justify-content:space-between;font-size:10.5px;margin-bottom:4px;
+  text-transform:uppercase;letter-spacing:.6px;color:var(--tx2,#99a2b5);font-weight:600}
+.mgr-medidor .t b{font-family:'Barlow Condensed',sans-serif;font-size:13px;letter-spacing:0}
+.mgr-medidor .b{height:7px;border-radius:5px;background:#05070b;overflow:hidden}
+.mgr-medidor .b i{display:block;height:100%;background:var(--blu,#5aa9ff);transition:width .4s}
+.mgr-medidor.cache .b i{background:var(--amb,#ffb340)}
+.mgr-donde{font-size:12px;color:var(--tx2,#99a2b5);line-height:1.5;
+  padding:2px 10px 10px 24px;margin-top:-2px}
+.mgr-esc .p span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mgr-ats{display:grid;grid-template-columns:1fr 1fr;gap:7px 14px}
 .mgr-a{min-width:0}
 .mgr-a .t{display:flex;justify-content:space-between;font-size:11px;margin-bottom:3px}
@@ -150,6 +161,11 @@ function meteEstilos() {
 .mgr-play div{opacity:0;transform:translateY(5px);transition:opacity .3s,transform .3s}
 .mgr-play div.ok{opacity:1;transform:none}
 .mgr-play div.fuerte{color:var(--amb,#ffb340);font-weight:600}
+.mgr-play div.mom{color:var(--blu,#5aa9ff);font-weight:600}
+.mgr-momento{margin-top:14px}
+.mgr-momento h4{font-family:'Barlow Condensed',sans-serif;font-size:20px;text-transform:uppercase;
+  color:var(--amb,#ffb340);margin:0 0 10px 2px;line-height:1.1}
+.mgr-rd.alerta{color:var(--amb,#ffb340);font-weight:700}
 .mgr-play div.fin{color:var(--acc,#c9fa4b);font-weight:700;font-size:15.5px}
 
 /* ---------- esquina ---------- */
@@ -473,39 +489,47 @@ async function crear(a, menton) {
 //  PARTE 2: la escalera, las ofertas, el corte de peso y la pelea
 // =====================================================================
 
-// escalón: nombre, fuerza media del rival, victorias para subir, bolsa al ganar
+// La escalera. Siete escalones, de la calle a la grande.
+//   nombre, fuerza del rival, victorias para subir, bolsa base,
+//   asaltos, ¿se puede entrenar?, fase del récord, qué es ese sitio
 const ESCALERA = [
-  ["Gimnasio de barrio", 330, 2,  10, 2],
-  ["Veladas locales",    368, 3,  25, 3],
-  ["Promotora regional", 402, 3,  45, 3],
-  ["Promotora nacional", 440, 3,  80, 3],
-  ["La antesala",        478, 2, 150, 3],
-  ["La grande",          508, 4, 300, 3],
+  ["La calle",           316, 2,   8, 1, false, "calle",
+   "Sin reglas, sin médico y sin récord. Cobras lo que apuestan por ti."],
+  ["Gimnasio de barrio", 344, 3,   0, 2, true,  "amateur",
+   "Alguien te ha metido dentro. Aquí se aprende."],
+  ["Veladas de barrio",  372, 4,  18, 3, true,  "amateur",
+   "Polideportivos y sótanos. Tu primera bolsa, en un sobre."],
+  ["Circuito regional",  400, 4,  40, 3, true,  "pro",
+   "Te haces profesional. Tu récord empieza a contar de verdad."],
+  ["Promotora nacional", 428, 4,  85, 3, true,  "pro",
+   "Contrato, cartel con tu cara y un cinturón que defender."],
+  ["Circuito europeo",   454, 4, 170, 3, true,  "pro",
+   "Aquí peleas sabiendo que los de arriba te están mirando."],
+  ["La grande",          478, 5, 350, 3, true,  "pro",
+   "Ya estás dentro. Lo que queda es el cinturón."],
 ];
-const COSTE_PUNTO = 45;     // lo que cuesta subir un punto con dinero
-const TOPE_COMPRA = 2;      // puntos que puedes comprar por pelea
-const TOPE_ATRIB = 95;      // ningún atributo pasa de aquí
+const FASES = { calle: ["v_calle", "d_calle"], amateur: ["v_am", "d_am"], pro: ["victorias", "derrotas"] };
+const COSTE_PUNTO = 45;
+const TOPE_COMPRA = 2;
 
-// Las sesiones de campamento. El sparring da más, pero puede salirte cara.
-const SESIONES = {
-  tecnica:  { et: "Técnica",  base: 2, dice: "Pulir lo que ya sabe hacer", riesgo: 0,
-              campos: ["tecnica", "suelo", "lucha"] },
-  fisico:   { et: "Físico",   base: 2, dice: "Correr, pesas y aguantar",   riesgo: 0,
-              campos: ["cardio", "pegada"] },
-  sparring: { et: "Sparring", base: 4, dice: "Lo que más sube, y lo que más duele", riesgo: 0.20,
-              campos: ["pegada", "tecnica", "lucha", "suelo", "cardio"] },
-};
-const rendimiento = (base, nivelEnt) => Math.max(1, Math.round(base * (1 + 0.10 * nivelEnt)));
-const riesgoLesion = (tipo, nivelInst) =>
-  Math.max(0, SESIONES[tipo].riesgo - 0.02 * nivelInst);
+// Lo que cuesta cada cosa de energía. Todo bebe del mismo sitio.
+const ENERGIA = { pelear: 28, sesion: 14, campania: 18, relacion: 10 };
 
-const TIENDA = {
-  entrenadores: { et: "Entrenadores", max: 5, coste: n => 60 * (n + 1),
-                  dice: n => "Cada sesión rinde un " + (10 * (n + 1)) + "% más" },
-  instalaciones:{ et: "Instalaciones", max: 5, coste: n => 80 * (n + 1),
-                  dice: n => "Menos lesiones" + (n + 1 >= 3 ? ", y una sesión más al día" : "") },
-};
-const sesionesDe = gim => 3 + ((gim.nivel_instalaciones || 0) >= 3 ? 1 : 0);
+// El caché decide lo que cobras. Tope para que no sea una bola de nieve.
+const multiplicadorCache = c => 0.6 + 1.9 * Math.min(1, (c || 0) / 1000);
+
+// Cuánto caché mueve una pelea. Acabarla vale mucho más que ganarla a puntos.
+function cacheDeLaPelea(gane, metodo, asalto, escalon, dificultad) {
+  if (!gane) return -(26 + 6 * escalon);
+  let g = 14 + 5 * escalon;
+  if (metodo === "KO/TKO") g *= 2.1;
+  else if (metodo === "Sumision") g *= 1.8;
+  else g *= 0.85;                       // la decisión aburre
+  if (asalto === 1) g *= 1.25;
+  if (dificultad === "PELIGROSO") g *= 1.5;
+  else if (dificultad === "ASEQUIBLE") g *= 0.6;
+  return Math.round(g);
+}
 
 const NOMBRES = ["Marco","Dani","Iván","Hugo","Rubén","Aitor","Sergio","Nico","Bilal",
   "Tom","Kevin","Luka","Dragan","Pavel","Yusuf","Diego","Pablo","Óscar","Adrián","Mateo"];
@@ -627,7 +651,7 @@ async function aseguraOfertas(car, p) {
     return {
       carrera_id: car.id,
       rival: r,
-      bolsa: Math.max(1, Math.round(base * mult)),
+      bolsa: Math.max(1, Math.round(base * mult * multiplicadorCache(car.cache))),
       categoria: p.categoria,
       asaltos: ESCALERA[car.escalon][4],
       titulo: false,
@@ -641,6 +665,22 @@ async function aseguraOfertas(car, p) {
 }
 
 // --------------------------------------------------- pantalla de carrera
+// El récord que toca según dónde estés.
+const faseDe = escalon => ESCALERA[escalon][6];
+function recordDe(car, fase) {
+  const [v, d] = FASES[fase];
+  return [car[v] || 0, car[d] || 0];
+}
+function recordVisible(car) {
+  const f = faseDe(car.escalon);
+  const [v, d] = recordDe(car, f);
+  const et = f === "calle" ? "la calle" : f === "amateur" ? "amateur" : "profesional";
+  const otros = [];
+  if (f !== "calle" && (car.v_calle || car.d_calle)) otros.push("calle " + (car.v_calle||0) + "-" + (car.d_calle||0));
+  if (f === "pro" && (car.v_am || car.d_am)) otros.push("amateur " + (car.v_am||0) + "-" + (car.d_am||0));
+  return { v, d, et, otros };
+}
+
 const CAT_LIM = k => (CATEGORIAS.find(x => x[0] === k) || [])[2] || 77;
 
 
@@ -693,7 +733,8 @@ async function pintaCarrera(c) {
     aseguraOfertas(car, p),
     sb.rpc("mgr_mi_gimnasio").then(r => r.data || {}),
   ]);
-  const { data: restan } = await sb.rpc("mgr_peleas_restantes", { p_carrera: car.id });
+  const { data: energia } = await sb.rpc("mgr_energia", { p_carrera: car.id });
+  const restan = Math.floor((energia || 0) / ENERGIA.pelear);
   S.gimnasio = gim;
   refrescaBarra(p, car, gim);
 
@@ -710,25 +751,36 @@ async function pintaCarrera(c) {
   h += barraPestanas(S.tab);
 
   // --- ficha del peleador
+  const rec = recordVisible(car);
+  const cache = car.cache || 0;
+  const mult = multiplicadorCache(cache);
   h += '<div class="mgr-hero"><div class="mgr-id">' +
     '<div class="mgr-av" style="background:' + colorDe(p.id) + '">' + iniciales(p.nombre) + '</div>' +
     '<div class="nm"><h3>' + esc(p.nombre) + '</h3><small>' +
     (p.apodo ? '«' + esc(p.apodo) + '» · ' : '') +
     esc((CATEGORIAS.find(x => x[0] === p.categoria) || [])[1] || p.categoria) +
     ' · ' + p.peso_natural + ' kg</small></div>' +
-    '<div class="mgr-rec"><b>' + (car.victorias || 0) + '-' + (car.derrotas || 0) + '</b>' +
-    '<span>récord</span></div></div>' +
+    '<div class="mgr-rec"><b>' + rec.v + '-' + rec.d + '</b><span>' + rec.et + '</span></div></div>' +
+    (rec.otros.length
+      ? '<div class="mgr-otros">' + rec.otros.map(esc).join(' &nbsp;·&nbsp; ') + '</div>'
+      : '') +
     '<div class="mgr-ats">' +
     ATRIB.map(([k, n]) => barraAt(n, p[k], false)).join("") +
-    barraAt("Mentón", p.menton, false) + '</div></div>';
+    barraAt("Mentón", p.menton, false) + '</div>' +
+    '<div class="mgr-medidor"><div class="t"><span>Energía</span><b>' + energia + ' / 100</b></div>' +
+    '<div class="b"><i style="width:' + energia + '%"></i></div></div>' +
+    '<div class="mgr-medidor cache"><div class="t"><span>Caché</span>' +
+    '<b>' + (mult >= 1 ? "×" + mult.toFixed(2) : "×" + mult.toFixed(2)) + ' en la bolsa</b></div>' +
+    '<div class="b"><i style="width:' + Math.round(100 * cache / 1000) + '%"></i></div></div>' +
+    '</div>';
 
-  // --- la escalera, para que veas lo que te queda
+  // --- la escalera de siete
   h += '<div class="mgr-esc">' + ESCALERA.map((e, i) => {
     const cls = i < car.escalon ? "hecho" : i === car.escalon ? "aqui" : "";
     const falta = esc_[2] - (car.victorias_escalon || 0);
-    return '<div class="p ' + cls + '"><i></i>' + esc(e[0]) +
-      (i === car.escalon ? '<b>' + falta + ' ' + (falta === 1 ? 'victoria' : 'victorias') + '</b>' : '') +
-      '</div>';
+    return '<div class="p ' + cls + '"><i></i><span>' + esc(e[0]) + '</span>' +
+      (i === car.escalon ? '<b>' + falta + (falta === 1 ? ' victoria' : ' victorias') + '</b>' : '') +
+      '</div>' + (i === car.escalon ? '<div class="mgr-donde">' + esc(e[7]) + '</div>' : '');
   }).join("") + '</div>';
 
   if (S.tab === "campamento") {
@@ -750,11 +802,16 @@ async function pintaCarrera(c) {
       'Puedes pagar fisio en el gimnasio o esperar a mañana.</div></div>';
   }
   if (restan <= 0) {
-    h += '<div class="box"><div style="font-size:15px;font-weight:700;margin-bottom:6px">Por hoy ya está</div>' +
-      '<div class="mgr-nota">Tu peleador ha hecho tres peleas hoy. Vuelve mañana.</div></div>';
+    h += '<div class="box"><div style="font-size:15px;font-weight:700;margin-bottom:6px">Sin fuerzas</div>' +
+      '<div class="mgr-nota">Te quedan ' + energia + ' puntos de energía y pelear cuesta ' +
+      ENERGIA.pelear + '. Mañana amaneces con 100.</div></div>';
   } else {
     h += '<div style="font-size:13px;color:var(--tx2);margin:0 0 8px 2px">' +
-      'Tres ofertas. Elige una. Te quedan ' + restan + ' peleas hoy.</div>';
+      (car.escalon === 0
+        ? 'Tres peleas. No hay bolsa: cobras lo que la gente apueste por ti.'
+        : 'Tres ofertas. Elige una.') +
+      ' Con ' + energia + ' de energía te dan para ' + restan +
+      (restan === 1 ? ' pelea.' : ' peleas.') + '</div>';
     h += ofertas.map(o => {
       const r = o.rival;
       const dif = dificultad(r, p);
@@ -780,7 +837,8 @@ async function pintaCarrera(c) {
           }).join("");
         })() + '</div>' +
         '<div class="pie"><div class="eur">' + o.bolsa + ' €</div>' +
-        '<small>' + o.asaltos + ' asaltos</small>' +
+        '<small>' + (car.escalon === 0 ? 'apuestas · ' : '') +
+        o.asaltos + (o.asaltos === 1 ? ' asalto' : ' asaltos') + '</small>' +
         '<button class="btn" data-of="' + o.id + '" style="width:auto;padding:9px 16px">Aceptar</button>' +
         '</div></div>';
     }).join("");
@@ -839,7 +897,7 @@ function arrancaPelea(oferta, car, p, kg) {
   S.pelea = {
     oferta, car, p, kg, dioPeso, mio, suyo,
     motor: new Pelea(mio, suyo, oferta.asaltos),
-    fase: "aviso", lineas: [], resumen: null, guardada: false,
+    fase: "aviso", vistos: 0, resumen: null, momento: null, guardada: false,
   };
   pinta();
 }
@@ -875,23 +933,90 @@ function hp(v, max) {
   return '<div class="mgr-hp' + cls + '"><i style="width:' + pc + '%"></i></div>';
 }
 
+function ladoYo(F) { return F.mio.nombre === F.motor.a.p.nombre; }
+
 function caraACara(F, estado) {
-  const m = F.motor, soyA = F.mio.nombre === m.a.p.nombre;
+  const m = F.motor, soyA = ladoYo(F);
   const yo = soyA ? m.a : m.b, el = soyA ? m.b : m.a;
   const q = (e, der) =>
     '<div class="q' + (der ? ' der' : '') + '">' +
-    '<h4>' + esc(apellidoDe(e.p.nombre)) + '</h4>' +
-    hp(e.stam, 100) +
+    '<h4>' + esc(apellidoDe(e.p.nombre)) + '</h4>' + hp(e.stam, 100) +
     '<small>entero ' + Math.max(0, Math.round(100 - 100 * e.dano / e.umbral())) + '%</small></div>';
-  return '<div class="mgr-cage"><div class="mgr-vs">' +
+  return '<div class="mgr-cage" id="mgCage"><div class="mgr-vs">' +
     q(yo, false) + '<div class="vs">VS</div>' + q(el, true) + '</div>' +
-    '<div class="mgr-rd">' + estado + '</div>' +
-    '<div class="mgr-play" id="mgRelato"></div></div>';
+    '<div class="mgr-rd" id="mgRd">' + estado + '</div>' +
+    '<div class="mgr-play" id="mgRelato"></div></div><div id="mgDecide"></div>';
+}
+
+// Refresca las barras sin volver a dibujar la pantalla entera.
+function refrescaCage(F) {
+  const m = F.motor, soyA = ladoYo(F);
+  const yo = soyA ? m.a : m.b, el = soyA ? m.b : m.a;
+  const cage = $("#mgCage");
+  if (!cage) return;
+  const qs = cage.querySelectorAll(".q");
+  [[qs[0], yo], [qs[1], el]].forEach(([q, e]) => {
+    if (!q) return;
+    const barra = q.querySelector(".mgr-hp");
+    const pc = Math.max(0, Math.min(100, Math.round(e.stam)));
+    barra.className = "mgr-hp" + (pc <= 25 ? " critico" : pc <= 55 ? " bajo" : "");
+    barra.querySelector("i").style.width = pc + "%";
+    q.querySelector("small").textContent =
+      "entero " + Math.max(0, Math.round(100 - 100 * e.dano / e.umbral())) + "%";
+  });
+}
+
+function suelta(txt, clase) {
+  const caja = $("#mgRelato");
+  if (!caja || !txt) return;
+  const d = document.createElement("div");
+  d.textContent = txt;
+  if (clase) d.className = clase;
+  caja.appendChild(d);
+  requestAnimationFrame(() => d.classList.add("ok"));
+  while (caja.children.length > 14) caja.removeChild(caja.firstChild);
+  caja.parentElement.scrollIntoView({ block: "nearest", behavior: "smooth" });
+}
+
+// Vuelca a la pantalla los eventos que el motor ha generado y aún no se han visto.
+function vuelca(F) {
+  const evs = F.motor.eventos;
+  while (F.vistos < evs.length) {
+    const e = evs[F.vistos++];
+    if (e.tipo === "fin_asalto") continue;
+    const t = e.tipo === "momento" ? e.txt : frase(e);
+    if (!t) continue;
+    const cl = (e.tipo === "ko" || e.tipo === "sumision") ? "fin"
+             : (e.tipo === "momento") ? "mom"
+             : (e.tipo === "contra" || (e.tipo === "golpe" && e.dano >= 8)) ? "fuerte" : "";
+    suelta(t, cl);
+  }
+  refrescaCage(F);
+}
+
+const RITMO = 520;
+
+function corre(F) {
+  const m = F.motor;
+  const r = m.paso();
+  vuelca(F);
+  if (r && r.momento) { F.fase = "momento"; F.momento = r.momento; return pintaDecide(F); }
+  if (r && r.fin)     { return acaba(F); }
+  if (r && r.finAsalto) {
+    if (m.fin) return acaba(F);
+    F.resumen = r.finAsalto; F.fase = "esquina"; return pintaDecide(F);
+  }
+  S.timer = setTimeout(() => corre(F), RITMO);
+}
+
+function acaba(F) {
+  F.fase = "final";
+  if (!F.guardada) { F.guardada = true; guardaPelea(); }
+  S.timer = setTimeout(() => { F.verdicto = true; pinta(); }, 900);
 }
 
 function pintaPelea(c) {
   const F = S.pelea, m = F.motor;
-  const yoSoy = F.mio.nombre;
 
   if (F.fase === "aviso") {
     c.innerHTML =
@@ -903,83 +1028,81 @@ function pintaPelea(c) {
         : '<h2 style="font-size:34px;color:var(--red,#ff4d5e)">NO DA EL PESO</h2>' +
           '<p style="font-size:13.5px;color:var(--tx2);margin:8px 0 0">' +
           'Te quedas por encima. Un tercio de la bolsa fuera y entras vacío.</p>') +
-      '</div>' +
-      '<button class="btn" id="mgSigue">Al cage</button>';
+      '</div><button class="btn" id="mgSigue">Al cage</button>';
     cableaSalir();
-    $("#mgSigue").onclick = () => { F.fase = "asalto"; F.instruccion = null; pinta(); };
+    $("#mgSigue").onclick = () => {
+      F.fase = "asalto"; F.vistos = 0;
+      m.abreAsalto(null, null);
+      pinta();
+    };
     return;
-  }
-
-  if (F.fase === "asalto") {
-    F.antes = { sa: m.a.stam, sb: m.b.stam, da: m.a.dano, db: m.b.dano };
-    const r = m.jugarAsalto(F.instruccion, m.asalto === 0 ? null : esquinaRival(m));
-    F.eventos = m.eventos.filter(e => e.asalto === m.asalto && e.tipo !== "fin_asalto");
-    F.resumen = m.fin ? null : r;
-    F.fase = m.fin ? "final" : "esquina";
-    if (m.fin && !F.guardada) { F.guardada = true; guardaPelea(); }
   }
 
   if (F.fase === "final" && F.verdicto) return pintaVeredicto(c);
 
-  let h = caraACara(F, F.fase === "final" ? "FINAL" : "ASALTO " + m.asalto);
+  c.innerHTML = caraACara(F, "ASALTO " + m.asalto);
+  cableaSalir();
+  vuelca(F);
+
+  if (F.fase === "asalto") { clearTimeout(S.timer); S.timer = setTimeout(() => corre(F), RITMO); }
+  else pintaDecide(F);
+}
+
+// Lo que va debajo del cage: el momento, la esquina o nada.
+function pintaDecide(F) {
+  const caja = $("#mgDecide");
+  if (!caja) return;
+  const m = F.motor;
+
+  if (F.fase === "momento") {
+    const mo = F.momento;
+    $("#mgRd").textContent = "AHORA DECIDES TÚ";
+    $("#mgRd").classList.add("alerta");
+    caja.innerHTML = '<div class="mgr-momento"><h4>' + esc(mo.titulo) + '</h4>' +
+      mo.opciones.map(o =>
+        '<button class="mgr-esq" data-mom="' + o.k + '"><b>' + esc(o.et) +
+        '<small>' + esc(o.dice) + '</small></b></button>').join("") + '</div>';
+    caja.querySelectorAll("[data-mom]").forEach(b => b.onclick = () => {
+      caja.innerHTML = "";
+      $("#mgRd").classList.remove("alerta");
+      $("#mgRd").textContent = "ASALTO " + m.asalto;
+      const r = m.pasoConRespuesta(b.dataset.mom);
+      vuelca(F);
+      if (r && r.fin) return acaba(F);
+      if (r && r.finAsalto) {
+        if (m.fin) return acaba(F);
+        F.resumen = r.finAsalto; F.fase = "esquina"; return pintaDecide(F);
+      }
+      F.fase = "asalto";
+      S.timer = setTimeout(() => corre(F), RITMO);
+    });
+    return;
+  }
 
   if (F.fase === "esquina") {
-    const r = F.resumen, soyA = yoSoy === m.a.p.nombre;
+    const r = F.resumen, soyA = ladoYo(F);
     const puedeRematar = soyA ? r.remateA : r.remateB;
-    h += '<div class="mgr-rd" style="text-align:left;margin:0 0 8px 2px">LA ESQUINA</div>';
+    $("#mgRd").textContent = "FIN DEL ASALTO " + r.asalto;
     const txt = {
       suelo: "Más derribos. Si tu lucha es buena, ahí mandas.",
       pie: "Más intercambios. Más KO, para los dos.",
       aguanta: "Bajas el ritmo y recuperas. Pierdes el asalto.",
       remate: "Está tocado. O lo acabas, o te abres entero.",
     };
-    for (const k of ["suelo", "pie", "aguanta"].concat(puedeRematar ? ["remate"] : [])) {
-      h += '<button class="mgr-esq' + (k === "remate" ? " rem" : "") + '" data-ins="' + k + '">' +
-        '<b>' + ESQUINAS[k].etiqueta + '<small>' + txt[k] + '</small></b></button>';
-    }
+    caja.innerHTML = '<div class="mgr-rd" style="text-align:left;margin:14px 0 8px 2px">LA ESQUINA</div>' +
+      ["suelo", "pie", "aguanta"].concat(puedeRematar ? ["remate"] : []).map(k =>
+        '<button class="mgr-esq' + (k === "remate" ? " rem" : "") + '" data-ins="' + k + '">' +
+        '<b>' + ESQUINAS[k].etiqueta + '<small>' + txt[k] + '</small></b></button>').join("");
+    caja.querySelectorAll("[data-ins]").forEach(b => b.onclick = () => {
+      caja.innerHTML = "";
+      F.vistos = m.eventos.length;
+      $("#mgRelato").innerHTML = "";
+      m.abreAsalto(b.dataset.ins, esquinaRival(m));
+      $("#mgRd").textContent = "ASALTO " + m.asalto;
+      F.fase = "asalto";
+      S.timer = setTimeout(() => corre(F), RITMO);
+    });
   }
-
-  c.innerHTML = h;
-  cableaSalir();
-
-  // el relato cae línea a línea, y las barras se mueven con él
-  const caja = $("#mgRelato");
-  const evs = F.eventos || [];
-  const bars = c.querySelectorAll(".mgr-hp i");
-  const fin = { sa: m.a.stam, sb: m.b.stam, da: m.a.dano, db: m.b.dano };
-  const soyA = yoSoy === m.a.p.nombre;
-  let i = 0;
-  const paso = () => {
-    if (i >= evs.length) { if (F.fase === "final") setTimeout(() => { F.verdicto = true; pinta(); }, 700); return; }
-    const e = evs[i];
-    const t = frase(e);
-    if (t) {
-      const d = document.createElement("div");
-      d.textContent = t;
-      if (e.tipo === "ko" || e.tipo === "sumision") d.className = "fin";
-      else if (e.tipo === "contra" || (e.tipo === "golpe" && e.dano >= 8)) d.className = "fuerte";
-      caja.appendChild(d);
-      requestAnimationFrame(() => d.classList.add("ok"));
-      caja.parentElement.scrollIntoView({ block: "nearest", behavior: "smooth" });
-    }
-    i++;
-    const k = i / Math.max(1, evs.length);
-    const mez = (a, b) => a + (b - a) * k;
-    if (bars.length >= 2) {
-      bars[0].style.width = Math.round(mez(soyA ? F.antes.sa : F.antes.sb, soyA ? fin.sa : fin.sb)) + "%";
-      bars[1].style.width = Math.round(mez(soyA ? F.antes.sb : F.antes.sa, soyA ? fin.sb : fin.sa)) + "%";
-    }
-    S.timer = setTimeout(paso, e.tipo === "ko" || e.tipo === "sumision" ? 900 : 480);
-  };
-  clearTimeout(S.timer);
-  paso();
-
-  c.querySelectorAll("[data-ins]").forEach(b => b.onclick = () => {
-    clearTimeout(S.timer);
-    F.instruccion = b.dataset.ins;
-    F.fase = "asalto";
-    pinta();
-  });
 }
 
 function pintaVeredicto(c) {
@@ -995,7 +1118,7 @@ function pintaVeredicto(c) {
   cableaSalir();
   pintaPago();
   $("#mgFin").onclick = async () => {
-    clearTimeout(S.timer); S.pelea = null; S.tab = "campamento";
+    clearTimeout(S.timer); S.pelea = null; S.tab = "peleas";
     await cargar(); pinta();
   };
 }
@@ -1013,6 +1136,11 @@ function esquinaRival(m) {
 //  EL CAMPAMENTO
 // =====================================================================
 function pintaCampamento(p, car, gim, hechas) {
+  if (!ESCALERA[car.escalon][5]) {
+    return '<div class="box"><div style="font-size:15px;font-weight:700;margin-bottom:6px">' +
+      'Aquí nadie entrena</div><div class="mgr-nota">En la calle no hay gimnasio, ni entrenador, ' +
+      'ni saco. Peleas con lo que eres. Gana un par y alguien se fijará en ti.</div></div>';
+  }
   const total = sesionesDe(gim);
   const quedan = Math.max(0, total - hechas);
   const nivelEnt = gim.nivel_entrenadores || 0;
@@ -1068,6 +1196,11 @@ function cableaCampamento(p, car, gim, hechas) {
     const lesion = Math.random() < riesgoLesion(tipo, gim.nivel_instalaciones || 0);
     const nuevoValor = Math.min(TOPE_ATRIB, p[at] + (car.tocado ? Math.ceil(pts / 2) : pts));
 
+    const queda = (await sb.rpc("mgr_gastar", { p_carrera: car.id, p_cuanto: ENERGIA.sesion })).data;
+    if (queda === -1) {
+      S.aviso = "No te queda energía para entrenar hoy.";
+      await cargar(); pinta(); return;
+    }
     await sb.from("mgr_campamento").insert({
       carrera_id: car.id, tipo, atributo: at,
       puntos: nuevoValor - p[at], lesion,
@@ -1171,48 +1304,54 @@ async function guardaPelea() {
   const gana = m.fin.gana;
   const empate = !gana;
   const gane = !!(gana && gana.nombre === F.mio.nombre);
-  // El empate paga entero: no has perdido.
+  const fase = faseDe(car.escalon);
+
   let bolsa = (gane || empate) ? oferta.bolsa : Math.floor(oferta.bolsa / 2);
   if (!F.dioPeso) bolsa = Math.floor(bolsa * 2 / 3);
 
-  // la pelea
+  // lo que mueve el caché: ganar suma, acabarla suma mucho más, perder resta
+  const dif = dificultad(oferta.rival, p).et;
+  const mov = empate ? 0 : cacheDeLaPelea(gane, m.fin.metodo, m.fin.asalto, car.escalon, dif);
+  const cache = Math.max(0, Math.min(1000, (car.cache || 0) + mov));
+
   await sb.from("mgr_peleas").insert({
     carrera_id: car.id, rival: oferta.rival, escalon: car.escalon,
     categoria: oferta.categoria, corte: F.kg, dio_peso: F.dioPeso,
     gane, metodo: m.fin.metodo, asalto: m.fin.asalto, bolsa,
-    relato: m.eventos.slice(0, 400),
+    fase, cache_mov: mov, relato: m.eventos.slice(0, 400),
   });
 
-  // la carrera
+  // el récord que toca según dónde estés
   const esc_ = ESCALERA[car.escalon];
-  let { escalon, victorias_escalon: ve, derrotas_seguidas: ds,
-        victorias: v, derrotas: d, peleas_dia: pd, dia } = car;
-  if (dia !== new Date().toISOString().slice(0, 10)) { pd = 0; }
-  pd = Math.min(3, (pd || 0) + 1);
+  const [colV, colD] = FASES[fase];
+  const cambios = { cache };
+  let { escalon, victorias_escalon: ve, derrotas_seguidas: ds } = car;
   let subio = false;
+
   if (empate) {
-    ds = 0;                       // ni victoria ni derrota: no cuenta para nada
+    ds = 0;
   } else if (gane) {
-    v++; ve++; ds = 0;
-    if (ve >= esc_[2] && escalon < 5) { escalon++; ve = 0; subio = true; }
+    cambios[colV] = (car[colV] || 0) + 1;
+    ve++; ds = 0;
+    if (ve >= esc_[2] && escalon < ESCALERA.length - 1) { escalon++; ve = 0; subio = true; }
   } else {
-    d++; ve = 0; ds++;
+    cambios[colD] = (car[colD] || 0) + 1;
+    ve = 0; ds++;
     if (ds >= 2 && escalon > 0) { escalon--; ds = 0; }
   }
-  await sb.from("mgr_carreras").update({
-    escalon, victorias_escalon: ve, derrotas_seguidas: ds, victorias: v, derrotas: d,
-    peleas_dia: pd, dia: new Date().toISOString().slice(0, 10),
-    comprados: 0,          // vuelta a empezar: 2 puntos por pelea
-    tocado: false,         // la pelea te cura el susto del sparring
-  }).eq("id", car.id);
+  Object.assign(cambios, {
+    escalon, victorias_escalon: ve, derrotas_seguidas: ds,
+    comprados: 0, tocado: false,
+  });
+  await sb.from("mgr_carreras").update(cambios).eq("id", car.id);
 
-  // el dinero y las ofertas gastadas
+  await sb.rpc("mgr_gastar", { p_carrera: car.id, p_cuanto: ENERGIA.pelear });
   await sb.from("mgr_gimnasio")
     .update({ dinero: (S.gimnasio.dinero || 0) + bolsa })
     .eq("usuario_id", S.uid);
   await sb.from("mgr_ofertas").delete().eq("carrera_id", car.id);
 
-  F.pago = { bolsa, subio, escalon };
+  F.pago = { bolsa, subio, escalon, mov };
   pintaPago();
 }
 
@@ -1221,7 +1360,11 @@ function pintaPago() {
   if (!caja || !F || !F.pago) return;
   caja.textContent = "+" + F.pago.bolsa + " €";
   if (sube) {
-    sube.innerHTML = (F.dioPeso ? "" : "Un tercio menos por no dar el peso.<br>") +
+    const mov = F.pago.mov || 0;
+    sube.innerHTML =
+      (mov ? '<b style="color:' + (mov > 0 ? "var(--amb,#ffb340)" : "var(--red,#ff4d5e)") +
+             '">' + (mov > 0 ? "+" : "") + mov + ' de caché</b><br>' : "") +
+      (F.dioPeso ? "" : "Un tercio menos por no dar el peso.<br>") +
       (F.pago.subio
         ? '<b style="color:var(--acc,#c9fa4b);font-size:14px">SUBES A ' +
           esc(ESCALERA[F.pago.escalon][0]).toUpperCase() + '</b>'
