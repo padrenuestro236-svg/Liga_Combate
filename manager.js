@@ -589,6 +589,35 @@ const TOPE_COMPRA = 2;
 // Lo que cuesta cada cosa de energía. Todo bebe del mismo sitio.
 const ENERGIA = { pelear: 28, sesion: 14, campania: 18, relacion: 10 };
 
+
+const TOPE_ATRIB = 95;      // ningún atributo pasa de aquí
+
+// Las sesiones de campamento. El sparring da más, pero puede salirte cara.
+const SESIONES = {
+  tecnica:  { et: "Técnica",  base: 2, dice: "Pulir lo que ya sabe hacer", riesgo: 0,
+              campos: ["tecnica", "suelo", "lucha"] },
+  fisico:   { et: "Físico",   base: 2, dice: "Correr, pesas y aguantar",   riesgo: 0,
+              campos: ["cardio", "pegada"] },
+  sparring: { et: "Sparring", base: 4, dice: "Lo que más sube, y lo que más duele", riesgo: 0.20,
+              campos: ["pegada", "tecnica", "lucha", "suelo", "cardio"] },
+};
+
+// El entrenador rinde más si te llevas bien con él: de 0.75 a 1.25.
+const rendimiento = (base, nivelEnt, rel) =>
+  Math.max(1, Math.round(base * (1 + 0.10 * nivelEnt) *
+    (0.75 + 0.5 * ((rel == null ? 50 : rel) / 100))));
+
+const riesgoLesion = (tipo, nivelInst) =>
+  Math.max(0, SESIONES[tipo].riesgo - 0.02 * nivelInst);
+
+const TIENDA = {
+  entrenadores: { et: "Entrenadores", max: 5, coste: n => 60 * (n + 1),
+                  dice: n => "Cada sesión rinde un " + (10 * (n + 1)) + "% más" },
+  instalaciones:{ et: "Instalaciones", max: 5, coste: n => 80 * (n + 1),
+                  dice: n => "Menos lesiones" + (n + 1 >= 3 ? ", y una sesión más" : "") },
+};
+const sesionesDe = gim => 3 + ((gim.nivel_instalaciones || 0) >= 3 ? 1 : 0);
+
 // El caché decide lo que cobras. Tope para que no sea una bola de nieve.
 const multiplicadorCache = c => 0.6 + 1.9 * Math.min(1, (c || 0) / 1000);
 
