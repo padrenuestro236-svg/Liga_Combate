@@ -63,6 +63,38 @@ function meteEstilos() {
   const st = document.createElement("style");
   st.id = "mgrCss";
   st.textContent = `
+/* ---------- tema del modo manager: pizarra y azul ----------
+   Fondo oscuro pero desaturado (nunca negro puro) y el acento solo
+   en las piezas que mandan. El resto lo hace el blanco sobre pizarra. */
+body.mgr{--bg:#1A1E25;--bg2:#1F242C;--card:#242A33;--card2:#2B323D;--line:#343B47;
+  --tx:#EDEFF3;--tx2:#949DAB;--tx3:#79828F;
+  --acc:#6698E0;--acc-tx:#101319;--red:#E8705F;--grn:#4FC98A;--amb:#E3A857;--blu:#6698E0;
+  background:#1A1E25}
+body.mgr #mgrTop{background:rgba(26,30,37,.94)}
+
+/* la energía, por segmentos: se ve que se gasta */
+.mgr-seg{display:flex;gap:3px;margin-top:6px}
+.mgr-seg i{flex:1;height:11px;border-radius:3px;background:var(--line);overflow:hidden;display:block}
+.mgr-seg i u{display:block;height:100%;background:var(--acc);text-decoration:none}
+
+/* el coste, pegado al botón que lo gasta */
+.mgr-rayo{display:inline-flex;align-items:center;gap:3px;font-size:11.5px;font-weight:700;
+  border-radius:999px;padding:2px 8px;background:rgba(102,152,224,.16);color:var(--acc);
+  vertical-align:middle;margin-left:6px}
+.mgr-rayo.sobre{background:rgba(0,0,0,.18);color:inherit}
+.mgr-rayo svg{width:11px;height:11px;fill:currentColor}
+
+/* la tira de récords */
+.mgr-tira{display:flex;gap:8px;margin-bottom:13px}
+.mgr-tira>div{flex:1;border-radius:13px;padding:9px 12px;background:var(--card2);border:1px solid var(--line)}
+.mgr-tira>div.pri{flex:1.35;background:var(--acc);border-color:var(--acc)}
+.mgr-tira b{display:block;font-family:'Barlow Condensed',sans-serif;font-size:26px;
+  font-weight:700;line-height:1;color:var(--tx)}
+.mgr-tira>div.pri b{color:var(--acc-tx)}
+.mgr-tira span{display:block;font-size:9.5px;font-weight:700;letter-spacing:.12em;
+  text-transform:uppercase;color:var(--tx3);margin-top:3px}
+.mgr-tira>div.pri span{color:var(--acc-tx);opacity:.72}
+
 #mgr{display:none;max-width:720px;margin:0 auto;padding:12px 12px 96px}
 #mgr.on{display:block}
 .mgr-top{display:none}
@@ -86,10 +118,11 @@ function meteEstilos() {
 .mgr-medidor{margin-top:11px}
 .mgr-medidor .t{display:flex;justify-content:space-between;font-size:10.5px;margin-bottom:4px;
   text-transform:uppercase;letter-spacing:.6px;color:var(--tx2,#99a2b5);font-weight:600}
-.mgr-medidor .t b{font-family:'Barlow Condensed',sans-serif;font-size:13px;letter-spacing:0}
-.mgr-medidor .b{height:7px;border-radius:5px;background:#05070b;overflow:hidden}
-.mgr-medidor .b i{display:block;height:100%;background:var(--blu,#5aa9ff);transition:width .4s}
-.mgr-medidor.cache .b i{background:var(--amb,#ffb340)}
+.mgr-medidor .t b{font-family:'Barlow Condensed',sans-serif;font-size:15px;letter-spacing:0}
+.mgr-medidor .t b span{text-transform:none;letter-spacing:0;font-weight:500}
+.mgr-medidor .b{height:7px;border-radius:5px;background:var(--line);overflow:hidden}
+.mgr-medidor .b i{display:block;height:100%;background:var(--acc);transition:width .4s}
+.mgr-medidor.cache .b i{background:var(--acc);opacity:.55}
 .mgr-donde{font-size:12px;color:var(--tx2,#99a2b5);line-height:1.5;
   padding:2px 10px 10px 24px;margin-top:-2px}
 .mgr-esc .p span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -281,9 +314,9 @@ function meteEstilos() {
 .mgr-esq:active{transform:scale(.985);border-color:var(--acc,#c9fa4b)}
 
 /* las barras brillan por dentro */
-.mgr-a .b i,.mgr-medidor .b i,.mgr-hp i{box-shadow:0 0 10px currentColor}
+.mgr-hp i{box-shadow:none}
 .mgr-a .b i{color:var(--acc,#c9fa4b)}
-.mgr-medidor .b i{color:var(--blu,#5aa9ff)}
+.mgr-medidor .b i{color:var(--acc)}
 .mgr-medidor.cache .b i{color:var(--amb,#ffb340)}
 .mgr-hp i{color:var(--grn,#3ddc84)}
 .mgr-hp.bajo i{color:var(--amb,#ffb340)}
@@ -317,6 +350,7 @@ function muestraModo(modo) {
   const esMgr = modo === "manager";
   if (app) app.classList.toggle("hide", esMgr);
   if (nav) nav.classList.toggle("hide", esMgr);
+  document.body.classList.toggle("mgr", esMgr);   // enciende el tema pizarra
   const ligaTop = document.querySelector("header.top:not(#mgrTop)");
   if (ligaTop) ligaTop.style.display = esMgr ? "none" : "";
   barraMgr().style.display = esMgr ? "" : "none";
@@ -722,6 +756,21 @@ function iniciales(nm) {
   const p = String(nm || "?").trim().split(/\s+/);
   return ((p[0] || "?")[0] + (p[1] ? p[1][0] : "")).toUpperCase();
 }
+// El rayo del coste: va pegado al botón que lo gasta, no en una leyenda.
+const RAYO_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L4.5 13H11l-1 9 8.5-11H12l1-9z"/></svg>';
+const rayo = (n, sobre) =>
+  '<span class="mgr-rayo' + (sobre ? ' sobre' : '') + '">' + RAYO_SVG + n + '</span>';
+
+// La energía por segmentos: diez trozos que se van apagando.
+function segEnergia(v) {
+  let h = '<div class="mgr-seg">';
+  for (let i = 0; i < 10; i++) {
+    const lleno = Math.max(0, Math.min(1, v / 10 - i));
+    h += '<i><u style="width:' + Math.round(lleno * 100) + '%"></u></i>';
+  }
+  return h + '</div>';
+}
+
 function barraAt(nom, v, resalta) {
   return '<div class="mgr-a' + (resalta ? ' sube' : '') + '"><div class="t">' +
     '<span>' + nom + '</span><b>' + v + '</b></div>' +
@@ -847,9 +896,12 @@ function recordVisible(car) {
   const f = faseDe(car.escalon);
   const [v, d] = recordDe(car, f);
   const et = f === "calle" ? "la calle" : f === "amateur" ? "amateur" : "profesional";
+  // La calle no es un récord, es un pasado: desaparece en cuanto sales
+  // de ella. El amateur sí te acompaña, porque ya cuenta de verdad.
   const otros = [];
-  if (f !== "calle" && (car.v_calle || car.d_calle)) otros.push("calle " + (car.v_calle||0) + "-" + (car.d_calle||0));
-  if (f === "pro" && (car.v_am || car.d_am)) otros.push("amateur " + (car.v_am||0) + "-" + (car.d_am||0));
+  if (f === "pro" && (car.v_am || car.d_am)) {
+    otros.push({ v: (car.v_am || 0) + "-" + (car.d_am || 0), et: "amateur" });
+  }
   return { v, d, et, otros };
 }
 
@@ -939,17 +991,20 @@ async function pintaCarrera(c) {
     (p.apodo ? '«' + esc(p.apodo) + '» · ' : '') +
     esc((CATEGORIAS.find(x => x[0] === p.categoria) || [])[1] || p.categoria) +
     ' · ' + p.peso_natural + ' kg</small></div>' +
-    '<div class="mgr-rec"><b>' + rec.v + '-' + rec.d + '</b><span>' + rec.et + '</span></div></div>' +
-    (rec.otros.length
-      ? '<div class="mgr-otros">' + rec.otros.map(esc).join(' &nbsp;·&nbsp; ') + '</div>'
-      : '') +
+    '</div>' +
+    '<div class="mgr-tira"><div class="pri"><b>' + rec.v + '-' + rec.d + '</b>' +
+    '<span>' + esc(rec.et) + '</span></div>' +
+    rec.otros.map(o => '<div><b>' + esc(o.v) + '</b><span>' + esc(o.et) + '</span></div>').join("") +
+    '</div>' +
     '<div class="mgr-ats">' +
     ATRIB.map(([k, n]) => barraAt(n, p[k], false)).join("") +
     barraAt("Mentón", p.menton, false) + '</div>' +
-    '<div class="mgr-medidor"><div class="t"><span>Energía</span><b>' + energia + ' / 100</b></div>' +
-    '<div class="b"><i style="width:' + energia + '%"></i></div></div>' +
+    '<div class="mgr-medidor"><div class="t"><span>Energía de hoy</span><b>' +
+    energia + ' <span style="color:var(--tx3);font-size:13px">/100</span></b></div>' +
+    segEnergia(energia) + '</div>' +
     '<div class="mgr-medidor cache"><div class="t"><span>Caché</span>' +
-    '<b>' + (mult >= 1 ? "×" + mult.toFixed(2) : "×" + mult.toFixed(2)) + ' en la bolsa</b></div>' +
+    '<b>' + cache + ' <span style="color:var(--tx3);font-size:13px">bolsa ×' +
+    mult.toFixed(2).replace(".", ",") + '</span></b></div>' +
     '<div class="b"><i style="width:' + Math.round(100 * cache / 1000) + '%"></i></div></div>' +
     '</div>';
 
@@ -1028,7 +1083,8 @@ async function pintaCarrera(c) {
         '<div class="pie"><div class="eur">' + o.bolsa + ' €</div>' +
         '<small>' + (car.escalon === 0 ? 'apuestas · ' : '') +
         o.asaltos + (o.asaltos === 1 ? ' asalto' : ' asaltos') + '</small>' +
-        '<button class="btn" data-of="' + o.id + '" style="width:auto;padding:9px 16px">Aceptar</button>' +
+        '<button class="btn" data-of="' + o.id + '" style="width:auto;padding:9px 16px">Aceptar' +
+        rayo(ENERGIA.pelear, true) + '</button>' +
         '</div></div>';
     }).join("");
   }
@@ -1069,7 +1125,8 @@ function pantallaCorte(oferta, car, p) {
   c.innerHTML = cabecera("El pesaje") +
     '<div class="box" style="margin-bottom:12px">' + fichaRival(oferta.rival) + '</div>' +
     '<div class="box"><div id="mgCorteBox"></div>' +
-    '<button class="btn" id="mgPelear" style="margin-top:14px">Al cage</button>' +
+    '<button class="btn" id="mgPelear" style="margin-top:14px">Al cage' +
+    rayo(ENERGIA.pelear, true) + '</button>' +
     '<button class="mgr-volver" id="mgAtras" style="width:100%;margin-top:9px;padding:10px">Pensármelo</button>' +
     '</div>';
   cableaSalir();
@@ -1527,7 +1584,8 @@ function pintaCampamento(p, car, gim, hechas) {
     const rg = Math.round(100 * riesgoLesion(k, nivelIns));
     h += '<div class="box" style="margin-bottom:10px">' +
       '<div style="display:flex;align-items:baseline;gap:8px;margin-bottom:3px">' +
-      '<b style="font-size:15px;flex:1">' + S_.et + '</b>' +
+      '<b style="font-size:15px">' + S_.et + '</b>' + rayo(ENERGIA.sesion) +
+      '<span style="flex:1"></span>' +
       (rg ? '<span class="mgr-pill" style="color:var(--amb,#f59e0b)">' + rg + '% lesión</span>' : '') +
       '</div><div class="mgr-nota" style="margin-bottom:9px">' + S_.dice +
       '. Da preparación, no puntos sueltos.</div>' +
