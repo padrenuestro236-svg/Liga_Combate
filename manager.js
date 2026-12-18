@@ -40,7 +40,7 @@ const CATEGORIAS = [
   ["pesado", "Pesado", 120],
 ];
 
-const S = { uid: null, modo: null, peleador: null, cargando: true };
+const S = { uid: null, modo: null, peleador: null, cargando: true, tab: "semana", eligiendo: null };
 
 // ---------------------------------------------------------------- estilo
 // El estilo sale del reparto: más pie que suelo = más pegador.
@@ -620,7 +620,10 @@ const FASES = { calle: ["v_calle", "d_calle"], amateur: ["v_am", "d_am"], pro: [
 const TOPE_COMPRA = 2;          // puntos sueltos entre pelea y pelea
 
 // Lo que cuesta cada cosa de energía. Todo bebe del mismo sitio.
-const ENERGIA = { pelear: 28, sesion: 14, campania: 18, relacion: 10 };
+// La energía bloquea lo FÍSICO y nada más. Pelear y entrenar cuestan.
+// Hablar, negociar, leer, planificar y comprar son gratis: cuando se te
+// acaba la energía no se acaba el juego, se acaba el gimnasio.
+const ENERGIA = { pelear: 28, sesion: 14, campania: 0, relacion: 0 };
 
 const TOPE_ATRIB = 99;          // el límite físico, no un techo de diseño
 
@@ -916,18 +919,135 @@ function carreraDe(p) {
   return Array.isArray(c) ? (c[0] || null) : c;
 }
 
-function barraPestanas(activa) {
-  const t = [["bandeja", "Bandeja"], ["peleas", "Peleas"],
-             ["campamento", "Campamento"], ["gimnasio", "Gimnasio"]];
-  return '<div class="seg" style="margin-bottom:10px">' + t.map(([k, n]) =>
+const DIAS = ["LUN", "MAR", "MIÉ", "JUE", "VIE", "SÁB", "DOM"];
+
+// Lo que puedes poner en un día. "va" es a dónde te lleva hacerlo.
+const PLANES = {
+  tecnica:  { et: "Técnica",     va: "campamento", dice: "Pulir lo que ya sabe" },
+  fisico:   { et: "Físico",      va: "campamento", dice: "Correr, pesas y aguantar" },
+  sparring: { et: "Sparring",    va: "campamento", dice: "Lo que más sube y lo que más duele" },
+  descanso: { et: "Descansar",   va: null,         dice: "Se le quita lo tocado" },
+  promotor: { et: "Ver a Paco",  va: "peleas",     dice: "A ver qué carteles hay" },
+  tienda:   { et: "Ir a la tienda", va: "gimnasio", dice: "Gastar o seguir ahorrando" },
+  // Estos dos no los eliges tú: te los pone el calendario cuando
+  // aceptas una pelea.
+  pesaje:   { et: "Pesaje",      va: null,         dice: "Hay que dar el peso", fijo: true },
+  pelea:    { et: "Pelea",       va: "peleas",     dice: "El día", fijo: true },
+};
+const ELEGIBLES = Object.entries(PLANES).filter(([, P_]) => !P_.fijo);
+
+// El plan puede llegar como lista ya hecha o como texto, según por
+// dónde venga. Que aguante las dos.
+function planDe(car) {
+  let p = car && car.plan;
+  if (typeof p === "string") { try { p = JSON.parse(p); } catch (e) { p = []; } }
+  return Array.isArray(p) ? p.slice() : [];
+}
+
+// El barrio: a dónde puedes ir en cualquier momento, sin gastar nada.
+function barraBarrio(activa) {
+  const sitios = [["bandeja", "Bandeja"], ["peleas", "El bar"],
+                  ["campamento", "El gimnasio"], ["gimnasio", "La tienda"]];
+  return '<div class="seg" style="margin-bottom:10px">' + sitios.map(([k, n]) =>
     '<button data-tab="' + k + '" aria-pressed="' + (k === activa) + '"' +
     (k === "bandeja" && S.sinLeer ? ' class="hay"' : '') + '>' + n + '</button>'
   ).join("") + '</div>';
 }
 
+function barraPestanas(activa) {
+  if (activa === "semana") return "";
+  return '<button class="mgr-volver" data-tab="semana" ' +
+    'style="margin-bottom:10px">&lsaquo; La semana</button>' + barraBarrio(activa);
+}
+
+// La semana: repartes los días y avanzas. Es la pantalla de inicio.
+function pintaSemana(p, car, gim, energia) {
+  const hoy = car.dia_semana || 0;
+  const plan = planDe(car);
+  let h = '<div style="display:flex;align-items:baseline;gap:9px;margin:2px 0 12px">' +
+    '<span style="font-family:\'Barlow Condensed\',sans-serif;font-size:23px;font-weight:700">' +
+    'SEMANA ' + (car.semana || 1) + '</span><span style="flex:1"></span>' +
+    '<span style="font-size:12px;color:var(--tx2)">' + DIAS[hoy] + ', hoy</span></div>';
+
+  for (let d = 0; d < 7; d++) {
+    const k = plan[d], P_ = k ? PLANES[k] : null;
+    const pasado = d < hoy, es = d === hoy;
+    h += '<div class="box" data-dia="' + d + '" style="margin-bottom:7px;padding:10px 12px;' +
+      'display:flex;align-items:center;gap:11px;cursor:pointer' +
+      (pasado ? ';opacity:.5' : '') +
+      (es ? ';border-color:var(--acc)' : '') + '">' +
+      '<span style="font-family:\'Barlow Condensed\',sans-serif;font-size:' + (es ? 16 : 14) +
+      'px;font-weight:700;width:30px;flex:none;color:' + (es ? 'var(--acc)' : 'var(--tx2)') + '">' +
+      DIAS[d] + '</span>' +
+      '<div style="flex:1;min-width:0">' +
+      (P_ ? '<div style="font-size:14px;font-weight:600">' + esc(P_.et) + '</div>' +
+            '<div style="font-size:12px;color:var(--tx2);margin-top:1px">' + esc(P_.dice) + '</div>'
+          : '<div style="font-size:13.5px;color:var(--tx3,#79828F)">' +
+            (pasado ? 'No hiciste nada' : 'Sin plan') + '</div>') +
+      '</div>' +
+      (es && !pasado
+        ? '<span class="mgr-pill" style="background:var(--acc);color:var(--acc-tx);font-weight:700">' +
+          (P_ && P_.va ? 'IR' : 'ELEGIR') + '</span>'
+        : '') +
+      '</div>';
+  }
+
+  if (S.eligiendo != null) {
+    h += '<div class="box" style="margin:9px 0 2px"><div class="mgr-nota" style="margin-bottom:9px">' +
+      '¿Qué hace el ' + DIAS[S.eligiendo] + '?</div><div class="mgr-cat">' +
+      ELEGIBLES.map(([k, P_]) =>
+        '<button data-plan="' + k + '">' + esc(P_.et) + '</button>').join("") +
+      '</div></div>';
+  }
+
+  h += '<button class="btn" id="mgAvanza" style="margin-top:12px">' +
+    (hoy >= 6 ? 'Acabar la semana' : 'Avanzar al ' + DIAS[hoy + 1]) + '</button>';
+  h += '<div class="mgr-nota" style="margin-top:9px">Repartes la semana y avanzas. ' +
+    'Pelear y entrenar gastan energía; todo lo demás es gratis.</div>';
+  return h;
+}
+
+function cableaSemana(p, car, gim) {
+  const c = contenedor();
+  c.querySelectorAll("[data-dia]").forEach(b => b.onclick = () => {
+    const d = Number(b.dataset.dia);
+    if (d < (car.dia_semana || 0)) return;
+    const k = planDe(car)[d];
+    if (k && PLANES[k] && PLANES[k].fijo) {
+      if (PLANES[k].va) { S.tab = PLANES[k].va; S.eligiendo = null; pinta(); }
+      return;
+    }
+    if (d === (car.dia_semana || 0) && k && PLANES[k] && PLANES[k].va) {
+      S.tab = PLANES[k].va; S.eligiendo = null; pinta(); return;
+    }
+    S.eligiendo = S.eligiendo === d ? null : d;
+    pinta();
+  });
+  c.querySelectorAll("[data-plan]").forEach(b => b.onclick = async () => {
+    const plan = planDe(car);
+    while (plan.length < 7) plan.push(null);
+    plan[S.eligiendo] = b.dataset.plan;
+    S.eligiendo = null;
+    await sb.from("mgr_carreras").update({ plan }).eq("id", car.id);
+    await cargar(); pinta();
+  });
+  const av = $("#mgAvanza");
+  if (av) av.onclick = async () => {
+    av.disabled = true;
+    const { data } = await sb.rpc("mgr_avanza_dia", { p_carrera: car.id });
+    const r = Array.isArray(data) ? data[0] : data;
+    S.eligiendo = null;
+    S.aviso = r && r.nueva_semana
+      ? "Semana " + r.semana + ". Amaneces con la energía llena."
+      : null;
+    await cargar(); pinta();
+  };
+}
+
 function cableaPestanas(c) {
   c.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => {
     S.tab = b.dataset.tab;
+    S.eligiendo = null;
     pinta();
   });
 }
@@ -1016,6 +1136,12 @@ async function pintaCarrera(c) {
       (i === car.escalon ? '<b>' + falta + (falta === 1 ? ' victoria' : ' victorias') + '</b>' : '') +
       '</div>' + (i === car.escalon ? '<div class="mgr-donde">' + esc(e[7]) + '</div>' : '');
   }).join("") + '</div>';
+
+  if (S.tab === "semana") {
+    c.innerHTML = h + pintaSemana(p, car, gim, energia);
+    cableaSalir(); cableaPestanas(c); cableaSemana(p, car, gim);
+    return;
+  }
 
   if (S.tab === "bandeja") {
     const [{ data: msgs }, { data: patros }] = await Promise.all([
@@ -1451,7 +1577,7 @@ function pintaBandeja(p, car, msgs, patros, energia) {
       '<div class="cu2">' + dice + '</div>' +
       '<div class="acc"><button class="btn mini" data-rel="' + col + '"' +
       (energia < ENERGIA.relacion || v >= 100 ? " disabled" : "") +
-      '>Dedicarle un rato · ' + ENERGIA.relacion + ' energía</button></div></div>';
+      '>Dedicarle un rato</button></div></div>';
   }
   // la afición no se cuida con ratos: se gana peleando
   const cache = car.cache || 0;
