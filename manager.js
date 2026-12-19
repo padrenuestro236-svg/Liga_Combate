@@ -1079,8 +1079,33 @@ async function crear(a, menton) {
     alcance: Number($("#mgAlt").value || 177),
     estilo: Math.round(estiloDe(a) * 100) / 100,
   };
-  const { data: p, error } = await sb.from("mgr_peleadores").insert(fila).select().single();
-  if (error) { btn.disabled = false; return di("No se pudo crear: " + error.message); }
+  let { data: p, error } = await sb.from("mgr_peleadores").insert(fila).select().single();
+
+  // Si la base de datos todavía no tiene las columnas de identidad
+  // (nacionalidad, altura, alcance, edad), se crea sin ellas en vez de
+  // dejarte tirado, y se avisa de qué falta por pasar.
+  if (error && /column|schema cache/i.test(error.message || "")) {
+    const basico = { ...fila };
+    const sueltas = [];
+    for (const k of ["nacionalidad", "edad", "altura", "alcance"]) {
+      if (new RegExp("'" + k + "'").test(error.message)) sueltas.push(k);
+    }
+    for (const k of ["nacionalidad", "edad", "altura", "alcance"]) delete basico[k];
+    const r2 = await sb.from("mgr_peleadores").insert(basico).select().single();
+    if (!r2.error) {
+      p = r2.data; error = null;
+      S.aviso = "Se creó, pero tu base de datos aún no guarda la nacionalidad " +
+        "ni la altura. Pasa el SQL 30_nuevo.sql en Supabase para que se guarden.";
+    }
+  }
+  if (error) {
+    btn.disabled = false;
+    const falta = /column|schema cache/i.test(error.message || "");
+    return di(falta
+      ? "Falta pasar el SQL en Supabase. Abre tu proyecto → SQL Editor → pega " +
+        "30_nuevo.sql → Run. (" + error.message + ")"
+      : "No se pudo crear: " + error.message);
+  }
 
   const { error: e2 } = await sb.from("mgr_carreras").insert({ peleador_id: p.id });
   if (e2) { btn.disabled = false; return di("Se creó el peleador pero no la carrera: " + e2.message); }
