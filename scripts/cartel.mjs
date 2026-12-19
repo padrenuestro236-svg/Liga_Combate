@@ -248,9 +248,19 @@ async function sb(ruta, opts = {}) {
   return t ? JSON.parse(t) : [];
 }
 
-const apellido = s => { const t = norm(s).split(" "); return t[t.length - 1] || ""; };
+// "Jr.", "Sr." y los numeritos NO son apellidos. ufc.com escribe
+// "Steve Garcia Jr." y The Odds API también: si nos quedamos con la última
+// palabra, el apellido sale "jr", no empareja con nada y la misma pelea
+// acaba duplicada en dos veladas. Mismo arreglo que en sync.mjs.
+const SUFIJOS = new Set(["jr", "jnr", "sr", "snr", "ii", "iii", "iv", "junior", "senior"]);
+const sinSufijo = s => norm(s).split(" ").filter(x => x && !SUFIJOS.has(x)).join(" ");
+const apellido = s => {
+  const t = sinSufijo(s).split(" ").filter(Boolean);
+  return t[t.length - 1] || "";
+};
 const misma = (x, y) => {
-  const a1 = norm(x.a), b1 = norm(x.b), a2 = norm(y.a_nombre), b2 = norm(y.b_nombre);
+  const a1 = sinSufijo(x.a), b1 = sinSufijo(x.b),
+        a2 = sinSufijo(y.a_nombre), b2 = sinSufijo(y.b_nombre);
   const par = (p, q) => p === q || apellido(p) === apellido(q);
   return (par(a1, a2) && par(b1, b2)) || (par(a1, b2) && par(b1, a2));
 };
