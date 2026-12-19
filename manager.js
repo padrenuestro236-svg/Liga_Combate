@@ -243,6 +243,15 @@ body.mgr #mgrTop{background:rgba(26,30,37,.94)}
 .mgr-msg .rol{font-size:10.5px;color:var(--tx3);font-weight:500}
 .mgr-msg .cu2{font-size:13px;color:var(--tx2,#99a2b5);line-height:1.5}
 .mgr-msg .acc{display:flex;gap:8px;align-items:center;margin-top:10px}
+/* Una opción es una decisión, no un botón: se lee entera antes de tocarla. */
+.mgr-opc{display:block;width:100%;text-align:left;margin-top:9px;padding:11px 13px;
+  background:var(--bg);border:1px solid var(--line);border-radius:10px;cursor:pointer;
+  font-family:inherit;transition:border-color .13s}
+.mgr-opc:hover,.mgr-opc.sel{border-color:var(--acc)}
+.mgr-opc b{display:block;font-size:14.5px;color:var(--tx);margin-bottom:2px}
+.mgr-opc span{display:block;font-size:12.5px;color:var(--tx2);line-height:1.45}
+.mgr-opc.sel b{color:var(--acc)}
+.mgr-opc:disabled{opacity:.45;cursor:default}
 .btn.mini{width:auto;padding:8px 14px;font-size:13px}
 .mgr-ficha{background:linear-gradient(160deg,var(--card2,#1e2330),var(--card,#171b25));
   border:1px solid var(--acc,#c9fa4b);border-radius:16px;padding:15px;margin-bottom:12px}
@@ -972,6 +981,9 @@ const PLANES = {
   descanso: { et: "Descansar",   va: null,         dice: "Se le quita lo tocado" },
   promotor: { et: "Ver a Paco",  va: "peleas",     dice: "A ver qué carteles hay" },
   tienda:   { et: "Ir a la tienda", va: "gimnasio", dice: "Gastar o seguir ahorrando" },
+  // Este no se elige desde la semana: se gasta solo cuando estudias al
+  // rival desde su pelea. Por eso va como fijo.
+  estudiar: { et: "Verlo pelear",  va: "peleas",   dice: "Mirar cintas del que te toca", fijo: true },
   // Estos dos no los eliges tú: te los pone el calendario cuando
   // aceptas una pelea.
   pesaje:   { et: "Pesaje",      va: null,         dice: "Hay que dar el peso", fijo: true },
@@ -1301,8 +1313,241 @@ async function pintaCarrera(c) {
       car.plan = plan;
       try { await sb.from("mgr_carreras").update({ plan }).eq("id", car.id); } catch (e) {}
     }
-    pantallaCorte(o, car, p);
+    pantallaSemana(o, car, p);
   });
+}
+
+
+// =====================================================================
+//  LA SEMANA DE LA PELEA
+//  Aceptar una pelea ya no es darle a un botón y pelear. Hay cuatro
+//  días por delante y lo que hagas con ellos cambia la pelea:
+//  verle pelear, pedir más dinero, mirarle a la cara y decidir el plan.
+//  Nada de esto gasta energía: no es gimnasio, es oficio.
+// =====================================================================
+const ATRIB_NOM = { pegada: "pegada", tecnica: "técnica", lucha: "lucha",
+                    suelo: "suelo", cardio: "cardio", menton: "mentón" };
+
+// Por dónde se rompe. Solo mira lo que un plan puede aprovechar: de nada
+// sirve saber que es flojo de técnica si no hay forma de ir a por eso.
+// Siempre el mismo rival, siempre la misma respuesta.
+const ATACABLES = ["pegada", "cardio", "suelo", "menton"];
+function flojoDe(r) {
+  let k = ATACABLES[0];
+  for (const c of ATACABLES) if ((r[c] || 99) < (r[k] || 99)) k = c;
+  return k;
+}
+function fuertesDe(r) {
+  return Object.keys(ATRIB_NOM).sort((a, b) => (r[b] || 0) - (r[a] || 0)).slice(0, 2);
+}
+// Cómo acaba sus peleas, deducido de lo que es. No hace falta guardarlo.
+function comoAcaba(r) {
+  if (r.pegada >= 72) return "Casi todas por KO. Pega de verdad.";
+  if (r.suelo >= 72) return "Las acaba en el suelo. Si te agarra, te estrangula.";
+  if (r.cardio >= 72) return "Le gusta la distancia larga. Suele llegar al final.";
+  return "No tiene un arma clara. Gana a los puntos cuando gana.";
+}
+
+// Cada plan suma y resta lo mismo: no hay uno que sea mejor siempre.
+// Lo que hace bueno a un plan es el rival que tienes delante.
+const PLANES_ESQ = {
+  presion: { et: "Ir a por él", d: "Buscarle la cara desde el primer minuto.",
+             m: { pegada: 10, cardio: -6, menton: -4 }, bate: "menton" },
+  boxeo:   { et: "Boxear y moverse", d: "Fuera, tocar y salir. Sin regalar nada.",
+             m: { tecnica: 11, cardio: 6, pegada: -9, lucha: -8 }, bate: "cardio", golpe: 22 },
+  suelo:   { et: "Llevarlo al suelo", d: "Agarrarlo pronto y no dejarlo respirar.",
+             m: { lucha: 10, suelo: 8, pegada: -13, cardio: -13 }, bate: "suelo" },
+  aguante: { et: "Dejarle venir", d: "Que se vacíe él y entrar en el tercero.",
+             m: { menton: 11, cardio: 11, tecnica: -7, pegada: -8 }, bate: "pegada" },
+};
+
+// Aplica el plan a los dos: a ti te cambia lo que haces, y si vas justo
+// a por donde él flojea, ahí flojea todavía más, porque le estás
+// pegando donde duele toda la pelea. Por eso estudiarlo paga: sin
+// estudiar eliges a ciegas y lo normal es quedarte igual o peor.
+function aplicaPlan(mio, rival, clave) {
+  const P = PLANES_ESQ[clave];
+  if (!P) return { mio, suyo: rival };
+  const flojo = rival ? flojoDe(rival) : null;
+  const acierta = P.bate === flojo;
+  const q = { ...mio };
+  for (const [k, v] of Object.entries(P.m)) {
+    q[k] = Math.max(20, Math.min(TOPE_ATRIB,
+      (q[k] || 50) + (v > 0 && acierta ? Math.round(v * 1.5) : v)));
+  }
+  // Cada plan le quita lo suyo donde flojea. Al que no tiene fondo no se
+  // le noquea: se le hace correr toda la noche, y por eso ahí pesa más.
+  const suyo = acierta
+    ? { ...rival, [flojo]: Math.max(22, (rival[flojo] || 50) - (P.golpe || 11)) }
+    : rival;
+  return { mio: q, suyo };
+}
+
+const COSTE_ESTUDIO = ["Ver sus peleas", "Verlo otra vez", "Mirarlo con lupa"];
+function pintaInforme(o) {
+  const r = o.rival, n = o.estudio || 0;
+  let h = '<div class="mgr-rd" style="text-align:left;margin:0 0 8px 2px">LO QUE SABES DE ÉL</div>';
+  h += '<div class="box">' + fichaRival(r);
+  if (n >= 1) h += '<div class="cu2" style="margin-top:10px">' + esc(comoAcaba(r)) + '</div>';
+  if (n >= 2) {
+    const f = fuertesDe(r);
+    h += '<div class="cu2" style="margin-top:8px">Lo suyo es <b style="color:var(--tx)">' +
+      ATRIB_NOM[f[0]] + ' ' + r[f[0]] + '</b> y <b style="color:var(--tx)">' +
+      ATRIB_NOM[f[1]] + ' ' + r[f[1]] + '</b>. Eso no se lo vas a quitar.</div>';
+  }
+  if (n >= 3) {
+    const k = flojoDe(r);
+    const cual = Object.keys(PLANES_ESQ).find(c => PLANES_ESQ[c].bate === k);
+    h += '<div class="cu2" style="margin-top:8px;color:var(--acc)">Por donde se rompe: <b>' +
+      ATRIB_NOM[k] + ' ' + r[k] + '</b>. En la esquina te van a decir «' +
+      esc(PLANES_ESQ[cual].et.toLowerCase()) + '».</div>';
+  }
+  h += '</div>';
+  if (n < 3) {
+    const libres = diasLibres(o._car);
+    h += '<button class="btn" data-estudia="1" style="margin-top:10px"' +
+      (libres < 1 ? " disabled" : "") + '>' + COSTE_ESTUDIO[n] + '</button>' +
+      '<div class="mgr-nota">' + (libres < 1
+        ? 'No te quedan días esta semana. Lo que no estudies, no lo sabes.'
+        : 'Te cuesta un día de los ' + libres + ' que te quedan. No cansa: ocupa.') +
+      '</div>';
+  }
+  return h;
+}
+
+// Los días de esta semana que todavía no has gastado en nada.
+function diasLibres(car) {
+  const plan = planDe(car || {});
+  let n = 0;
+  for (let i = 0; i < 7; i++) if (!plan[i]) n++;
+  return n;
+}
+
+// ---- el regateo: una vez por pelea, y puede salir mal
+const chanceRegateo = car =>
+  Math.max(0.12, Math.min(0.85, 0.22 + (car.rel_promotor || 50) / 200 + (car.cache || 0) / 1800));
+
+function pintaRegateo(o, car) {
+  let h = '<div class="mgr-rd" style="text-align:left;margin:16px 0 8px 2px">LA BOLSA</div>';
+  h += '<div class="box"><div class="mgr-at"><div class="l"><b>' + o.bolsa +
+    ' €</b><span>es lo que te ofrecen</span></div></div>';
+  if (o.regateo === "ganado") {
+    h += '<div class="cu2" style="margin-top:8px;color:var(--grn,#3ddc84)">Le sacaste más. ' +
+      'No lo vuelvas a intentar con esta.</div>';
+  } else if (o.regateo === "fallado") {
+    h += '<div class="cu2" style="margin-top:8px">Lo pediste y te dijo que no. ' +
+      'Tampoco le sentó bien.</div>';
+  } else {
+    h += '<div class="cu2" style="margin-top:8px">Puedes pedirle más. Depende de cómo estéis ' +
+      'y de si la gente te conoce: ahora mismo te diría que sí <b style="color:var(--tx)">' +
+      Math.round(chanceRegateo(car) * 100) + ' de cada 100 veces</b>.</div>' +
+      '<button class="btn mini" data-regatea="1" style="margin-top:10px">Pedir más</button>';
+  }
+  return h + '</div>';
+}
+
+// ---- el careo: lo que digas se paga de una forma o de otra
+const CAREOS = {
+  respeto: { et: "Darle la mano", d: "Queda bien con todos. Casi nadie se entera.",
+             cache: 8, rel: 5, rival: 0,
+             dice: "Os dais la mano. Él asiente. Mañana a las nueve, los dos." },
+  chulo:   { et: "Calentarlo", d: "La gente lo cuenta. Él también se lo toma a pecho.",
+             cache: 38, rel: -3, rival: 16,
+             dice: "Le sueltas que no aguanta el segundo. Él no contesta, pero se le queda la cara." },
+  callado: { et: "No decir nada", d: "Nadie habla de ti. Él tampoco te toma en serio.",
+             cache: 0, rel: 2, rival: -13,
+             dice: "No abres la boca. Él sonríe y mira a otro lado. Mejor." },
+};
+function pintaCareo(o) {
+  let h = '<div class="mgr-rd" style="text-align:left;margin:16px 0 8px 2px">EL CAREO</div>';
+  if (o.careo) {
+    const C = CAREOS[o.careo];
+    return h + '<div class="box"><div class="cuerpo">' + esc(C.dice) + '</div></div>';
+  }
+  h += '<div class="box"><div class="cu2">Mañana os ponéis cara a cara delante de cuatro fotos. ' +
+    'Lo que hagas ahí lo lleva él al cage.</div>';
+  for (const [k, C] of Object.entries(CAREOS)) {
+    h += '<button class="mgr-opc" data-careo="' + k + '"><b>' + C.et + '</b>' +
+      '<span>' + esc(C.d) + '</span></button>';
+  }
+  return h + '</div>';
+}
+
+function pantallaSemana(o, car, p) {
+  const c = contenedor();
+  o._car = car;            // para contar los días que te quedan
+  c.innerHTML = cabecera("La semana de la pelea") +
+    '<div class="mgr-nota" style="margin:0 0 14px">Nada de esto cansa. Verle pelear sí te ocupa un día.</div>' +
+    pintaInforme(o) + pintaRegateo(o, car) + pintaCareo(o) +
+    '<button class="btn" id="mgAlPesaje" style="margin-top:18px">Ir al pesaje</button>' +
+    '<button class="mgr-volver" id="mgAtras" style="width:100%;margin-top:9px;padding:10px">Dejarlo para luego</button>';
+  cableaSalir();
+  const refresca = () => pantallaSemana(o, car, p);
+
+  const be = c.querySelector("[data-estudia]");
+  if (be) be.onclick = async () => {
+    be.disabled = true;
+    const plan = planDe(car);
+    const hueco = plan.findIndex((d, i) => !d && i < 7);
+    if (hueco < 0) { refresca(); return; }
+    plan[hueco] = "estudiar";
+    car.plan = plan;
+    o.estudio = Math.min(3, (o.estudio || 0) + 1);
+    try {
+      await sb.from("mgr_ofertas").update({ estudio: o.estudio }).eq("id", o.id);
+      await sb.from("mgr_carreras").update({ plan }).eq("id", car.id);
+    } catch (e) {}
+    refresca();
+  };
+
+  const br = c.querySelector("[data-regatea]");
+  if (br) br.onclick = async () => {
+    br.disabled = true;
+    const gana = Math.random() < chanceRegateo(car);
+    const quien = PROMOTORES[car.escalon].n;
+    if (gana) {
+      o.bolsa = Math.round(o.bolsa * (1.15 + Math.random() * 0.25));
+      o.regateo = "ganado";
+      await escribe(car.id, quien, "promotor", "La bolsa",
+        "Está bien, te subo. Pero no me lo hagas cada vez.");
+    } else {
+      o.regateo = "fallado";
+      car.rel_promotor = Math.max(0, (car.rel_promotor || 50) - 6);
+      await sb.from("mgr_carreras").update({ rel_promotor: car.rel_promotor }).eq("id", car.id);
+      await escribe(car.id, quien, "promotor", "La bolsa",
+        "Es lo que hay. Y mira, cóbralo antes de pedir.");
+    }
+    try {
+      await sb.from("mgr_ofertas").update({ bolsa: o.bolsa, regateo: o.regateo }).eq("id", o.id);
+    } catch (e) {}
+    refresca();
+  };
+
+  c.querySelectorAll("[data-careo]").forEach(b => b.onclick = async () => {
+    b.disabled = true;
+    const k = b.dataset.careo, C = CAREOS[k];
+    o.careo = k;
+    // Lo que le dices se le queda al RIVAL en el cuerpo: si lo calientas,
+    // sale más entero; si te callas, sale confiado.
+    if (C.rival) {
+      const r = { ...o.rival };
+      for (const a of Object.keys(ATRIB_NOM)) {
+        r[a] = Math.max(25, Math.min(95, (r[a] || 50) + Math.round(C.rival / 3)));
+      }
+      o.rival = r;
+    }
+    car.cache = Math.min(1000, (car.cache || 0) + C.cache);
+    car.rel_promotor = Math.max(0, Math.min(100, (car.rel_promotor || 50) + C.rel));
+    try {
+      await sb.from("mgr_ofertas").update({ careo: k, rival: o.rival }).eq("id", o.id);
+      await sb.from("mgr_carreras")
+        .update({ cache: car.cache, rel_promotor: car.rel_promotor }).eq("id", car.id);
+    } catch (e) {}
+    refresca();
+  });
+
+  $("#mgAtras").onclick = () => pinta();
+  $("#mgAlPesaje").onclick = () => pantallaCorte(o, car, p);
 }
 
 // --------------------------------------------------- corte de peso
@@ -1330,25 +1575,56 @@ function pantallaCorte(oferta, car, p) {
     $("#mgKg").oninput = e => { kg = parseInt(e.target.value, 10); pinta2(); };
   };
 
+  // El plan se elige aquí, con el rival delante y el corte ya decidido.
+  let plan = oferta.plan_esquina || null;
+  const sabeFlojo = (oferta.estudio || 0) >= 3;
+  const kFlojo = flojoDe(oferta.rival);
+  const opciones = Object.entries(PLANES_ESQ).map(([k, P]) =>
+    '<button class="mgr-opc' + (plan === k ? " sel" : "") + '" data-plan="' + k + '">' +
+    '<b>' + P.et + (sabeFlojo && P.bate === kFlojo ? ' · lo que dijo tu esquina' : '') + '</b>' +
+    '<span>' + esc(P.d) + '</span></button>').join("");
+
   c.innerHTML = cabecera("El pesaje") +
     '<div class="box" style="margin-bottom:12px">' + fichaRival(oferta.rival) + '</div>' +
+    '<div class="mgr-rd" style="text-align:left;margin:0 0 8px 2px">EL PLAN</div>' +
+    '<div class="box" style="margin-bottom:12px">' +
+    '<div class="cu2">' + (sabeFlojo
+      ? 'Lo has estudiado. Sabes por dónde se rompe.'
+      : 'No lo has visto pelear lo suficiente. Elige a ciegas.') + '</div>' +
+    opciones + '</div>' +
     '<div class="box"><div id="mgCorteBox"></div>' +
     '<button class="btn" id="mgPelear" style="margin-top:14px">Al cage' +
     rayo(ENERGIA.pelear, true) + '</button>' +
+    '<div class="mgr-nota" id="mgSinPlan">Tu esquina no sale al cage sin un plan.</div>' +
     '<button class="mgr-volver" id="mgAtras" style="width:100%;margin-top:9px;padding:10px">Pensármelo</button>' +
     '</div>';
   cableaSalir();
   pinta2();
-  $("#mgAtras").onclick = () => pinta();
-  $("#mgPelear").onclick = () => arrancaPelea(oferta, car, p, kg);
+  $("#mgAtras").onclick = () => pantallaSemana(oferta, car, p);
+  c.querySelectorAll("[data-plan]").forEach(b => b.onclick = async () => {
+    plan = b.dataset.plan;
+    oferta.plan_esquina = plan;
+    c.querySelectorAll("[data-plan]").forEach(x => x.classList.toggle("sel", x === b));
+    puertaPlan();
+    try { await sb.from("mgr_ofertas").update({ plan_esquina: plan }).eq("id", oferta.id); } catch (e) {}
+  });
+  const bPelear = $("#mgPelear");
+  const puertaPlan = () => {
+    bPelear.disabled = !plan;
+    const n_ = $("#mgSinPlan");
+    if (n_) n_.style.display = plan ? "none" : "block";
+  };
+  puertaPlan();
+  bPelear.onclick = () => plan && arrancaPelea(oferta, car, p, kg);
 }
 
 // --------------------------------------------------- la pelea
 function arrancaPelea(oferta, car, p, kg) {
   const dioPeso = Math.random() >= riesgoPesaje(p, kg);
-  const mio = { ...aplicarCorte(paraPelear(p, car), kg, dioPeso),
-                nombre: p.nombre, estilo: Number(p.estilo) };
-  const suyo = { ...oferta.rival, nombre: oferta.rival.nombre };
+  const plan = aplicaPlan(aplicarCorte(paraPelear(p, car), kg, dioPeso),
+                          oferta.rival, oferta.plan_esquina);
+  const mio = { ...plan.mio, nombre: p.nombre, estilo: Number(p.estilo) };
+  const suyo = { ...plan.suyo, nombre: oferta.rival.nombre };
   S.pelea = {
     oferta, car, p, kg, dioPeso, mio, suyo,
     motor: new Pelea(mio, suyo, oferta.asaltos),
