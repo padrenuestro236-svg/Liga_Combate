@@ -360,10 +360,12 @@ body.mgr #mgrTop .purse{background:var(--acc);color:var(--acc-tx);display:flex;
   flex-direction:column;justify-content:center;align-items:center;
   padding:0 12px 0 20px;margin-right:-8px;transform:skewX(var(--sk))}
 body.mgr #mgrTop .purse>*{transform:skewX(calc(var(--sk) * -1))}
-body.mgr #mgrTop .purse .v{font-family:'Barlow Condensed',sans-serif;font-size:22px;
-  font-weight:700;line-height:1;letter-spacing:.03em}
+/* Con color explícito: la hoja base ya pinta .v y .l, y heredar del
+   padre pierde contra cualquier regla propia. Por eso no se leía. */
+body.mgr #mgrTop .purse .v{font-family:'Barlow Condensed',sans-serif;font-size:23px;
+  font-weight:700;line-height:1;letter-spacing:.03em;color:#FFFFFF}
 body.mgr #mgrTop .purse .l{font-size:8px;letter-spacing:.14em;text-transform:uppercase;
-  opacity:.72;margin-top:2px}
+  margin-top:2px;color:rgba(255,255,255,.8);opacity:1}
 body.mgr #mgrTop .mgr-salir{font-family:'Barlow Condensed',sans-serif;font-size:11px;
   letter-spacing:.08em;line-height:1.05;flex:0 0 auto;margin-right:10px;align-self:center}
 
@@ -1293,6 +1295,12 @@ function cacheDeLaPelea(gane, metodo, asalto, escalon, dificultad) {
 const ENTRENADORES = ["Quique", "Nando", "Sergei", "Chema", "Toni", "Valentín"];
 const entrenadorDe = p => ENTRENADORES[
   Math.abs(String(p && p.id || "x").split("").reduce((a, c) => a + c.charCodeAt(0), 0)) % ENTRENADORES.length];
+
+// En la calle no hay promotor: PROMOTORES[0] es null a propósito. Pedirle
+// el nombre reventaba la bandeja entera y dejaba dos cajas vacías.
+const promotorDe = car => PROMOTORES[(car && car.escalon) || 0] ||
+  { n: "Nadie, todavía", g: "La calle",
+    d: "Aquí no hay promotor. Pelea, gana, y alguien se fijará." };
 
 const PROMOTORES = [
   null,
@@ -2354,7 +2362,7 @@ async function pasaSemana(p, car, gim, k) {
         cam.firmada = null; cam.camp = 0;
         cam.rel_promotor = Math.max(0, (car.rel_promotor || 50) - 14);
         partes.push("Se cae la pelea. Al promotor no le ha hecho ninguna gracia.");
-        await escribe(car.id, PROMOTORES[car.escalon].n, "promotor", "La pelea se cae",
+        await escribe(car.id, promotorDe(car).n, "promotor", "La pelea se cae",
           "Me dejas con el cartel hecho. Cúrate, pero esto me cuesta dinero.");
       }
     } else {
@@ -3011,7 +3019,7 @@ function pantallaSemana(o, car, p) {
   if (br) br.onclick = async () => {
     br.disabled = true;
     const gana = Math.random() < chanceRegateo(car);
-    const quien = PROMOTORES[car.escalon].n;
+    const quien = promotorDe(car).n;
     if (gana) {
       o.bolsa = Math.round(o.bolsa * (1.15 + Math.random() * 0.25));
       o.regateo = "ganado";
@@ -3473,7 +3481,7 @@ function pintaBandeja(p, car, msgs, patros, energia) {
   // ---- ¿te están fichando? eso va primero
   const esc_ = ESCALERA[car.escalon];
   if ((car.victorias_escalon || 0) >= esc_[2] && car.escalon < ESCALERA.length - 1) {
-    const pr = PROMOTORES[car.escalon + 1];
+    const pr = (PROMOTORES[car.escalon + 1] || promotorDe({escalon: car.escalon + 1}));
     h += '<div class="mgr-ficha"><div class="ch">' +
       '<div class="mgr-av" style="width:40px;height:40px;border-radius:11px;font-size:16px;background:' +
       colorDe(pr.n) + '">' + iniciales(pr.n) + '</div>' +
@@ -3516,8 +3524,10 @@ function pintaBandeja(p, car, msgs, patros, energia) {
   const gente = [
     ["entrenador", "rel_entrenador", entrenadorDe(p), "tu entrenador",
      "Cuanto mejor estéis, más rinde cada sesión."],
-    ["promotor", "rel_promotor", PROMOTORES[car.escalon].n, "tu promotor",
-     "Si te tiene ley, te saca mejores peleas y mejor pagadas."],
+    // En la calle no hay promotor: no se enseña una ficha de alguien que
+    // no existe ni se le puede dedicar un rato.
+    ...(PROMOTORES[car.escalon] ? [["promotor", "rel_promotor", promotorDe(car).n, "tu promotor",
+     "Si te tiene ley, te saca mejores peleas y mejor pagadas."]] : []),
   ];
   for (const [k, col, et, oficio, dice] of gente) {
     const v = car[col] == null ? 50 : car[col];
@@ -3573,7 +3583,7 @@ function cableaBandeja(p, car, msgs) {
     await sb.from("mgr_sucesos").update({ estado: "resuelto", elegida: i }).eq("id", fila.id);
     await escribe(car.id,
       S_.de === "entrenador" ? entrenadorDe(p)
-        : S_.de === "promotor" ? PROMOTORES[car.escalon].n
+        : S_.de === "promotor" ? promotorDe(car).n
         : S_.de === "marca" ? "Una marca" : "Tu semana",
       S_.de === "nadie" ? "sistema" : S_.de,
       S_.t, S_.ops[i].et + ". " + dicho);
@@ -3591,7 +3601,7 @@ function cableaBandeja(p, car, msgs) {
     await sb.from("mgr_carreras")
       .update({ escalon: nuevo, victorias_escalon: 0, derrotas_seguidas: 0 })
       .eq("id", car.id);
-    await escribe(car.id, PROMOTORES[nuevo].n, "promotor", "Bienvenido a " + ESCALERA[nuevo][0],
+    await escribe(car.id, (PROMOTORES[nuevo] || promotorDe({escalon: nuevo})).n, "promotor", "Bienvenido a " + ESCALERA[nuevo][0],
       ESCALERA[nuevo][7]);
     S.aviso = "Has firmado. Ahora peleas en " + ESCALERA[nuevo][0] + ".";
     await cargar(); pinta();
@@ -4510,7 +4520,7 @@ async function quizaEncargo(car, p) {
   if (!ESCALERA[car.escalon][5]) return;          // en la calle nadie te pide nada
   const deQuique = Math.random() < 0.62;
   const base = deQuique ? elige(RETOS) : elige(FAVORES);
-  const quien = deQuique ? entrenadorDe(p) : PROMOTORES[car.escalon].n;
+  const quien = deQuique ? entrenadorDe(p) : promotorDe(car).n;
   await sb.from("mgr_encargos").insert({
     carrera_id: car.id, tipo: deQuique ? "entrenador" : "promotor",
     de: quien, texto: base.t, condicion: base.c, recompensa: base.r,
@@ -4731,7 +4741,7 @@ async function guardaPelea() {
   }
 
   if (subio) {
-    const pr = PROMOTORES[escalon + 1];
+    const pr = PROMOTORES[escalon + 1] || promotorDe({ escalon: escalon + 1 });
     await escribe(car.id, pr.n, "promotor", "Te he estado viendo", pr.d);
   }
 
