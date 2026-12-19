@@ -208,7 +208,7 @@ function meteEstilos() {
   100%{opacity:0;transform:translateY(300px) rotate(540deg)}}
 
 /* --- la jaula del minijuego */
-.mg-jaula{position:relative;height:190px;border-radius:11px;margin:12px 0;overflow:hidden;
+.mg-jaula{position:relative;height:205px;border-radius:11px;margin:12px 0;overflow:hidden;
   background:radial-gradient(120% 90% at 50% 0,#28313d 0,#1c222b 70%);border:1px solid var(--line)}
 .mg-jaula::before{content:"";position:absolute;inset:0;
   background-image:linear-gradient(var(--line) 1px,transparent 1px),
@@ -222,7 +222,7 @@ function meteEstilos() {
   transition:all .45s cubic-bezier(.3,1,.4,1)}
 .mg-yo{background:var(--acc);color:var(--acc-tx);bottom:16px;left:50%;transform:translateX(-50%)}
 .mg-el{background:var(--card2,#2b323d);color:var(--tx2);border:2px solid var(--line);
-  top:16px;left:50%;transform:translateX(-50%)}
+  top:48px;left:50%;transform:translateX(-50%)}
 .mg-el.caido{transform:translateX(-50%) rotate(78deg) translateY(44px)!important;opacity:.3!important}
 .mg-el.tocado{animation:mgRetro .4s}
 @keyframes mgRetro{40%{transform:translateX(-50%) translateY(-13px) scale(.9)}}
@@ -241,8 +241,10 @@ function meteEstilos() {
   border-radius:50%;border:2px solid var(--grn,#4fc98a);opacity:0;
   animation:mgOnda .55s ease-out forwards;pointer-events:none}
 @keyframes mgOnda{0%{opacity:.9;transform:scale(.5)}100%{opacity:0;transform:scale(3.2)}}
-.mg-guardia{position:absolute;left:12px;bottom:12px;padding:5px 11px;border-radius:7px;
-  font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+/* El chivato va arriba a la izquierda: abajo se comía a tu peleador. */
+.mg-guardia{position:absolute;left:10px;top:10px;right:10px;padding:5px 11px;border-radius:7px;
+  font-size:10.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;
+  text-align:center;backdrop-filter:blur(2px)}
 .mg-guardia.alta{background:rgba(232,112,95,.2);color:#f08d7d}
 .mg-guardia.baja{background:rgba(79,201,138,.2);color:#6ddba4}
 .mg-dos{display:flex;gap:7px;margin-top:10px}
@@ -1315,14 +1317,24 @@ async function aseguraOfertas(car, p) {
   if (S.generando) return S.generando;
   const { data } = await sb.from("mgr_ofertas").select("*")
     .eq("carrera_id", car.id).order("creada", { ascending: true });
+  // La pelea que ya has firmado NO se toca nunca. Si se borra, el
+  // campamento se queda contando para una pelea que no existe.
+  const salva = o => String(o.id) === String(car.firmada);
   if (data && data.length >= 3) {
-    if (data.length > 3) {   // si alguna vez sobran, fuera
-      await sb.from("mgr_ofertas").delete().in("id", data.slice(3).map(o => o.id));
+    if (data.length > 3) {   // si alguna vez sobran, fuera (menos la firmada)
+      const sobran = data.slice(3).filter(o => !salva(o)).map(o => o.id);
+      if (sobran.length) await sb.from("mgr_ofertas").delete().in("id", sobran);
     }
     return data.slice(0, 3);
   }
   if (data && data.length) {   // quedaron sueltas: empezamos limpio
-    await sb.from("mgr_ofertas").delete().eq("carrera_id", car.id);
+    const fuera = data.filter(o => !salva(o)).map(o => o.id);
+    if (fuera.length) await sb.from("mgr_ofertas").delete().in("id", fuera);
+  }
+  // Y si hay una firmada, no se generan otras: estás en campamento.
+  if (car.firmada) {
+    const quedan = (data || []).filter(salva);
+    if (quedan.length) return quedan;
   }
   const base = ESCALERA[car.escalon][3];
   // Una por debajo, una a tu nivel y una por encima. Pero la bolsa la
