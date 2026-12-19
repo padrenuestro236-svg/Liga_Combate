@@ -69,9 +69,21 @@ export function norm(s) {
   return String(s || "").normalize("NFD").replace(/\p{Diacritic}/gu, "")
     .toLowerCase().replace(/[^a-z0-9ñ ]/g, " ").replace(/\s+/g, " ").trim();
 }
-export const apellido = s => { const t = norm(s).split(" "); return t[t.length - 1] || ""; };
+// "Jr.", "Sr." y los numeritos de los dinastías NO son apellidos. The Odds
+// API escribe "Steve Garcia Jr." y la base de datos "Steve García": si nos
+// quedamos con la última palabra, el apellido sale "jr", no empareja con
+// nada y acabamos con la misma pelea duplicada en dos veladas distintas.
+const SUFIJOS = new Set(["jr", "jnr", "sr", "snr", "ii", "iii", "iv", "junior", "senior"]);
+export function apellido(s) {
+  const t = norm(s).split(" ").filter(x => x && !SUFIJOS.has(x));
+  return t[t.length - 1] || "";
+}
+// El nombre completo, también sin sufijos: "Steve Garcia Jr." y
+// "Steve Garcia" son el mismo señor.
+const sinSufijo = s => norm(s).split(" ").filter(x => x && !SUFIJOS.has(x)).join(" ");
 export function mismaPelea(p, a, b) {
-  const pa = norm(p.a_nombre), pb = norm(p.b_nombre), na = norm(a), nb = norm(b);
+  const pa = sinSufijo(p.a_nombre), pb = sinSufijo(p.b_nombre),
+        na = sinSufijo(a), nb = sinSufijo(b);
   if ((pa === na && pb === nb) || (pa === nb && pb === na)) return true;
   // Los feeds escriben los nombres de pila como les da la gana ("Sergei"/"Sergey",
   // "Christopher"/"Chris"), pero el apellido suele coincidir.
