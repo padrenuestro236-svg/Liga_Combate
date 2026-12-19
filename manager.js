@@ -282,7 +282,7 @@ body.mgr #mgrTop{background:rgba(26,30,37,.94)}
   border:1px solid var(--line);border-radius:11px;overflow:hidden}
 .mgr-hist .f{display:flex;align-items:center;gap:10px;background:var(--card);padding:10px 13px}
 .mgr-hist .r{flex:none;width:21px;height:21px;border-radius:6px;font-size:11.5px;font-weight:700;
-  display:flex;align-items:center;justify-content:center;background:var(--acc);color:var(--onacc)}
+  display:flex;align-items:center;justify-content:center;background:var(--acc);color:var(--acc-tx,#101319)}
 .mgr-hist .perdida .r{background:var(--red,#ff4d5e);color:#fff}
 .mgr-hist .n{font-size:14px;color:var(--tx);font-weight:600;flex:1;min-width:0;
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -1137,6 +1137,14 @@ function cableaSemana(p, car, gim) {
     await sb.from("mgr_carreras").update({ plan }).eq("id", car.id);
     await cargar(); pinta();
   });
+  // El botón de la pelea que tienes firmada. Se pinta en el inicio y se
+  // cablea aquí, que es donde vive el inicio.
+  const bv = c.querySelector("[data-viene]");
+  if (bv) bv.onclick = () => {
+    const o = S.firmada;
+    if (o) pantallaSemana(o, car, p);
+  };
+
   const av = $("#mgAvanza");
   if (av) av.onclick = async () => {
     av.disabled = true;
@@ -2787,7 +2795,16 @@ async function guardaPelea() {
     comprados: 0, tocado: false,
     plus_prox: 0,              // el sparring de nivel valía solo para esta
   });
-  await sb.from("mgr_carreras").update(cambios).eq("id", car.id);
+  // Si todavía no has pasado 23_firmada.sql, la columna no existe y este
+  // update falla entero: perderías el récord, el escalón y el caché de la
+  // pelea sin enterarte. Así que si falla, se reintenta sin esa columna.
+  {
+    const r = await sb.from("mgr_carreras").update(cambios).eq("id", car.id);
+    if (r && r.error) {
+      const { firmada, ...resto } = cambios;
+      await sb.from("mgr_carreras").update(resto).eq("id", car.id);
+    }
+  }
 
   await sb.rpc("mgr_gastar", { p_carrera: car.id, p_cuanto: ENERGIA.pelear });
 
