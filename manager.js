@@ -20,10 +20,11 @@ const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g,
   c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ---------------------------------------------------------------- reglas
-const CREDITOS = 350;
-const PRECIO = { tecnica: 1.40, lucha: 1.10, pegada: 1.10, suelo: 0.70, cardio: 0.70 };
+const CREDITOS = 385;   // seis atributos: 35 más que con cinco, misma libertad
+const PRECIO = { tecnica: 1.40, lucha: 1.10, pegada: 1.10, menton: 1.00, suelo: 0.70, cardio: 0.70 };
 const ATRIB = [
   ["pegada",  "Pegada",  "Cuánto daño hace cuando conecta"],
+  ["menton",  "Mentón",  "Lo que aguanta antes de caer. Con los años se va, y es el que te retira"],
   ["tecnica", "Técnica", "Acierta más y le aciertan menos"],
   ["lucha",   "Lucha",   "Derriba y evita que le derriben"],
   ["suelo",   "Suelo",   "Controla y somete en el suelo"],
@@ -63,6 +64,201 @@ function meteEstilos() {
   const st = document.createElement("style");
   st.id = "mgrCss";
   st.textContent = `
+/* =====================================================================
+   EL LENGUAJE VISUAL
+   Cortes en diagonal, titulares enormes, cromos de color, avisos en
+   palabras y cosas que se mueven. Todo lo que hace que una pantalla
+   parezca un juego y no una lista de cajas.
+   ===================================================================== */
+
+/* --- cabecera de estado: el bloque de color con la media, quién eres,
+       y dónde peleas. Lo primero que se ve al abrir. */
+.mg-est{position:relative;display:flex;background:var(--card);border:1px solid var(--line);
+  border-radius:13px;overflow:hidden;margin-bottom:9px}
+.mg-est .media{position:relative;flex:none;width:86px;background:var(--acc);color:var(--acc-tx);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  clip-path:polygon(0 0,100% 0,78% 100%,0 100%);padding:13px 14px 13px 0}
+.mg-est .media b{font-family:'Barlow Condensed',sans-serif;font-size:36px;line-height:.9}
+.mg-est .media span{font-size:9px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;
+  opacity:.7;margin-top:3px}
+.mg-est .qn{flex:1;min-width:0;padding:11px 12px 11px 2px}
+.mg-est .qn h3{font-family:'Barlow Condensed',sans-serif;font-size:23px;line-height:1.02;
+  text-transform:uppercase;margin:0;color:var(--tx)}
+.mg-est .qn small{display:block;font-size:11.5px;color:var(--tx2);margin-top:2px}
+.mg-est .qn .ed{color:var(--tx3);font-weight:600;letter-spacing:.03em}
+.mg-est .dnd{flex:none;padding:11px 13px;text-align:right;display:flex;flex-direction:column;
+  justify-content:center;border-left:1px solid var(--line)}
+.mg-est .dnd b{font-family:'Barlow Condensed',sans-serif;font-size:14px;line-height:1.1;
+  text-transform:uppercase;color:var(--tx2);max-width:92px}
+.mg-est .dnd span{font-size:13px;font-weight:700;margin-top:3px;color:var(--tx)}
+
+/* --- el legado, por tramos, con lo siguiente a la vista */
+.mg-leg{background:var(--card);border:1px solid var(--line);border-radius:11px;
+  padding:10px 13px;margin-bottom:9px}
+.mg-leg .t{display:flex;align-items:baseline;gap:8px;white-space:nowrap}
+.mg-leg .t b{font-family:'Barlow Condensed',sans-serif;font-size:18px;text-transform:uppercase;
+  color:var(--tx);overflow:hidden;text-overflow:ellipsis}
+.mg-leg .t span{margin-left:auto;flex:none;font-size:10.5px;color:var(--tx3);font-weight:600}
+.mg-tramos{display:flex;gap:3px;margin:8px 0 6px}
+.mg-tramos i{flex:1;height:7px;border-radius:3px;background:var(--bg);overflow:hidden;position:relative}
+.mg-tramos i u{position:absolute;inset:0;background:var(--acc);transform-origin:left;
+  transform:scaleX(0);animation:mgLlena .5s cubic-bezier(.3,1,.5,1) forwards}
+@keyframes mgLlena{to{transform:scaleX(var(--p,1))}}
+.mg-leg .d{font-size:12px;color:var(--tx2)}
+
+/* --- filas de cajas, con flecha si subió o bajó este año */
+.mg-cifras{display:flex;gap:5px;margin-bottom:9px;flex-wrap:wrap}
+.mg-cifras .cj{flex:1;min-width:0;background:var(--card);border:1px solid var(--line);
+  border-top:2px solid var(--line);border-radius:9px;padding:8px 4px;text-align:center}
+.mg-cifras .cj b{display:block;font-family:'Barlow Condensed',sans-serif;font-size:21px;
+  line-height:1;color:var(--tx)}
+.mg-cifras .cj b i{font-style:normal;font-size:11px;vertical-align:3px;margin-left:1px}
+.mg-cifras .cj span{display:block;font-size:9.5px;color:var(--tx3);margin-top:3px;
+  text-transform:uppercase;letter-spacing:.05em;font-weight:600}
+.mg-cifras .cj.si{border-top-color:var(--grn,#4fc98a)} .mg-cifras .cj.si b{color:var(--grn,#4fc98a)}
+.mg-cifras .cj.amb{border-top-color:var(--amb,#e3a857)} .mg-cifras .cj.amb b{color:var(--amb,#e3a857)}
+.mg-cifras .cj.no{border-top-color:var(--red,#e8705f)} .mg-cifras .cj.no b{color:var(--red,#e8705f)}
+.mg-cifras .cj.azul{border-top-color:var(--acc)} .mg-cifras .cj.azul b{color:var(--acc)}
+.mg-cifras.at .cj{flex:0 0 calc(33.33% - 4px)} .mg-cifras.at .cj b{font-size:18px}
+.mg-sube{color:var(--grn,#4fc98a)} .mg-baja{color:var(--red,#e8705f)}
+
+/* --- tarjeta con titular, cuña de color y letra gigante de fondo */
+.mg-tj{position:relative;background:var(--card);border-radius:13px;overflow:hidden;margin-bottom:10px}
+.mg-tj .cab{position:relative;padding:13px 15px 15px;overflow:hidden}
+.mg-tj .cab::after{content:"";position:absolute;top:-20%;right:-14px;width:86px;height:150%;
+  background:var(--cu,var(--acc));clip-path:polygon(44% 0,100% 0,100% 100%,0 100%)}
+.mg-tj .k{font-size:10.5px;letter-spacing:.13em;text-transform:uppercase;color:var(--cu,var(--acc));
+  font-weight:700;position:relative}
+.mg-tj .ti{font-family:'Barlow Condensed',sans-serif;font-size:27px;line-height:1.04;
+  text-transform:uppercase;margin:5px 0 0;color:var(--tx);position:relative}
+.mg-tj .sub{font-size:11px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;
+  color:var(--tx3);margin-top:3px;position:relative}
+.mg-tj .barra{height:3px;background:var(--cu,var(--acc))}
+.mg-tj .cuerpo{position:relative;padding:13px 15px 15px}
+.mg-tj .fondo{position:absolute;right:6px;bottom:-16px;font-family:'Barlow Condensed',sans-serif;
+  font-size:86px;line-height:1;color:#fff;opacity:.028;letter-spacing:-.04em;
+  pointer-events:none;user-select:none}
+.mg-tj p{margin:0 0 10px;font-size:14px;color:var(--tx2);line-height:1.5}
+.mg-tj p b{color:var(--tx)}
+
+/* --- bandera de esquina */
+.mg-bandera{position:absolute;top:0;right:0;padding:7px 16px 7px 26px;font-size:11px;
+  font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--acc-tx);
+  background:var(--grn,#4fc98a);clip-path:polygon(18% 0,100% 0,100% 100%,0 100%);z-index:2}
+.mg-bandera.mala{background:var(--red,#e8705f);color:#fff}
+.mg-bandera.ojo{background:var(--amb,#e3a857)}
+
+/* --- salida: nombre, por qué, precio y aviso */
+.mg-opc{display:block;width:100%;text-align:left;margin-top:9px;padding:12px 13px;
+  background:var(--bg);border:1px solid var(--line);border-radius:10px;cursor:pointer;
+  font-family:inherit;position:relative;overflow:hidden;
+  transition:border-color .14s,transform .12s,background .14s}
+.mg-opc:active{transform:scale(.985)}
+.mg-opc.sel{border-color:var(--grn,#4fc98a);background:rgba(79,201,138,.07)}
+.mg-opc.gris{opacity:.42}
+.mg-opc:disabled{cursor:default}
+.mg-opc b{display:block;font-size:15px;font-weight:700;line-height:1.2;margin-bottom:2px;color:var(--tx)}
+.mg-opc .d{display:block;font-size:12.5px;color:var(--tx2);line-height:1.45}
+.mg-opc .dado{float:right;font-size:13px;opacity:.5}
+.mg-opc .tic{position:absolute;right:11px;top:50%;transform:translateY(-50%) scale(0);
+  width:26px;height:26px;border-radius:50%;background:var(--grn,#4fc98a);color:var(--acc-tx);
+  display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px}
+.mg-opc.sel .tic{animation:mgPop .32s cubic-bezier(.2,1.4,.4,1) forwards}
+@keyframes mgPop{to{transform:translateY(-50%) scale(1)}}
+.mg-cromos{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px;width:auto}
+.mg-cro{display:inline-flex;align-items:baseline;gap:4px;padding:3px 8px;border-radius:6px;
+  font-size:12px;font-weight:700;line-height:1.35;width:auto}
+.mg-cro i{display:inline;font-style:normal;font-size:10.5px;font-weight:600;opacity:.82;
+  text-transform:uppercase;letter-spacing:.04em}
+.mg-cro.si{background:rgba(79,201,138,.17);color:#6ddba4}
+.mg-cro.no{background:rgba(232,112,95,.17);color:#f08d7d}
+.mg-cro.neutro{background:var(--bg2,#1f242c);color:var(--tx3)}
+.mg-aviso{display:block;width:auto;margin-top:7px;font-size:12px;color:var(--amb,#e3a857);
+  font-weight:600;line-height:1.4}
+.mg-aviso::before{content:"▲ ";font-size:9px;vertical-align:1px}
+
+/* --- botón gordo con bisel */
+.mg-gordo{display:block;width:100%;margin-top:14px;padding:16px;border:0;cursor:pointer;
+  background:var(--acc);color:var(--acc-tx);font-family:'Barlow Condensed',sans-serif;
+  font-size:17px;letter-spacing:.09em;text-transform:uppercase;font-weight:700;
+  clip-path:polygon(0 0,100% 0,96% 100%,0 100%);transition:box-shadow .3s,transform .12s,opacity .2s}
+.mg-gordo:active{transform:translateY(1px)}
+.mg-gordo.brilla{box-shadow:0 0 26px rgba(102,152,224,.45)}
+.mg-gordo:disabled{opacity:.4;cursor:default;box-shadow:none}
+
+/* --- la firma: rayos, confeti y rúbrica */
+.mg-firma{position:relative;text-align:center;padding:30px 18px 26px;border-radius:13px;
+  overflow:hidden;background:radial-gradient(70% 60% at 50% 38%,rgba(102,152,224,.22),transparent 70%),var(--card)}
+.mg-rayos{position:absolute;left:50%;top:38%;width:300px;height:300px;transform:translate(-50%,-50%);
+  background:conic-gradient(from 0deg,transparent 0 8deg,rgba(102,152,224,.14) 8deg 16deg);
+  animation:mgGira 22s linear infinite}
+@keyframes mgGira{to{transform:translate(-50%,-50%) rotate(360deg)}}
+.mg-firma .esc{position:relative;width:74px;height:74px;margin:0 auto 14px;border-radius:17px;
+  background:var(--acc);color:var(--acc-tx);display:flex;align-items:center;justify-content:center;
+  font-family:'Barlow Condensed',sans-serif;font-size:27px;font-weight:700;
+  box-shadow:0 0 34px rgba(102,152,224,.5)}
+.mg-firma .of{position:relative;font-family:'Barlow Condensed',sans-serif;font-size:34px;
+  line-height:1;text-transform:uppercase;font-style:italic;font-weight:700;color:var(--tx)}
+.mg-firma .q{position:relative;font-size:13.5px;color:var(--tx2);margin-top:7px}
+.mg-firma .rub{position:relative;margin-top:14px;font-family:'Snell Roundhand','Brush Script MT',cursive;
+  font-size:36px;line-height:1;color:#fff;opacity:.95}
+.mg-firma .rub::after{content:"";display:block;width:150px;height:1px;background:var(--line);margin:11px auto 0}
+.mg-conf{position:absolute;width:7px;height:11px;opacity:0;animation:mgCae 2.6s ease-in forwards}
+@keyframes mgCae{0%{opacity:1;transform:translateY(-30px) rotate(0)}
+  100%{opacity:0;transform:translateY(300px) rotate(540deg)}}
+
+/* --- la jaula del minijuego */
+.mg-jaula{position:relative;height:190px;border-radius:11px;margin:12px 0;overflow:hidden;
+  background:radial-gradient(120% 90% at 50% 0,#28313d 0,#1c222b 70%);border:1px solid var(--line)}
+.mg-jaula::before{content:"";position:absolute;inset:0;
+  background-image:linear-gradient(var(--line) 1px,transparent 1px),
+    linear-gradient(90deg,var(--line) 1px,transparent 1px);
+  background-size:26px 26px;opacity:.22}
+.mg-jaula.sacude{animation:mgSacude .4s}
+@keyframes mgSacude{10%,90%{transform:translateX(-3px)}30%,70%{transform:translateX(5px)}
+  50%{transform:translateX(-6px)}}
+.mg-yo,.mg-el{position:absolute;width:34px;height:34px;border-radius:50%;display:flex;
+  align-items:center;justify-content:center;font-size:12px;font-weight:700;
+  transition:all .45s cubic-bezier(.3,1,.4,1)}
+.mg-yo{background:var(--acc);color:var(--acc-tx);bottom:16px;left:50%;transform:translateX(-50%)}
+.mg-el{background:var(--card2,#2b323d);color:var(--tx2);border:2px solid var(--line);
+  top:16px;left:50%;transform:translateX(-50%)}
+.mg-el.caido{transform:translateX(-50%) rotate(78deg) translateY(44px)!important;opacity:.3!important}
+.mg-el.tocado{animation:mgRetro .4s}
+@keyframes mgRetro{40%{transform:translateX(-50%) translateY(-13px) scale(.9)}}
+.mg-yo.lanza{animation:mgLanza .42s cubic-bezier(.3,1.5,.5,1)}
+@keyframes mgLanza{45%{transform:translateX(-50%) translateY(-46px) scale(1.14)}}
+.mg-flash{position:absolute;inset:0;opacity:0;pointer-events:none}
+.mg-flash.on{animation:mgFog .36s ease-out}
+@keyframes mgFog{0%{opacity:.85}100%{opacity:0}}
+.mg-flota{position:absolute;left:50%;top:48%;transform:translateX(-50%);
+  font-family:'Barlow Condensed',sans-serif;font-size:30px;font-weight:700;
+  pointer-events:none;opacity:0;animation:mgFlota .9s cubic-bezier(.2,1,.4,1) forwards}
+@keyframes mgFlota{0%{opacity:1;transform:translate(-50%,0) scale(.7)}
+  25%{transform:translate(-50%,-14px) scale(1.25)}
+  100%{opacity:0;transform:translate(-50%,-56px) scale(1)}}
+.mg-aro{position:absolute;left:50%;top:26%;width:34px;height:34px;margin-left:-17px;
+  border-radius:50%;border:2px solid var(--grn,#4fc98a);opacity:0;
+  animation:mgOnda .55s ease-out forwards;pointer-events:none}
+@keyframes mgOnda{0%{opacity:.9;transform:scale(.5)}100%{opacity:0;transform:scale(3.2)}}
+.mg-guardia{position:absolute;left:12px;bottom:12px;padding:5px 11px;border-radius:7px;
+  font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.mg-guardia.alta{background:rgba(232,112,95,.2);color:#f08d7d}
+.mg-guardia.baja{background:rgba(79,201,138,.2);color:#6ddba4}
+.mg-dos{display:flex;gap:7px;margin-top:10px}
+.mg-dos.col{flex-direction:column}
+.mg-dos.col button{text-align:left;padding:12px 13px}
+.mg-dos button{flex:1;padding:13px 8px;background:var(--card);border:1px solid var(--line);
+  border-radius:10px;color:var(--tx);font-family:inherit;cursor:pointer;transition:border-color .14s}
+.mg-dos button:active{border-color:var(--acc)}
+.mg-dos button:disabled{opacity:.45}
+.mg-dos button b{display:block;font-size:14px;font-weight:700}
+.mg-dos button span{display:block;font-size:11.5px;color:var(--tx3);margin-top:3px}
+
+/* --- aparecer */
+.mg-ent{opacity:0;transform:translateY(14px);animation:mgSube .45s cubic-bezier(.25,1,.4,1) forwards}
+@keyframes mgSube{to{opacity:1;transform:none}}
+
 /* ---------- tema del modo manager: pizarra y azul ----------
    Fondo oscuro pero desaturado (nunca negro puro) y el acento solo
    en las piezas que mandan. El resto lo hace el blanco sobre pizarra. */
@@ -233,6 +429,66 @@ body.mgr #mgrTop{background:rgba(26,30,37,.94)}
 .mgr-msg.leido{opacity:.62}
 .mgr-msg.marca{border-color:var(--amb,#ffb340)}
 .mgr-msg .cab{display:flex;align-items:center;gap:8px;font-size:13px}
+/* Un suceso para la cara, como lo que viene, pero en ambar: no es tu
+   plan, es lo que te ha caido encima. */
+.mgr-suceso{background:var(--card);border:1px solid var(--amb,#e3a857);border-radius:13px;
+  padding:14px 15px;margin-bottom:12px}
+.mgr-suceso .k{font-size:10.5px;letter-spacing:.11em;font-weight:700;color:var(--amb,#e3a857)}
+.mgr-suceso .ti{font-family:'Barlow Condensed',sans-serif;font-size:23px;line-height:1.08;
+  text-transform:uppercase;color:var(--tx);margin:6px 0 5px}
+.mgr-suceso .cuerpo{font-size:13.5px;color:var(--tx2);line-height:1.5;margin-bottom:4px}
+/* La cabecera de estado. El bloque de color a la izquierda con la media,
+   quien eres en medio y donde peleas a la derecha. Copiado en espiritu de
+   los juegos de carrera que funcionan: lo primero que ves es QUE ERES. */
+.mgr-estado{display:flex;align-items:stretch;gap:0;background:var(--card);
+  border:1px solid var(--line);border-radius:13px;overflow:hidden;margin-bottom:9px}
+.mgr-estado .media{flex:none;width:74px;background:var(--acc);color:var(--acc-tx,#101319);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;padding:12px 0}
+.mgr-estado .media b{font-family:'Barlow Condensed',sans-serif;font-size:34px;line-height:.92}
+.mgr-estado .media span{font-size:9.5px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;
+  opacity:.72;margin-top:2px}
+.mgr-estado .qn{flex:1;min-width:0;padding:11px 13px}
+.mgr-estado .qn h3{font-family:'Barlow Condensed',sans-serif;font-size:23px;line-height:1.02;
+  text-transform:uppercase;color:var(--tx);margin:0}
+.mgr-estado .qn small{display:block;font-size:11.5px;color:var(--tx2);margin-top:2px}
+.mgr-estado .qn small.ed{color:var(--tx3);font-weight:600;letter-spacing:.03em}
+.mgr-estado .dnd{flex:none;padding:11px 13px;text-align:right;border-left:1px solid var(--line);
+  display:flex;flex-direction:column;justify-content:center}
+.mgr-estado .dnd b{font-family:'Barlow Condensed',sans-serif;font-size:15px;line-height:1.1;
+  text-transform:uppercase;color:var(--tx2);display:block;max-width:96px}
+.mgr-estado .dnd span{font-size:13px;font-weight:700;color:var(--tx);margin-top:3px}
+
+/* Lo que eres, y lo que serias con un poco mas. */
+.mgr-legado{background:var(--card);border:1px solid var(--line);border-radius:11px;
+  padding:10px 13px;margin-bottom:9px}
+.mgr-legado .t{display:flex;align-items:baseline;gap:8px;white-space:nowrap}
+.mgr-legado .t b{font-family:'Barlow Condensed',sans-serif;font-size:18px;text-transform:uppercase;
+  color:var(--tx);overflow:hidden;text-overflow:ellipsis}
+.mgr-legado .t span{margin-left:auto;flex:none;font-size:10.5px;color:var(--tx3);font-weight:600}
+.mgr-legado .b{height:7px;border-radius:4px;background:var(--bg);overflow:hidden;margin:7px 0 6px}
+.mgr-legado .b i{display:block;height:100%;background:var(--acc);border-radius:4px}
+.mgr-legado .d{font-size:12px;color:var(--tx2)}
+
+/* Filas de cajas. Cada dato en su caja, con el borde de arriba en color
+   segun si es bueno, regular o malo. Se leen de un vistazo. */
+.mgr-cifras{display:flex;gap:5px;margin-bottom:9px}
+.mgr-cifras .cj{flex:1;min-width:0;background:var(--card);border:1px solid var(--line);
+  border-top:2px solid var(--line);border-radius:9px;padding:8px 4px;text-align:center}
+.mgr-cifras .cj b{display:block;font-family:'Barlow Condensed',sans-serif;font-size:21px;
+  line-height:1;color:var(--tx)}
+.mgr-cifras .cj span{display:block;font-size:9.5px;color:var(--tx3);margin-top:3px;
+  text-transform:uppercase;letter-spacing:.05em;font-weight:600}
+.mgr-cifras .cj.si{border-top-color:var(--grn,#4fc98a)}
+.mgr-cifras .cj.si b{color:var(--grn,#4fc98a)}
+.mgr-cifras .cj.amb{border-top-color:var(--amb,#e3a857)}
+.mgr-cifras .cj.amb b{color:var(--amb,#e3a857)}
+.mgr-cifras .cj.no{border-top-color:var(--red,#e8705f)}
+.mgr-cifras .cj.azul{border-top-color:var(--blu,#6698e0)}
+.mgr-cifras .cj.azul b{color:var(--blu,#6698e0)}
+.mgr-cifras.at{flex-wrap:wrap}
+.mgr-cifras.at .cj{flex:0 0 calc(33.33% - 4px)}
+.mgr-cifras.at .cj b{font-size:18px}
+.mgr-cifras.tres .cj b{font-size:17px}
 .mgr-tira-c{display:flex;gap:14px;align-items:baseline;padding:9px 13px;margin-bottom:10px;
   background:var(--card);border:1px solid var(--line);border-radius:10px}
 .mgr-tira-c span{font-size:15px;font-weight:700;color:var(--tx)}
@@ -259,6 +515,24 @@ body.mgr #mgrTop{background:rgba(26,30,37,.94)}
 .mgr-opc span{display:block;font-size:12.5px;color:var(--tx2);line-height:1.45}
 .mgr-opc.sel b{color:var(--acc)}
 .mgr-opc:disabled{opacity:.45;cursor:default}
+/* El precio de cada salida, a la vista y en color. Verde lo que suma,
+   rojo lo que resta. Se lee de un vistazo, sin leerse la frase. */
+/* Ojo: .mgr-opc span los pone en bloque y a todo lo ancho, asi que aqui
+   hay que ganarle en especificidad o los cromos salen como barras. */
+.mgr-opc .mgr-cromos,.mgr-cromos{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px;width:auto}
+.mgr-opc .mgr-cromo,.mgr-cromo{display:inline-flex;align-items:baseline;gap:4px;
+  padding:3px 8px;border-radius:6px;width:auto;
+  font-size:12px;font-weight:700;letter-spacing:.01em;line-height:1.35}
+.mgr-opc .mgr-cromo i,.mgr-cromo i{display:inline;font-style:normal;font-size:10.5px;
+  font-weight:600;opacity:.82;text-transform:uppercase;letter-spacing:.04em}
+.mgr-cromo.si{background:rgba(79,201,138,.17);color:#6ddba4}
+.mgr-cromo.no{background:rgba(232,112,95,.17);color:#f08d7d}
+.mgr-cromo.neutro{background:var(--bg);color:var(--tx3)}
+/* El aviso en palabras. Los numeros te dicen cuanto; esto te dice que
+   va a pasar, que es lo que te hace dudar de verdad. */
+.mgr-opc .mgr-aviso,.mgr-aviso{display:block;width:auto;margin-top:7px;font-size:12px;
+  color:var(--amb,#e3a857);font-weight:600;line-height:1.4}
+.mgr-opc .mgr-aviso::before{content:"▲ ";font-size:9px;vertical-align:1px;opacity:.9}
 /* Lo que te juegas: lo bueno a la izquierda en azul, lo malo en rojo.
    Se lee de un vistazo y no hace falta leerlo entero. */
 .mgr-juegas{margin-top:10px;display:flex;flex-direction:column;gap:6px}
@@ -570,6 +844,26 @@ function pintaCreacion(c) {
   h += '<div class="box" style="margin-bottom:12px">' +
     '<div class="fld"><label>Nombre</label><input id="mgNom" maxlength="40" placeholder="Nombre y apellido"></div>' +
     '<div class="fld"><label>Apodo (opcional)</label><input id="mgApo" maxlength="30" placeholder="El Chaval"></div>' +
+    '<div class="fld"><label>De dónde es</label><select id="mgPais">' +
+      PAISES.map(x => '<option' + (x === "España" ? " selected" : "") + '>' + x + '</option>').join("") +
+      '</select></div>' +
+    '<div class="fld"><label>Años al empezar</label><select id="mgEdad">' +
+      [19, 21, 23, 25, 27, 29].map(x => '<option value="' + x + '"' + (x === 23 ? " selected" : "") +
+        '>' + x + ' años' + (x <= 21 ? " · carrera larga, empiezas verde"
+          : x >= 27 ? " · empiezas hecho, te queda menos" : "") + '</option>').join("") +
+      '</select></div>' +
+    '</div>';
+
+  // --- cómo está hecho: esto sí pesa en el cage
+  h += '<div class="box" style="margin-bottom:12px">' +
+    '<div class="mgr-rd" style="text-align:left;margin-bottom:8px">CÓMO ESTÁ HECHO</div>' +
+    '<div class="fld"><label>Altura</label>' +
+    '<input type="range" id="mgAlt" min="158" max="200" value="177">' +
+    '<div class="mgr-nota" id="mgAltTx" style="margin-top:2px">177 cm</div></div>' +
+    '<div id="mgBrazos"></div>' +
+    '<div class="mgr-nota" id="mgBrTx" style="margin-top:6px"></div>' +
+    '<div class="mgr-nota" style="margin-top:8px">De dónde es y cuánto mide no le suman ni le ' +
+    'restan nada. Son suyos. Los atributos los repartes tú, enteros.</div>' +
     '</div>';
 
   // --- peso y categoría
@@ -654,6 +948,22 @@ function pintaCreacion(c) {
     pintaCats(); pintaCorte();
   };
 
+  // altura y brazos
+  S.brazos = S.brazos == null ? 1 : S.brazos;
+  const pintaBrazos = () => {
+    const alt = Number($("#mgAlt").value);
+    $("#mgAltTx").textContent = alt + " cm";
+    $("#mgBrazos").innerHTML = BRAZOS.map((b, i) =>
+      '<button class="mgr-opc' + (i === S.brazos ? " sel" : "") + '" data-br="' + i + '">' +
+      '<b>Brazos ' + b[0] + '</b><span>' + b[2] + '</span></button>').join("");
+    $("#mgBrTx").textContent = "Alcance " + (alt + BRAZOS[S.brazos][1]) + " cm.";
+    document.querySelectorAll("[data-br]").forEach(b => b.onclick = () => {
+      S.brazos = Number(b.dataset.br); pintaBrazos();
+    });
+  };
+  pintaBrazos();
+  $("#mgAlt").oninput = pintaBrazos;
+
   $("#mgCrear").onclick = () => crear(a, menton);
 }
 
@@ -673,6 +983,10 @@ async function crear(a, menton) {
     suelo: a.suelo, cardio: a.cardio, menton,
     peso_natural: S.peso,
     categoria: S.cat,
+    nacionalidad: String($("#mgPais").value || "España"),
+    edad: Number($("#mgEdad").value || 23),
+    altura: Number($("#mgAlt").value || 177),
+    alcance: Number($("#mgAlt").value || 177) + BRAZOS[S.brazos == null ? 1 : S.brazos][1],
     estilo: Math.round(estiloDe(a) * 100) / 100,
   };
   const { data: p, error } = await sb.from("mgr_peleadores").insert(fila).select().single();
@@ -718,7 +1032,10 @@ const TOPE_COMPRA = 2;          // puntos sueltos entre pelea y pelea
 // La energía bloquea lo FÍSICO y nada más. Pelear y entrenar cuestan.
 // Hablar, negociar, leer, planificar y comprar son gratis: cuando se te
 // acaba la energía no se acaba el juego, se acaba el gimnasio.
-const ENERGIA = { pelear: 28, sesion: 14, campania: 0, relacion: 0 };
+// La energía diaria se fue. Ahora es PUESTA A PUNTO y vive en la carrera
+// (car.forma), se gasta entrenando y se recupera descansando. Pelear
+// también cuesta: sales del cage peor de lo que entraste.
+const CUESTA_PELEAR = 22;
 
 const TOPE_ATRIB = 99;          // el límite físico, no un techo de diseño
 
@@ -777,17 +1094,55 @@ function paraPelear(p, car) {
 
 // Un punto suelto cuesta el precio del atributo y, además, un 35% más
 // por cada punto que ya hayas comprado en esta carrera.
+// En amateur no hay bolsa: poner "1 €" era mentir con cara de verdad.
+const diceBolsa = b => (b || 0) <= 1 ? "sin bolsa" : b + " €";
+
 const costePunto = (v, comprados) =>
   Math.round(precioPunto(v) * 1.2 * Math.pow(1.35, comprados || 0));
 
-// ---------- ESTANTE 1: consumibles
+// ---------- PISO 1: la gente que te rodea
+// Toca los sistemas nuevos: cuánto riesgo tienes de romperte, cómo de
+// rápido se te va el cuerpo con los años, y lo a punto que llegas.
+const STAFF = {
+  preparador: { et: "Preparador físico", precio: 900, col: "si",
+                dice: "Te rompes bastante menos entrenando",
+                nota: "-35% de riesgo de lesión, para siempre" },
+  nutri:      { et: "Nutricionista", precio: 750, col: "si",
+                dice: "Llegas mejor y el peso deja de ser un problema",
+                nota: "La puesta a punto te cuesta 3 menos cada semana" },
+  medico:     { et: "Médico deportivo", precio: 1400, col: "amb",
+                dice: "El cuerpo aguanta más años",
+                nota: "El declive de la edad va un 40% más despacio" },
+  cirugia:    { et: "Cirugía reparadora", precio: 2200, col: "amb",
+                dice: "Arregla una secuela vieja",
+                nota: "Te devuelve 2 puntos de lo que perdiste por lesión" },
+};
+
+// ---------- PISO 2: consumibles, se gastan en un campamento
 const CONSUMIBLES = {
   energia:  { et: "Bebida de recuperación", precio: 60,
-              dice: "Te devuelve 40 de energía, ahora mismo" },
+              dice: "Te devuelve 40 de puesta a punto, ahora mismo" },
   fisio:    { et: "Fisioterapia", precio: 40,
               dice: "Te quita lo de venir tocado" },
   sparring: { et: "Sparring de nivel", precio: 120,
               dice: "Un compañero bueno para preparar la próxima: +4 a todo, solo esa pelea" },
+  asesor:   { et: "Asesor de prensa", precio: 180,
+              dice: "La próxima rueda de prensa, con las respuestas sopladas" },
+  altura:   { et: "Campamento en altura", precio: 320,
+              dice: "Dos semanas arriba: +25 de puesta a punto y aguantas más" },
+};
+
+// ---------- PISO 3: caprichos. No dan ni un punto. Dan caché.
+// Es lo único que compras porque sí, y por eso es lo más caro.
+const CAPRICHOS = {
+  coche:  { et: "El coche", precio: 2600, cache: 22,
+            dice: "Para que te vean llegar" },
+  cadena: { et: "La cadena", precio: 1100, cache: 10,
+            dice: "Se ve desde el otro lado del cage" },
+  reloj:  { et: "El reloj", precio: 1800, cache: 15,
+            dice: "No da la hora mejor que el tuyo" },
+  casa:   { et: "La casa de tu madre", precio: 6000, cache: 40,
+            dice: "Esto no es caché. Esto es otra cosa." },
 };
 
 const riesgoLesion = (tipo, nivelInst) =>
@@ -901,6 +1256,8 @@ function generaRival(escalon, categoria) {
   const victorias = Math.max(1, Math.round(peleas * (0.45 + Math.random() * 0.4)));
   const r = {
     nombre: elige(NOMBRES) + " " + elige(APELLIDOS),
+    // los rivales también miden: sin esto el alcance no significaría nada
+    alcance: (ALTURA_BASE[categoria] || 177) + rnd(17) - 8,
     pegada: v[0], tecnica: v[1], lucha: v[2], suelo: v[3], cardio: v[4], menton: v[5],
     record: victorias + "-" + Math.max(0, peleas - victorias),
     categoria,
@@ -1214,10 +1571,13 @@ async function pintaCarrera(c) {
 
   const [ofertas, gim] = await Promise.all([
     aseguraOfertas(car, p),
-    sb.rpc("mgr_mi_gimnasio").then(r => r.data || {}),
+    // La RPC puede devolver la fila o un array de una fila: las dos valen.
+    sb.rpc("mgr_mi_gimnasio")
+      .then(r => (Array.isArray(r.data) ? r.data[0] : r.data) || {})
+      .catch(() => ({})),
   ]);
-  const { data: energia } = await sb.rpc("mgr_energia", { p_carrera: car.id });
-  const restan = Math.floor((energia || 0) / ENERGIA.pelear);
+  const energia = car.forma == null ? 100 : car.forma;   // puesta a punto
+  const restan = car.estado === "lesionado" ? 0 : 3;
   S.gimnasio = gim;
   refrescaBarra(p, car, gim);
 
@@ -1232,8 +1592,16 @@ async function pintaCarrera(c) {
     // Sin ordenar por columna: no todas las instalaciones llaman igual a la
     // fecha, y si fallara el nombre el historial saldría vacío sin avisar.
     // Se ordena aquí con la que haya.
-    sb.from("mgr_peleas").select("*").eq("carrera_id", car.id).limit(60)
-      .then(r => ordenaPeleas(r.data || []).slice(0, 3)).catch(() => []),
+    sb.from("mgr_peleas").select("*").eq("carrera_id", car.id).limit(200)
+      .then(r => {
+        const todas = ordenaPeleas(r.data || []);
+        // Una sola fuente para las cuatro cifras: las peleas que de verdad
+        // están guardadas. Así no pueden contradecirse entre ellas.
+        S.kosTotal = todas.filter(x => x.gane && x.metodo !== "Decision").length;
+        S.peleasTotal = todas.length;
+        S.ganadasTotal = todas.filter(x => x.gane).length;
+        return todas.slice(0, 3);
+      }).catch(() => { S.kosTotal = 0; S.peleasTotal = 0; S.ganadasTotal = 0; return []; }),
   ]);
   S.firmada = firmada;
   const { count: sinLeer } = await sb.from("mgr_mensajes")
@@ -1255,37 +1623,9 @@ async function pintaCarrera(c) {
   // La ficha (licencia, lo que viene, historial y ruta) es el INICIO, no el
   // papel pintado de toda la app. Antes se repetía en las cuatro pestañas y
   // había que scrollear pantalla y media de lo mismo para llegar a nada.
-  let ficha = "";
-  // --- la licencia: lo que un peleador lleva en el bolsillo
-  const rec = recordVisible(car);
-  const cache = car.cache || 0;
-  const mult = multiplicadorCache(cache);
-  const lic = String(Math.abs(String(p.id).split("").reduce((x, c) => x * 31 + c.charCodeAt(0), 7)) % 9000 + 1000);
-
-  ficha += '<div class="mgr-hero"><div class="mgr-lic">' +
-    '<span class="n">LICENCIA FEDERATIVA · ' + lic + '-B</span></div>' +
-    '<div class="mgr-id">' +
-    '<div class="mgr-foto">' + iniciales(p.nombre) + '</div>' +
-    '<div class="nm"><h3>' + esc(p.nombre) + '</h3><small>' +
-    esc((CATEGORIAS.find(x => x[0] === p.categoria) || [])[1] || p.categoria) +
-    ' · ' + p.peso_natural + ' kg' + (p.apodo ? ' · «' + esc(p.apodo) + '»' : ' · sin apodo') +
-    '</small></div></div>' +
-    '<div class="mgr-tira"><div class="pri"><b>' + rec.v + '-' + rec.d + '</b>' +
-    '<span>' + esc(rec.et) + '</span></div>' +
-    rec.otros.map(o => '<div><b>' + esc(o.v) + '</b><span>' + esc(o.et) + '</span></div>').join("") +
-    '</div>' +
-    '<div class="mgr-ats">' +
-    ATRIB.map(([k, n]) => barraAt(n, p[k], false)).join("") +
-    barraAt("Mentón", p.menton, false) + '</div>' +
-    '<div class="mgr-medidor"><div class="t"><span>Energía de hoy</span><b>' +
-    energia + ' <span style="color:var(--tx3);font-size:13px">/100</span></b></div>' +
-    segEnergia(energia) + '</div>' +
-    '<div class="mgr-medidor cache"><div class="t"><span>Caché</span>' +
-    '<b>' + cache + ' <span style="color:var(--tx3);font-size:13px">bolsa ×' +
-    mult.toFixed(2).replace(".", ",") + '</span></b></div>' +
-    '<div class="b"><i style="width:' + Math.round(100 * cache / 1000) + '%"></i></div></div>' +
-    '</div>';
-
+  let ficha = pintaEstado(p, car, gim, energia, ultimas);
+  // La licencia entera (foto, barras de atributos, medidores) la sustituye
+  // la cabecera de estado: decía lo mismo ocupando tres veces más.
   // --- lo que viene: lo primero de verdad, pegado a la licencia
   ficha += pintaLoQueViene(car, firmada);
   ficha += pintaUltimas(ultimas);
@@ -1321,8 +1661,16 @@ async function pintaCarrera(c) {
 
   if (S.tab === "semana") {
     siembraCircuito(car).catch(() => {});   // una vez, y en silencio
-    c.innerHTML = h + ficha + pintaSemana(p, car, gim, energia);
-    cableaSalir(); cableaPestanas(c); cableaSemana(p, car, gim);
+
+    // ¿se le acabó la carrera? eso manda sobre todo lo demás
+    const fin = motivoDeRetiro(p, car);
+    if (fin && !car.retirado) { await pantallaRetiro(p, car, gim, fin); return; }
+
+    c.innerHTML = h + ficha +
+      (S.cumple ? pintaCumple(S.cumple, p) : "") +
+      pintaCamp(p, car, firmada);
+    S.cumple = null;
+    cableaSalir(); cableaPestanas(c); cableaCamp(p, car, gim);
     return;
   }
 
@@ -1358,15 +1706,14 @@ async function pintaCarrera(c) {
   }
   if (restan <= 0) {
     h += '<div class="box"><div style="font-size:15px;font-weight:700;margin-bottom:6px">Sin fuerzas</div>' +
-      '<div class="mgr-nota">Te quedan ' + energia + ' puntos de energía y pelear cuesta ' +
-      ENERGIA.pelear + '. Mañana amaneces con 100.</div></div>';
+      '<div class="mgr-nota">Está lesionado. Hasta que no le den el alta no pelea.</div></div>';
   } else {
     h += '<div style="font-size:13px;color:var(--tx2);margin:0 0 8px 2px">' +
       (car.escalon === 0
         ? 'Tres peleas. No hay bolsa: cobras lo que la gente apueste por ti.'
         : 'Tres ofertas. Elige una.') +
-      ' Con ' + energia + ' de energía te dan para ' + restan +
-      (restan === 1 ? ' pelea.' : ' peleas.') + '</div>';
+      ' Llegas con ' + energia + ' de puesta a punto' +
+      (energia < 50 ? ', que es poco.' : '.') + '</div>';
     h += ofertas.map(o => {
       const r = o.rival;
       const dif = dificultad(r, p);
@@ -1391,11 +1738,11 @@ async function pintaCarrera(c) {
               anchoBarra(v) + '%"></u></i></div>';
           }).join("");
         })() + '</div>' +
-        '<div class="pie"><div class="eur">' + o.bolsa + ' €</div>' +
+        '<div class="pie"><div class="eur">' + diceBolsa(o.bolsa) + '</div>' +
         '<small>' + (car.escalon === 0 ? 'apuestas · ' : '') +
         o.asaltos + (o.asaltos === 1 ? ' asalto' : ' asaltos') + '</small>' +
         '<button class="btn" data-of="' + o.id + '" style="width:auto;padding:9px 16px">Aceptar' +
-        rayo(ENERGIA.pelear, true) + '</button>' +
+        rayo(CUESTA_PELEAR, true) + '</button>' +
         '</div></div>';
     }).join("");
   }
@@ -1407,18 +1754,14 @@ async function pintaCarrera(c) {
     if (!o) return;
     // Aceptar una pelea te la pone en el calendario: pesaje el viernes
     // y pelea el sábado. Esos dos días ya no los mueves.
-    const plan = planDe(car);
-    while (plan.length < 7) plan.push(null);
-    if (plan[4] !== "pesaje" || plan[5] !== "pelea") {
-      plan[4] = "pesaje"; plan[5] = "pelea";
-      car.plan = plan;
-    }
-    // Y se guarda cuál es, para que la pantalla de inicio sepa qué te espera.
+    // Firmar abre el campamento: ocho semanas hasta la fecha.
     car.firmada = o.id;
+    car.camp = CAMP_SEMANAS;
     try {
-      await sb.from("mgr_carreras").update({ plan, firmada: o.id }).eq("id", car.id);
+      await sb.from("mgr_carreras")
+        .update({ firmada: o.id, camp: CAMP_SEMANAS }).eq("id", car.id);
     } catch (e) {}
-    pantallaSemana(o, car, p);
+    await pantallaFirma(o, car, p);
   });
 }
 
@@ -1463,7 +1806,8 @@ async function ejecutaDia(car, p, gim, k) {
   if (car.tocado) pr = Math.ceil(pr / 2);
   const lesion = Math.random() < riesgoLesion(k, gim.nivel_instalaciones || 0);
 
-  const queda = (await sb.rpc("mgr_gastar", { p_carrera: car.id, p_cuanto: ENERGIA.sesion })).data;
+  const queda = (car.forma == null ? 100 : car.forma) - 14;
+  if (queda >= 0) await sb.from("mgr_carreras").update({ forma: queda }).eq("id", car.id);
   if (queda === -1) return "No le quedaba energía. Se ha quedado en casa.";
 
   await sb.from("mgr_carreras")
@@ -1489,8 +1833,97 @@ function tiraCorta(car, energia) {
   const r = recordVisible(car);
   return '<div class="mgr-tira-c">' +
     '<span class="rc">' + r.v + '-' + r.d + ' <i>' + esc(r.et) + '</i></span>' +
-    '<span class="en">' + energia + ' <i>de energía</i></span></div>';
+    '<span class="en">' + energia + ' <i>a punto</i></span></div>';
 }
+
+
+// =====================================================================
+//  QUIÉN ERES AHORA MISMO
+//  La edad y el legado son lo primero que tiene que ver alguien que abre
+//  la app. No "qué escalón": QUÉ ERES, y qué serías con un poco más.
+// =====================================================================
+// El reloj vive ahora en EL RELOJ, más abajo. Antes estaba aquí duplicado.
+
+// Lo que eres para la gente. No se compra: se hace peleando.
+const LEGADOS = [
+  [0,   "Uno más",          "Nadie sabe cómo te llamas."],
+  [25,  "Te suena",         "En el gimnasio ya te saludan."],
+  [50,  "Cabeza de cartel", "Tu nombre vende entradas."],
+  [75,  "Ídolo",            "Hay críos que quieren ser tú."],
+  [100, "Leyenda",          "Ya no hace falta que ganes nada."],
+];
+function legadoDe(car) {
+  const n = Math.max(0, Math.min(100,
+    Math.round((car.victorias || 0) * 2.5) + (car.escalon || 0) * 7 +
+    Math.floor((car.cache || 0) / 25)));
+  let i = 0;
+  while (i + 1 < LEGADOS.length && n >= LEGADOS[i + 1][0]) i++;
+  const sig = LEGADOS[i + 1] || null;
+  return { n, et: LEGADOS[i][1], dice: LEGADOS[i][2], sig: sig && sig[1], falta: sig && sig[0] };
+}
+
+// Guarda cómo estaba cada atributo al empezar el año, para poder
+// pintar la flecha de si subió o bajó.
+function flechaDe(p, k) {
+  const ref = (S.foto || {})[k];
+  if (ref == null || ref === p[k]) return "";
+  return p[k] > ref ? '<i class="mg-sube">▲</i>' : '<i class="mg-baja">▼</i>';
+}
+
+function pintaEstado(p, car, gim, energia, ultimas) {
+  const L = legadoDe(car), r = recordVisible(car);
+  const media = Math.round(ATRIB.reduce((a, x) => a + (p[x[0]] || 0), 0) / ATRIB.length);
+  // de toda la carrera: contarlos solo sobre las tres últimas daba un
+  // número que no cuadraba con el récord de al lado
+  const kos = S.kosTotal != null
+    ? S.kosTotal
+    : (ultimas || []).filter(x => x.gane && x.metodo !== "Decision").length;
+
+  let h = '<div class="mg-est mg-ent">' +
+    '<div class="media"><b>' + media + '</b><span>media</span></div>' +
+    '<div class="qn"><h3>' + esc(p.nombre) + '</h3>' +
+    '<small>' + esc((CATEGORIAS.find(x => x[0] === p.categoria) || [])[1] || p.categoria) +
+      (p.nacionalidad ? ' · ' + esc(p.nacionalidad) : '') + '</small>' +
+    '<small class="ed">' + añoDe(car) + ' · ' + edadDe(p, car) + ' años</small></div>' +
+    '<div class="dnd"><b>' + esc(ESCALERA[car.escalon][0]) + '</b>' +
+    '<span>' + r.v + '-' + r.d + '</span></div></div>';
+
+  // el legado, con lo siguiente a la vista
+  const pct = L.falta ? Math.round(100 * (L.n - 0) / L.falta) : 100;
+  h += '<div class="mg-leg mg-ent" style="animation-delay:.05s"><div class="t"><b>' + esc(L.et) + '</b>' +
+    '<span>' + L.n + ' de ' + (L.falta || 100) + '</span></div>' +
+    '<div class="mg-tramos">' + [0,1,2,3,4].map(i => {
+      const d = Math.max(0, Math.min(1, (L.n / (L.falta || 100) * 5) - i));
+      return '<i><u style="--p:' + d + ';animation-delay:' + (0.25 + i * 0.07) + 's"></u></i>';
+    }).join("") + '</div>' +
+    '<div class="d">' + esc(L.dice) +
+    (L.sig ? ' <b style="color:var(--tx2)">Luego, ' + esc(L.sig.toLowerCase()) + '.</b>' : '') +
+    '</div></div>';
+
+  // las cuatro cifras que importan
+  const nT = S.peleasTotal != null ? S.peleasTotal : r.v + r.d;
+  const vT = S.ganadasTotal != null ? S.ganadasTotal : r.v;
+  const dT = Math.max(0, nT - vT);
+  h += '<div class="mg-cifras mg-ent" style="animation-delay:.1s">' +
+    caja(nT, "peleas", "") + caja(vT, "ganadas", "si") +
+    caja(kos, "por KO", kos ? "si" : "") +
+    caja(dT, "perdidas", dT ? "no" : "") + '</div>';
+
+  // los atributos, con flecha de si subió o bajó este año
+  h += '<div class="mg-cifras at mg-ent" style="animation-delay:.15s">' + ATRIB.map(([k, et]) =>
+    caja((p[k] || 0) + flechaDe(p, k), et,
+      (p[k] || 0) >= 75 ? "si" : (p[k] || 0) >= 65 ? "amb" : "")).join("") + '</div>';
+
+  // tres monedas que no son lo mismo, y por eso van en colores distintos
+  h += '<div class="mg-cifras mg-ent" style="animation-delay:.2s">' +
+    caja((gim.dinero || 0) + " €", "en caja", "azul") +
+    caja((car.cache || 0), "caché", "amb") +
+    caja(L.n, "legado", "si") + '</div>';
+  return h;
+}
+
+const caja = (v, et, cls) =>
+  '<div class="cj ' + (cls || "") + '"><b>' + v + '</b><span>' + et + '</span></div>';
 
 // =====================================================================
 //  LO QUE VIENE
@@ -1511,15 +1944,13 @@ function pintaLoQueViene(car, firmada) {
       '</div>';
   }
   const r = firmada.rival || {};
-  const hoy = car.dia_semana || 0;
-  const faltan = 5 - hoy;                       // la pelea cae en sábado
-  const cuando = faltan <= 0 ? "hoy" : faltan === 1 ? "mañana" : DIAS_LARGO[5];
+  const faltan = car.camp || 0;
+  const cuando = faltan <= 0 ? "ya" : faltan === 1 ? "la semana que viene" : "en " + faltan + " semanas";
   const listo = (firmada.estudio || 0) >= 1 || firmada.careo || firmada.plan_esquina;
   return '<div class="mgr-viene">' +
-    '<div class="k">PELEAS ' + cuando.toUpperCase() +
-    (faltan > 1 ? ' · FALTAN ' + faltan + ' DÍAS' : '') + '</div>' +
+    '<div class="k">PELEAS ' + cuando.toUpperCase() + '</div>' +
     '<div class="qn"><b>' + esc(r.nombre || "tu rival") + '</b>' +
-    '<span>' + esc(r.record || "") + ' · ' + firmada.bolsa + ' €</span></div>' +
+    '<span>' + esc(r.record || "") + ' · ' + diceBolsa(firmada.bolsa) + '</span></div>' +
     pintaJuegas(car) +
     '<button class="btn" data-viene="1" style="margin-top:12px">' +
     (listo ? "Seguir preparándola" : "Prepararla") + '</button>' +
@@ -1587,6 +2018,590 @@ function pintaJuegas(car) {
   return '<div class="mgr-juegas">' +
     j.bien.map(t => '<div class="b">' + esc(t) + '</div>').join("") +
     j.mal.map(t => '<div class="m">' + esc(t) + '</div>').join("") + '</div>';
+}
+
+
+
+// =====================================================================
+//  EL RELOJ
+//  Una carrera ya no es infinita. El peleador cumple años, crece, llega
+//  a su techo y empieza a bajar. Lo que no haga antes de los 32 no lo
+//  va a hacer nunca, y eso es lo que hace que una semana valga algo.
+// =====================================================================
+const SEMANAS_AÑO = 52, AÑO_CERO = 2026;
+const añoDe  = car => AÑO_CERO + Math.floor(((car.semana || 1) - 1) / SEMANAS_AÑO);
+const edadDe = (p, car) => (p.edad || 23) + Math.floor(((car.semana || 1) - 1) / SEMANAS_AÑO);
+
+// Cómo le sienta la edad a cada cosa. Hasta los 27 crece, hasta los 31
+// se mantiene, y a partir de ahí se le va: primero el cardio y el
+// mentón, que son los que más corren. La técnica y el suelo aguantan
+// casi hasta el final, y por eso un viejo acaba siendo luchador.
+const SE_VA = { cardio: 1.6, menton: 1.4, pegada: 1.0, lucha: 0.7, tecnica: 0.3, suelo: 0.3 };
+
+function declivePorAño(p, car) {
+  // el médico deportivo no para el reloj, pero lo frena
+  const kMed = car.st_medico ? 0.6 : 1;
+  const e = edadDe(p, car);
+  if (e <= 31) return null;
+  const dureza = (e - 31) / 2.6;            // a los 34 ya se nota, a los 38 duele
+  const cam = {};
+  for (const [k, peso] of Object.entries(SE_VA)) {
+    const baja = Math.round(dureza * kMed * peso + (Math.random() < 0.4 ? 1 : 0));
+    if (baja > 0) cam[k] = Math.max(22, (p[k] || 50) - baja);
+  }
+  return Object.keys(cam).length ? cam : null;
+}
+
+// Cuándo se acaba. Tres formas: los años, el mentón roto de tanto KO
+// encajado, o que ya no te llame nadie.
+function motivoDeRetiro(p, car) {
+  const e = edadDe(p, car);
+  if (e >= 42) return { k: "edad", t: "Se acabó el tiempo",
+    x: "Cuarenta y dos años. El cuerpo ya no se entera de lo que le pides." };
+  if ((p.menton || 60) <= 30 && (car.derrotas_seguidas || 0) >= 2)
+    return { k: "menton", t: "El médico ha dicho que no",
+      x: "Demasiados golpes en la cabeza. Te retiran la licencia por tu bien, aunque hoy no lo veas." };
+  if (e >= 36 && car.escalon <= 1 && (car.victorias || 0) < 6)
+    return { k: "nadie", t: "Dejó de sonar el teléfono",
+      x: "Treinta y seis años peleando en polideportivos. Ya no viene nadie a buscarte." };
+  return null;
+}
+const puedeRetirarse = (p, car) => edadDe(p, car) >= 33 || (car.victorias || 0) >= 12;
+
+// =====================================================================
+//  EL CUERPO
+//  La energía diaria se acabó. Ahora hay PUESTA A PUNTO dentro del
+//  campamento: cada sesión te la baja, descansar te la sube, y llegas a
+//  la pelea con la que tengas. Entrenar más te hace mejor y te hace
+//  llegar peor, y esa es la decisión de verdad de un campamento.
+// =====================================================================
+const ESTADOS = {
+  entero:    { et: "Entero",    d: "Todo bien.", cls: "si" },
+  tocado:    { et: "Tocado",    d: "Entrena a la mitad y pelea mermado.", cls: "amb" },
+  lesionado: { et: "Lesionado", d: "Ni pelear ni entrenar fuerte.", cls: "no" },
+};
+
+// El riesgo de romperte sube cuanto peor llegues. Por debajo de 30 y
+// apretando, se dispara.
+function riesgoDeLesion(car, gim, duro) {
+  // el preparador físico se nota aquí, que es donde duele
+  const f = car.forma == null ? 100 : car.forma;
+  // Entrenando a punto casi no te rompes. Machacándote por debajo de 45,
+  // sí: eso era lo que él quería, que el castigo venga de apretar de más
+  // y no de la mala suerte.
+  let r = 0.015 + Math.max(0, (45 - f)) * 0.006;    // a 100 es 1,5%; a 20, un 17%
+  if (car.estado === "tocado") r *= 2.2;
+  if (duro) r *= 1.5;
+  r *= Math.max(0.5, 1 - (gim.nivel_instalaciones || 0) * 0.11);
+  const kStaff = car.st_preparador ? 0.65 : 1;
+  return (Math.min(0.45, r)) * kStaff;
+}
+
+// Lo que te cuesta romperte. De joven son semanas; de viejo son semanas
+// Y un trozo de ti que no vuelve.
+function lesionaA(p, car) {
+  const e = edadDe(p, car);
+  const base = 3 + rnd(5);
+  const semanas = e >= 34 ? base + 2 + rnd(4) : base;
+  const deja = e >= 34 && Math.random() < 0.55;
+  const donde = deja ? elige(["cardio", "menton", "lucha"]) : null;
+  return { semanas, donde, e };
+}
+
+// =====================================================================
+//  EL CAMPAMENTO
+//  La unidad del juego deja de ser el día y pasa a ser la semana, y las
+//  semanas se cuentan hacia una fecha. Lo que planificas, pasa.
+// =====================================================================
+const CAMP_SEMANAS = 8;
+const TRABAJOS = {
+  tecnica:  { et: "Técnica",  d: "Pulir lo que ya sabe.",        cuesta: 14, campos: ["tecnica", "suelo"] },
+  fisico:   { et: "Físico",   d: "Correr, pesas y aguantar.",    cuesta: 16, campos: ["cardio", "lucha"] },
+  sparring: { et: "Sparring", d: "Lo que más sube y lo que más duele.", cuesta: 24, campos: ["pegada", "menton", "tecnica"] },
+  descanso: { et: "Descansar", d: "Se recupera y se le quita lo tocado.", cuesta: -28, campos: [] },
+  estudiar: { et: "Ver cintas", d: "Mirar al que te toca.",      cuesta: 0,  campos: [] },
+};
+
+
+// =====================================================================
+//  PASAR LA SEMANA
+//  Lo que elijas para esta semana, pasa. Entrena solo, te cuesta puesta
+//  a punto, y te cuenta qué ha salido. Si te rompes, te rompes.
+// =====================================================================
+async function pasaSemana(p, car, gim, k) {
+  const T = TRABAJOS[k] || TRABAJOS.descanso;
+  const partes = [];
+  let forma = car.forma == null ? 100 : car.forma;
+  const cam = {};
+
+  // --- lesionado: la semana se va en recuperarse y no hay más
+  if (car.estado === "lesionado") {
+    const quedan = Math.max(0, (car.semanas_baja || 1) - 1);
+    cam.semanas_baja = quedan;
+    cam.forma = Math.min(100, forma + 9);
+    if (quedan === 0) {
+      cam.estado = "entero";
+      partes.push("Alta médica. Ya puedes volver al gimnasio.");
+    } else {
+      partes.push("Semana de recuperación. Te quedan " + quedan +
+        (quedan === 1 ? " semana." : " semanas."));
+    }
+  } else if (k === "descanso") {
+    cam.forma = Math.min(100, forma - T.cuesta);
+    if (car.estado === "tocado" && Math.random() < 0.65) {
+      cam.estado = "entero";
+      partes.push("Descanso. Se le ha quitado lo tocado y llega más entero.");
+    } else {
+      partes.push("Descanso. Recupera " + Math.min(100 - forma, -T.cuesta) + " de puesta a punto.");
+    }
+  } else if (k === "estudiar") {
+    partes.push("Semana viendo cintas del que le toca.");
+  } else if (!T.campos.length) {
+    partes.push("Semana perdida. No habías puesto nada.");
+  } else {
+    // --- entrenar de verdad
+    const duro = k === "sparring";
+    const riesgo = riesgoDeLesion(car, gim, duro);
+    if (Math.random() < riesgo) {
+      const L = lesionaA(p, car);
+      cam.estado = "lesionado"; cam.semanas_baja = L.semanas;
+      cam.forma = Math.max(10, forma - 20);
+      let t = "Se ha roto entrenando. " + L.semanas + " semanas fuera.";
+      if (L.donde) {
+        const nuevo = Math.max(22, (p[L.donde] || 50) - 1);
+        await sb.from("mgr_peleadores").update({ [L.donde]: nuevo }).eq("id", p.id);
+        p[L.donde] = nuevo;
+        cam.secuelas = (car.secuelas || 0) + 1;
+        t += " A su edad esto deja huella: un punto menos de " +
+          (ATRIB_NOM[L.donde] || L.donde) + ", y no vuelve.";
+      }
+      partes.push(t);
+      if (car.firmada) {
+        cam.firmada = null; cam.camp = 0;
+        cam.rel_promotor = Math.max(0, (car.rel_promotor || 50) - 14);
+        partes.push("Se cae la pelea. Al promotor no le ha hecho ninguna gracia.");
+        await escribe(car.id, PROMOTORES[car.escalon].n, "promotor", "La pelea se cae",
+          "Me dejas con el cartel hecho. Cúrate, pero esto me cuesta dinero.");
+      }
+    } else {
+      // entrena donde esté más flojo, como haría su entrenador
+      const at = T.campos.slice().sort((a, b) => (p[a] || 50) - (p[b] || 50))[0];
+      let pr = prepSesion(k, gim, at, car.rel_entrenador);
+      if (car.estado === "tocado") pr = Math.ceil(pr / 2);
+      if (forma < 40) pr = Math.ceil(pr * 0.6);      // a medio gas rinde a medio gas
+      await sb.from("mgr_carreras")
+        .update({ ["prep_" + at]: Number(car["prep_" + at] || 0) + pr }).eq("id", car.id);
+      const { data: subio } = await sb.rpc("mgr_cuaja", { p_carrera: car.id, p_at: at });
+      const et = ATRIB_NOM[at] || at;
+      cam.forma = Math.max(0, forma - Math.max(0, T.cuesta - (car.st_nutri ? 3 : 0)));
+      partes.push(subio > 0
+        ? T.et + ". " + et.charAt(0).toUpperCase() + et.slice(1) + " sube a " + ((p[at] || 50) + subio) + "."
+        : T.et + " de " + et + ". +" + pr + " de preparación.");
+      if (cam.forma < 30) partes.push("Está llegando al límite. Un día más así y se parte.");
+    }
+  }
+
+  // --- corre el reloj
+  const semanaVieja = car.semana || 1;
+  cam.semana = semanaVieja + 1;
+  if (car.camp > 0 && car.estado !== "lesionado") cam.camp = Math.max(0, car.camp - 1);
+
+  // --- ¿ha cumplido años? entonces le pasa factura
+  const añoViejo = Math.floor((semanaVieja - 1) / SEMANAS_AÑO);
+  const añoNuevo = Math.floor((cam.semana - 1) / SEMANAS_AÑO);
+  let cumple = null;
+  if (añoNuevo > añoViejo) {
+    const car2 = { ...car, semana: cam.semana };
+    const baja = declivePorAño(p, car2);
+    if (baja) {
+      await sb.from("mgr_peleadores").update(baja).eq("id", p.id);
+      const antes = {};
+      for (const k2 of Object.keys(baja)) antes[k2] = p[k2];
+      Object.assign(p, baja);
+      cumple = { edad: edadDe(p, car2), baja, antes };
+    } else {
+      cumple = { edad: edadDe(p, car2), baja: null };
+    }
+    try { await corredCircuito({ ...car, semana: cam.semana }); } catch (e) {}
+  }
+
+  await sb.from("mgr_carreras").update(cam).eq("id", car.id);
+  Object.assign(car, cam);
+  return { parte: partes.join(" "), cumple };
+}
+
+// =====================================================================
+//  LA PANTALLA DEL CAMPAMENTO
+//  Lo que te queda, cómo llegas, y qué haces esta semana.
+// =====================================================================
+function pintaCamp(p, car, firmada) {
+  const forma = car.forma == null ? 100 : car.forma;
+  const E = ESTADOS[car.estado] || ESTADOS.entero;
+  const lesion = car.estado === "lesionado";
+  const camp = car.camp || 0;
+
+  let h = '<div class="mg-tj mg-ent" style="--cu:' +
+    (lesion ? "var(--red,#e8705f)" : camp ? "var(--acc)" : "var(--tx3)") + '">' +
+    '<div class="cab"><div class="k">' +
+      (lesion ? "Fuera de combate" : camp ? "Campamento"
+      : (firmada && firmada.rival ? "Llegó el día" : "Entre peleas")) + '</div>' +
+    '<div class="ti">' + (lesion
+      ? car.semanas_baja + (car.semanas_baja === 1 ? " semana fuera" : " semanas fuera")
+      : camp
+        ? camp + (camp === 1 ? " semana para la pelea" : " semanas para la pelea")
+        : (firmada && firmada.rival ? "Es esta semana" : "Sin fecha")) + '</div>' +
+    (firmada && firmada.rival
+      ? '<div class="sub">' + esc(firmada.rival.nombre) + '</div>' : '') +
+    '</div><div class="barra"></div><div class="cuerpo">';
+
+  // cómo llega
+  h += '<div class="mg-cifras" style="margin-bottom:11px">' +
+    caja(forma, "puesta a punto", forma >= 70 ? "si" : forma >= 40 ? "amb" : "no") +
+    caja(E.et, "cómo está", E.cls) + '</div>';
+  h += '<div class="mgr-nota" style="margin:-4px 0 4px">' + esc(E.d) + '</div>';
+
+  if (lesion) {
+    h += '<p style="margin-top:10px">No puede entrenar ni pelear. Cada semana que pasa le queda ' +
+      'una menos, pero el calendario no espera a nadie.</p>' +
+      '<button class="mg-gordo" data-sem="descanso">Pasar la semana</button></div></div>';
+    return h;
+  }
+
+  // Llegó el día. Esto es lo que el campamento estaba esperando.
+  if (camp === 0 && firmada && firmada.rival) {
+    h += '<p style="margin:12px 0 4px">Se acabó el campamento. ' +
+      esc(firmada.rival.nombre) + ' te espera el sábado.</p>' +
+      '<button class="mg-gordo brilla" data-sem="pelear">Ir al pesaje</button>' +
+      '</div></div>';
+    return h;
+  }
+
+  h += '<div class="mgr-rd" style="text-align:left;margin:14px 0 2px 2px">ESTA SEMANA</div>';
+  for (const [k, T] of Object.entries(TRABAJOS)) {
+    if (k === "estudiar" && !firmada) continue;
+    const ef = T.cuesta > 0 ? { energia: -T.cuesta } : T.cuesta < 0 ? { energia: -T.cuesta } : {};
+    const sube = T.campos.length
+      ? T.campos.slice().sort((a, b) => (p[a] || 50) - (p[b] || 50))[0] : null;
+    h += '<button class="mg-opc" data-sem="' + k + '"><b>' + T.et + '</b>' +
+      '<span class="d">' + esc(T.d) +
+      (sube ? ' Le tocaría ' + (ATRIB_NOM[sube] || sube) + '.' : '') + '</span>' +
+      '<span class="mg-cromos">' +
+      (T.cuesta > 0 ? '<span class="mg-cro no">-' + T.cuesta + ' <i>a punto</i></span>' : '') +
+      (T.cuesta < 0 ? '<span class="mg-cro si">+' + (-T.cuesta) + ' <i>a punto</i></span>' : '') +
+      (k === "sparring" ? '<span class="mg-cro no">más riesgo</span>' : '') +
+      '</span>' +
+      (k === "sparring" && forma < 45
+        ? '<span class="mg-aviso">Como estás, el sparring te parte.</span>'
+        : (T.cuesta > 0 && forma - T.cuesta < 30
+          ? '<span class="mg-aviso">Te deja por debajo de 30. Ahí es donde te rompes.</span>' : '')) +
+      '</button>';
+  }
+  return h + '</div></div>';
+}
+
+
+
+function cableaCamp(p, car, gim) {
+  document.querySelectorAll("[data-sem]").forEach(b => b.onclick = async () => {
+    document.querySelectorAll("[data-sem]").forEach(x => x.disabled = true);
+    const k = b.dataset.sem;
+
+    // el sábado: al pesaje y a pelear
+    if (k === "pelear") {
+      const { data: of } = await sb.from("mgr_ofertas")
+        .select("*").eq("id", car.firmada).maybeSingle();
+      if (of && of.rival) return pantallaSemana(of, car, p);
+      S.aviso = "No encuentro la pelea firmada.";
+      document.querySelectorAll("[data-sem]").forEach(x => x.disabled = false);
+      return pinta();
+    }
+
+    // estudiar al rival sube el informe de la pelea firmada
+    if (k === "estudiar" && car.firmada) {
+      const { data: o } = await sb.from("mgr_ofertas").select("estudio").eq("id", car.firmada).maybeSingle();
+      if (o) await sb.from("mgr_ofertas")
+        .update({ estudio: Math.min(3, (o.estudio || 0) + 1) }).eq("id", car.firmada);
+    }
+
+    let r;
+    try { r = await pasaSemana(p, car, gim, k); }
+    catch (e) { S.aviso = "No se pudo pasar la semana: " + (e && e.message || e);
+                document.querySelectorAll("[data-sem]").forEach(x => x.disabled = false);
+                pinta(); return; }
+
+    S.aviso = r.parte;
+    S.cumple = r.cumple;
+    try { await quizaSuceso(car, p); } catch (e) {}
+    await cargar();
+
+    // La semana antes de pelear te ponen el micro delante
+    if (car.camp === 1 && car.firmada && !car.prensa_hecha && car.estado !== "lesionado") {
+      await sb.from("mgr_carreras").update({ prensa_hecha: true }).eq("id", car.id);
+      car.prensa_hecha = true;
+      const { data: of } = await sb.from("mgr_ofertas")
+        .select("*").eq("id", car.firmada).maybeSingle();
+      if (of && of.rival) { await pantallaPrensa(of, car, p); return; }
+    }
+    pinta();
+  });
+}
+
+
+// =====================================================================
+//  ¡ES OFICIAL!
+//  No da ni un punto. Es la que te acuerdas.
+// =====================================================================
+async function pantallaFirma(o, car, p) {
+  const c = contenedor();
+  c.innerHTML = cabecera("Firmado") +
+    '<div class="mg-firma" id="mgFir">' +
+    '<div class="mg-rayos"></div>' +
+    '<div class="esc">' + esc(iniciales(p.nombre)) + '</div>' +
+    '<div class="of">¡Es oficial!</div>' +
+    '<div class="q">' + esc(ESCALERA[car.escalon][0]) + ' · <b style="color:var(--tx)">' +
+      diceBolsa(o.bolsa) + '</b> · ocho semanas</div>' +
+    '<div class="rub">' + esc(p.nombre) + '</div>' +
+    '</div>' +
+    '<div class="mg-tj" style="--cu:var(--acc);margin-top:12px"><div class="cuerpo">' +
+    '<p>Te toca <b>' + esc(o.rival.nombre) + '</b>, ' + esc(o.rival.record || "") +
+    '. Tienes ocho semanas para llegar como tengas que llegar.</p></div></div>' +
+    '<button class="mg-gordo brilla" id="mgAlCamp">Empezar el campamento</button>';
+  cableaSalir();
+  confetea("mgFir");
+  $("#mgAlCamp").onclick = async () => { S.tab = "semana"; await cargar(); pinta(); };
+}
+
+function confetea(id) {
+  const f = document.getElementById(id); if (!f) return;
+  const col = ["#6698E0", "#4FC98A", "#E3A857", "#EDEFF3"];
+  for (let i = 0; i < 34; i++) {
+    const d = document.createElement("i");
+    d.className = "mg-conf";
+    d.style.left = Math.random() * 100 + "%";
+    d.style.background = col[i % 4];
+    d.style.animationDelay = (Math.random() * 0.5) + "s";
+    f.appendChild(d);
+    setTimeout(() => d.remove(), 3200);
+  }
+}
+
+
+// =====================================================================
+//  LA RUEDA DE PRENSA
+//  Antes de pelear te ponen un micro delante. Lo que digas mueve el
+//  caché, al promotor y a la gente, y el rival viene a por ti o no.
+// =====================================================================
+const PREGUNTAS = [
+  { p: "Dicen que te han dado esta pelea muy pronto. ¿Estás listo?",
+    o: [
+      { k: "humilde", et: "“Me lo he ganado peleando”", cache: 2, prom: 3, pub: 2, pica: 0 },
+      { k: "chulo",   et: "“Pronto para él, no para mí”", cache: 7, prom: 0, pub: 5, pica: 2 },
+      { k: "frio",    et: "“El sábado se verá”",          cache: 1, prom: 2, pub: 0, pica: 0 },
+    ] },
+  { p: "Tu rival ha dicho que no eres rival para él.",
+    o: [
+      { k: "humilde", et: "“Tiene derecho a opinar”",     cache: 1, prom: 2, pub: 1, pica: 0 },
+      { k: "chulo",   et: "“Que lo repita el sábado”",     cache: 8, prom: 1, pub: 6, pica: 3 },
+      { k: "frio",    et: "“No he escuchado nada”",        cache: 2, prom: 1, pub: 1, pica: 0 },
+    ] },
+  { p: "¿Cómo acaba esto?",
+    o: [
+      { k: "humilde", et: "“Como tenga que acabar”",       cache: 1, prom: 2, pub: 0, pica: 0 },
+      { k: "chulo",   et: "“Primer asalto, y lo sabe”",     cache: 9, prom: 0, pub: 7, pica: 3 },
+      { k: "frio",    et: "“Ganando, que es lo que importa”", cache: 3, prom: 2, pub: 2, pica: 1 },
+    ] },
+  { p: "Hay gente que dice que este cartel no lo ve nadie.",
+    o: [
+      { k: "humilde", et: "“Que vengan y lo juzguen”",     cache: 2, prom: 4, pub: 2, pica: 0 },
+      { k: "chulo",   et: "“Lo van a ver por mí”",          cache: 8, prom: -2, pub: 6, pica: 1 },
+      { k: "frio",    et: "“Yo a lo mío”",                  cache: 1, prom: 1, pub: 0, pica: 0 },
+    ] },
+  { p: "¿Qué le dirías a los que todavía no te conocen?",
+    o: [
+      { k: "humilde", et: "“Que me vean pelear”",          cache: 3, prom: 3, pub: 3, pica: 0 },
+      { k: "chulo",   et: "“Que se aprendan el nombre ya”", cache: 7, prom: 1, pub: 6, pica: 1 },
+      { k: "frio",    et: "“Me da igual”",                  cache: 0, prom: 0, pub: -1, pica: 1 },
+    ] },
+];
+
+// Si llevas asesor de prensa, te sopla cuál es la buena.
+async function pantallaPrensa(o, car, p) {
+  const c = contenedor();
+  const soplo = car.prensa === "asesor";
+  const q = PREGUNTAS[Math.floor(Math.random() * PREGUNTAS.length)];
+  const mejor = q.o.slice().sort((a, b) =>
+    (b.cache + b.prom * 2 + b.pub) - (a.cache + a.prom * 2 + a.pub))[0];
+
+  c.innerHTML = cabecera("Rueda de prensa") +
+    '<div class="mg-tj mg-ent" style="--cu:var(--acc)">' +
+    '<div class="cab"><div class="k">' + añoDe(car) + ' · cara a cara</div>' +
+    '<div class="ti">Te ponen el micro</div>' +
+    '<div class="sub">' + esc(o.rival.nombre) + ' está sentado al lado</div></div>' +
+    '<div class="barra"></div><div class="cuerpo">' +
+    '<div class="fondo">“”</div><p>' + esc(q.p) + '</p>' +
+    (soplo ? '<div class="mg-aviso" style="background:rgba(79,201,138,.14);' +
+      'border-color:rgba(79,201,138,.3);color:#6ddba4">Tu asesor te ha dicho qué contestar.</div>' : '') +
+    '</div></div>' +
+    '<div class="mg-dos col" style="margin-top:4px">' + q.o.map(x =>
+      '<button data-pr="' + x.k + '"><b>' + esc(x.et) + '</b>' +
+      (soplo && x.k === mejor.k ? '<span style="color:#6ddba4">La buena, según él.</span>' : '') +
+      '</button>').join("") + '</div>';
+  cableaSalir();
+
+  document.querySelectorAll("[data-pr]").forEach(b => b.onclick = async () => {
+    document.querySelectorAll("[data-pr]").forEach(x => x.disabled = true);
+    const x = q.o.find(y => y.k === b.dataset.pr);
+    const cam = {
+      cache: Math.max(0, (car.cache || 0) + x.cache),
+      rel_promotor: Math.max(0, Math.min(100, (car.rel_promotor || 50) + x.prom)),
+      rel_publico: Math.max(0, Math.min(100, (car.rel_publico || 50) + x.pub)),
+      prensa: null,
+    };
+    // Picarlo tiene precio: viene a por ti, y eso se nota en el cage.
+    if (x.pica > 0) cam.pica = x.pica;
+    await sb.from("mgr_carreras").update(cam).eq("id", car.id);
+    Object.assign(car, cam);
+    S.aviso = x.pica >= 3
+      ? "Se ha levantado de la silla. El sábado viene a matarte."
+      : x.cache >= 7 ? "Mañana sales en todas partes."
+      : "Rueda de prensa tranquila. Al promotor le ha gustado.";
+    S.tab = "semana"; await cargar(); pinta();
+  });
+}
+
+// =====================================================================
+//  LA RETIRADA
+//  Lo que queda cuando se acaba. No es una pantalla de Game Over: es el
+//  resumen de una vida, y lo que le dejas al siguiente.
+// =====================================================================
+async function pantallaRetiro(p, car, gim, motivo) {
+  const c = contenedor();
+  const { data: todas } = await sb.from("mgr_peleas").select("*").eq("carrera_id", car.id);
+  const peleas = ordenaPeleas(todas || []);
+  const v = peleas.filter(x => x.gane).length, d = peleas.length - v;
+  const kos = peleas.filter(x => x.gane && x.metodo !== "Decision").length;
+  const L = legadoDe(car);
+  const ganado = peleas.reduce((a, x) => a + (x.bolsa || 0), 0);
+
+  // lo que se queda el gimnasio para el siguiente
+  const hereda = [];
+  if ((gim.nivel_equipo || 0) > 0) hereda.push("el equipo nivel " + gim.nivel_equipo);
+  if ((gim.nivel_gimnasio || 0) > 0) hereda.push("el gimnasio nivel " + gim.nivel_gimnasio);
+  if ((gim.nivel_instalaciones || 0) > 0) hereda.push("las instalaciones nivel " + gim.nivel_instalaciones);
+  if ((gim.dinero || 0) > 0) hereda.push((gim.dinero | 0) + " € en caja");
+
+  c.innerHTML = cabecera("Se acabó") +
+    '<div class="mg-tj mg-ent" style="--cu:var(--amb,#e3a857)">' +
+    '<div class="cab"><div class="k">' + añoDe(car) + ' · ' + edadDe(p, car) + ' años</div>' +
+    '<div class="ti">' + esc(motivo.t) + '</div>' +
+    '<div class="sub">' + esc(p.nombre) + ' se retira</div></div>' +
+    '<div class="barra"></div><div class="cuerpo">' +
+    '<div class="fondo">FIN</div>' +
+    '<p>' + esc(motivo.x) + '</p>' +
+    '<div class="mg-cifras">' +
+      caja(peleas.length, "peleas", "") + caja(v, "ganadas", "si") +
+      caja(kos, "por KO", kos ? "si" : "") + caja(d, "perdidas", d ? "no" : "") + '</div>' +
+    '<div class="mg-cifras">' +
+      caja(ESCALERA[car.escalon][0], "llegó a", "azul") +
+      caja(L.et, "para la gente", "si") +
+      caja((ganado | 0) + " €", "ganó en total", "amb") + '</div>' +
+    (car.sobre === "pillado"
+      ? '<div class="mg-aviso" style="margin-top:10px">Su récord lleva un asterisco. Eso no se borra.</div>'
+      : '') +
+    '</div></div>' +
+    (hereda.length
+      ? '<div class="mg-tj mg-ent" style="--cu:var(--grn,#4fc98a);animation-delay:.1s">' +
+        '<div class="cab"><div class="k">Lo que deja</div>' +
+        '<div class="ti">El siguiente no empieza de cero</div></div>' +
+        '<div class="barra"></div><div class="cuerpo"><p>Se queda ' + esc(hereda.join(", ")) +
+        '. El que venga detrás entrena donde él entrenó.</p></div></div>'
+      : '') +
+    (peleas.length
+      ? '<div class="mgr-rd" style="text-align:left;margin:16px 0 8px 2px">SU CARRERA, AÑO POR AÑO</div>' +
+        pintaTrayectoria(peleas, p)
+      : '') +
+    '<button class="mg-gordo brilla" id="mgNuevo" style="margin-top:18px">Empezar con otro peleador</button>';
+
+  cableaSalir();
+  $("#mgNuevo").onclick = async () => {
+    await sb.from("mgr_carreras").update({ retirado: true, motivo_retiro: motivo.k }).eq("id", car.id);
+    S.nuevo = null; S.vista = null;
+    await cargar(); pinta();
+  };
+}
+
+// La carrera como una tabla de años. Es lo que hace que una carrera
+// larga se sienta larga.
+function pintaTrayectoria(peleas, p) {
+  const años = {};
+  for (const x of peleas) {
+    const a = AÑO_CERO + Math.floor((Math.max(1, x.semana || 1) - 1) / SEMANAS_AÑO);
+    (años[a] = años[a] || { v: 0, d: 0, ko: 0, edad: x.edad }).edad = x.edad || años[a].edad;
+    if (x.gane) { años[a].v++; if (x.metodo !== "Decision") años[a].ko++; } else años[a].d++;
+  }
+  const claves = Object.keys(años).sort();
+  if (!claves.length) return "";
+  return '<div class="mgr-hist">' + claves.map(a => {
+    const y = años[a];
+    return '<div class="f' + (y.d > y.v ? " perdida" : "") + '">' +
+      '<span class="r">' + (y.edad || "—") + '</span>' +
+      '<span class="n">' + a + '</span>' +
+      '<span class="c">' + y.v + '-' + y.d + (y.ko ? " · " + y.ko + " KO" : "") + '</span></div>';
+  }).join("") + '</div>';
+}
+
+// Al cumplir años, si el cuerpo ha dicho algo, se dice en voz alta.
+function pintaCumple(cumple, p) {
+  if (!cumple) return "";
+  if (!cumple.baja) {
+    return '<div class="mg-tj mg-ent" style="--cu:var(--acc)">' +
+      '<div class="cab"><div class="k">Un año más</div>' +
+      '<div class="ti">' + cumple.edad + ' años</div></div><div class="barra"></div>' +
+      '<div class="cuerpo"><p>Todavía ni lo nota.</p></div></div>';
+  }
+  const lista = Object.entries(cumple.baja).map(([k, v]) =>
+    '<span class="mg-cro no">' + (v - (cumple.antes[k] || v)) + ' <i>' +
+    (ATRIB_NOM[k] || k) + '</i></span>').join("");
+  return '<div class="mg-tj mg-ent" style="--cu:var(--red,#e8705f)">' +
+    '<div class="cab"><div class="k">Un año más</div>' +
+    '<div class="ti">' + cumple.edad + ' años</div>' +
+    '<div class="sub">El cuerpo pasa factura</div></div><div class="barra"></div>' +
+    '<div class="cuerpo"><p>Este año se le ha ido algo, y no vuelve. ' +
+    'La técnica aguanta; lo que corre, no.</p>' +
+    '<span class="mg-cromos">' + lista + '</span></div></div>';
+}
+
+// =====================================================================
+//  QUIÉN ES
+//  De dónde viene, cuánto mide y cuánto alcanza. La nacionalidad NO toca
+//  los atributos: es quién es, no lo que vale. Lo que sí pesa en el cage
+//  es el alcance: el largo pelea de lejos, el corto entra por debajo.
+// =====================================================================
+const PAISES = [
+  "España", "Argentina", "Brasil", "México", "Colombia", "Chile", "Perú",
+  "Venezuela", "Uruguay", "Portugal", "Francia", "Italia", "Marruecos",
+  "Rusia", "Daguestán", "Georgia", "Polonia", "Irlanda", "Inglaterra",
+  "Estados Unidos", "Nigeria", "Camerún", "Japón", "Corea del Sur",
+  "Tailandia", "Kazajistán", "Suecia", "Rumanía", "Cuba", "Ecuador",
+];
+
+// Altura típica de cada categoría, en cm. Te deja moverte alrededor.
+const ALTURA_BASE = { Mosca: 166, Pluma: 172, Ligero: 177, Wélter: 182, Medio: 186, Pesado: 191 };
+
+const BRAZOS = [
+  ["cortos", -6, "Compacto, de brazos recogidos."],
+  ["normales", 0, "Proporcionado, sin nada que destaque."],
+  ["largos", 7, "Desgarbado, con los brazos muy largos para su talla."],
+];
+
+// Las medidas se dicen porque son parte de quién es cada uno, no porque
+// cambien nada. La altura es del peleador, como su nombre o su país: no
+// le suma ni le resta, igual que la nacionalidad.
+function diceAlcance(p, rival) {
+  const mi = p.altura || p.alcance;
+  const su = rival && (rival.altura || rival.alcance);
+  if (!mi || !su) return "";
+  return "Tú " + mi + " cm. Él " + su + " cm.";
 }
 
 // =====================================================================
@@ -1680,19 +2695,16 @@ function pintaInforme(o) {
       (libres < 1 ? " disabled" : "") + '>' + COSTE_ESTUDIO[n] + '</button>' +
       '<div class="mgr-nota">' + (libres < 1
         ? 'No te quedan días esta semana. Lo que no estudies, no lo sabes.'
-        : 'Te cuesta un día de los ' + libres + ' que te quedan. No cansa: ocupa.') +
+        : 'Puedes verlas antes del pesaje. No te cuesta puesta a punto.') +
       '</div>';
   }
   return h;
 }
 
 // Los días de esta semana que todavía no has gastado en nada.
-function diasLibres(car) {
-  const plan = planDe(car || {});
-  let n = 0;
-  for (let i = 0; i < 7; i++) if (!plan[i]) n++;
-  return n;
-}
+// Ya no hay presupuesto de días: el campamento se mide en semanas y la
+// semana de la pelea es toda para la pelea. Ver cintas aquí es gratis.
+function diasLibres(car) { return 7; }
 
 // ---- el regateo: una vez por pelea, y puede salir mal
 const chanceRegateo = car =>
@@ -1700,8 +2712,10 @@ const chanceRegateo = car =>
 
 function pintaRegateo(o, car) {
   let h = '<div class="mgr-rd" style="text-align:left;margin:16px 0 8px 2px">LA BOLSA</div>';
-  h += '<div class="box"><div class="mgr-at"><div class="l"><b>' + o.bolsa +
-    ' €</b><span>es lo que te ofrecen</span></div></div>';
+  h += '<div class="box"><div class="mgr-at"><div class="l"><b>' + diceBolsa(o.bolsa) +
+    '</b><span>' + ((o.bolsa || 0) <= 1
+      ? 'en amateur no se cobra: esto es por el récord'
+      : 'es lo que te ofrecen') + '</span></div></div>';
   if (o.regateo === "ganado") {
     h += '<div class="cu2" style="margin-top:8px;color:var(--grn,#3ddc84)">Le sacaste más. ' +
       'No lo vuelvas a intentar con esta.</div>';
@@ -1739,7 +2753,8 @@ function pintaCareo(o) {
     'Lo que hagas ahí lo lleva él al cage.</div>';
   for (const [k, C] of Object.entries(CAREOS)) {
     h += '<button class="mgr-opc" data-careo="' + k + '"><b>' + C.et + '</b>' +
-      '<span>' + esc(C.d) + '</span></button>';
+      '<span>' + esc(C.d) + '</span>' +
+      cromos({ cache: C.cache, rel_promotor: C.rel, rival: C.rival }) + '</button>';
   }
   return h + '</div>';
 }
@@ -1748,7 +2763,8 @@ function pantallaSemana(o, car, p) {
   const c = contenedor();
   o._car = car;            // para contar los días que te quedan
   c.innerHTML = cabecera("La semana de la pelea") +
-    '<div class="mgr-nota" style="margin:0 0 14px">Nada de esto cansa. Verle pelear sí te ocupa un día.</div>' +
+    '<div class="mgr-nota" style="margin:0 0 14px">Es la semana de la pelea. ' +
+    'Nada de lo de aquí te baja la puesta a punto: lo que la baja es el sábado.</div>' +
     pintaInforme(o) + pintaRegateo(o, car) + pintaCareo(o) +
     '<div class="mgr-rd" style="text-align:left;margin:16px 0 8px 2px">LO QUE TE JUEGAS</div>' +
     '<div class="box">' + pintaJuegas(car).replace('style="margin-top:10px"', '') + '</div>' +
@@ -1827,7 +2843,8 @@ function pantallaSemana(o, car, p) {
 function pantallaCorte(oferta, car, p) {
   const c = contenedor();
   const lim = CAT_LIM(oferta.categoria);
-  const maxCorte = Math.max(0, Math.round(Number(p.peso_natural) - lim));
+  const pesoNat = Number(p.peso_natural) || Number(p.peso) || lim;
+  const maxCorte = Math.max(0, Math.round(pesoNat - lim));
   let kg = Math.min(maxCorte, 2);
 
   const pinta2 = () => {
@@ -1837,7 +2854,7 @@ function pantallaCorte(oferta, car, p) {
     if (riesgo >= 20) aviso = '<div class="err" style="margin-top:10px">Riesgo alto de no dar el peso. Si fallas, pierdes un tercio de la bolsa y entras hecho polvo.</div>';
     else if (riesgo >= 8) aviso = '<div class="mgr-nota" style="color:var(--amb,#f59e0b)">Hay riesgo de no dar el peso.</div>';
     $("#mgCorteBox").innerHTML =
-      '<div class="mgr-at"><div class="l"><b>Bajas</b><span>de ' + p.peso_natural + ' kg</span>' +
+      '<div class="mgr-at"><div class="l"><b>Bajas</b><span>de ' + pesoNat + ' kg</span>' +
       '<i>' + kg + ' kg</i></div>' +
       '<input type="range" id="mgKg" min="0" max="' + maxCorte + '" value="' + kg + '"></div>' +
       '<div style="display:flex;flex-wrap:wrap;gap:6px;margin:8px 0">' +
@@ -1855,10 +2872,13 @@ function pantallaCorte(oferta, car, p) {
   const opciones = Object.entries(PLANES_ESQ).map(([k, P]) =>
     '<button class="mgr-opc' + (plan === k ? " sel" : "") + '" data-plan="' + k + '">' +
     '<b>' + P.et + (sabeFlojo && P.bate === kFlojo ? ' · lo que dijo tu esquina' : '') + '</b>' +
-    '<span>' + esc(P.d) + '</span></button>').join("");
+    '<span>' + esc(P.d) + '</span>' + cromos({ at: P.m }) + '</button>').join("");
 
   c.innerHTML = cabecera("El pesaje") +
     '<div class="box" style="margin-bottom:12px">' + fichaRival(oferta.rival) + '</div>' +
+    (diceAlcance(p, oferta.rival)
+      ? '<div class="mgr-nota" style="margin:-6px 0 12px">' + esc(diceAlcance(p, oferta.rival)) + '</div>'
+      : '') +
     '<div class="mgr-rd" style="text-align:left;margin:0 0 8px 2px">EL PLAN</div>' +
     '<div class="box" style="margin-bottom:12px">' +
     '<div class="cu2">' + (sabeFlojo
@@ -1867,7 +2887,7 @@ function pantallaCorte(oferta, car, p) {
     opciones + '</div>' +
     '<div class="box"><div id="mgCorteBox"></div>' +
     '<button class="btn" id="mgPelear" style="margin-top:14px">Al cage' +
-    rayo(ENERGIA.pelear, true) + '</button>' +
+    rayo(CUESTA_PELEAR, true) + '</button>' +
     pintaJuegas(car) +
     '<div class="mgr-nota" id="mgSinPlan">Tu esquina no sale al cage sin un plan.</div>' +
     '<button class="mgr-volver" id="mgAtras" style="width:100%;margin-top:9px;padding:10px">Pensármelo</button>' +
@@ -1899,6 +2919,14 @@ function arrancaPelea(oferta, car, p, kg) {
                           oferta.rival, oferta.plan_esquina);
   const mio = { ...plan.mio, nombre: p.nombre, estilo: Number(p.estilo) };
   const suyo = { ...plan.suyo, nombre: oferta.rival.nombre };
+  // Si lo picaste en la rueda de prensa, viene a por ti: pega más y
+  // se guarda menos. Las dos cosas, que para eso lo picaste.
+  const pica = car.pica || 0;
+  if (pica > 0) {
+    suyo.pegada = Math.min(99, (suyo.pegada || 50) + pica * 3);
+    suyo.estilo = Math.max(0, Math.min(1, (suyo.estilo == null ? 0.5 : suyo.estilo) + pica * 0.07));
+    suyo.menton = Math.max(20, (suyo.menton || 50) - pica * 2);
+  }
   S.pelea = {
     oferta, car, p, kg, dioPeso, mio, suyo,
     motor: new Pelea(mio, suyo, oferta.asaltos),
@@ -2061,25 +3089,80 @@ function pintaDecide(F) {
 
   if (F.fase === "momento") {
     const mo = F.momento;
+    const soyA0 = ladoYo(F);
+    const yo0 = soyA0 ? m.a : m.b, el0 = soyA0 ? m.b : m.a;
     $("#mgRd").textContent = "AHORA DECIDES TÚ";
     $("#mgRd").classList.add("alerta");
-    caja.innerHTML = '<div class="mgr-momento"><h4>' + esc(mo.titulo) + '</h4>' +
-      mo.opciones.map(o =>
-        '<button class="mgr-esq" data-mom="' + o.k + '"><b>' + esc(o.et) +
-        '<small>' + esc(o.dice) + '</small></b></button>').join("") + '</div>';
+
+    // El chivato: lo que le ves al rival justo antes de elegir. Es lo que
+    // hace que la decisión sea tuya y no una moneda al aire.
+    const gastado = el0.stam <= 45, roto = el0.dano / el0.umbral() >= 0.52;
+    const chiv = mo.tipo === "entrada"
+      ? (gastado ? { cls: "baja", t: "Entra sin piernas. Llega muerto." }
+                 : { cls: "alta", t: "Entra con todo. Viene lanzado." })
+      : mo.tipo === "tocado"
+        ? (gastado ? { cls: "baja", t: "Ha bajado las manos y no se tiene." }
+                   : { cls: "alta", t: "Tocado, pero todavía se cubre." })
+        : (roto ? { cls: "baja", t: "Aprieta, pero le queda poco." }
+                : { cls: "alta", t: "La tiene bien puesta. Esto va en serio." });
+
+    // La jaula: tú abajo, él arriba, y la decisión delante. Es el momento
+    // que se juega, no un texto que se lee.
+    caja.innerHTML =
+      '<div class="mg-jaula" id="mgJau">' +
+        '<div class="mg-flash" id="mgFlash"></div>' +
+        '<div class="mg-el" id="mgEl">' + esc(iniciales(el0.p.nombre)) + '</div>' +
+        '<div class="mg-yo" id="mgYo">' + esc(iniciales(yo0.p.nombre)) + '</div>' +
+        '<div class="mg-guardia ' + chiv.cls + '">' + esc(chiv.t) + '</div>' +
+      '</div>' +
+      '<div class="mgr-rd" style="text-align:left;margin:2px 0 7px 2px">' +
+        esc(mo.titulo.toUpperCase()) + '</div>' +
+      '<div class="mg-dos' + (mo.opciones.length > 2 ? " col" : "") + '">' + mo.opciones.map(o =>
+        '<button data-mom="' + o.k + '"><b>' + esc(o.et) + '</b>' +
+        '<span>' + esc(o.dice) + '</span></button>').join("") + '</div>';
+
     caja.querySelectorAll("[data-mom]").forEach(b => b.onclick = () => {
-      caja.innerHTML = "";
-      $("#mgRd").classList.remove("alerta");
-      $("#mgRd").textContent = "ASALTO " + m.asalto;
+      caja.querySelectorAll("[data-mom]").forEach(x => x.disabled = true);
+      const danoAntes = el0.dano;
       const r = m.pasoConRespuesta(b.dataset.mom);
-      vuelca(F);
-      if (r && r.fin) return acaba(F);
-      if (r && r.finAsalto) {
-        if (m.fin) return acaba(F);
-        F.resumen = r.finAsalto; F.fase = "esquina"; return pintaDecide(F);
+      const pego = el0.dano - danoAntes;       // ¿le hice daño de verdad?
+      const cayo = !!(r && r.fin);
+
+      // el golpe se ve: lanzas, flash, él retrocede o cae
+      const jau = $("#mgJau"), yo = $("#mgYo"), el = $("#mgEl"), fl = $("#mgFlash");
+      if (yo) yo.classList.add("lanza");
+      if (pego >= 1) {
+        if (fl) { fl.style.background = cayo
+          ? "radial-gradient(circle at 50% 30%,rgba(232,112,95,.75),transparent 70%)"
+          : "radial-gradient(circle at 50% 30%,rgba(255,255,255,.5),transparent 70%)";
+          fl.classList.add("on"); }
+        if (jau) jau.classList.add("sacude");
+        if (el) el.classList.add(cayo ? "caido" : "tocado");
+        if (jau) {
+          const f = document.createElement("div");
+          f.className = "mg-flota"; f.textContent = "+" + Math.round(pego);
+          jau.appendChild(f); setTimeout(() => f.remove(), 1100);
+          const a = document.createElement("div");
+          a.className = "mg-aro"; jau.appendChild(a);
+          setTimeout(() => a.remove(), 700);
+        }
       }
-      F.fase = "asalto";
-      S.timer = setTimeout(() => corre(F), RITMO);
+
+      // y después de verlo, la pelea sigue
+      setTimeout(() => {
+        if (!$("#mgDecide")) return;
+        caja.innerHTML = "";
+        $("#mgRd").classList.remove("alerta");
+        $("#mgRd").textContent = "ASALTO " + m.asalto;
+        vuelca(F);
+        if (cayo) return acaba(F);
+        if (r && r.finAsalto) {
+          if (m.fin) return acaba(F);
+          F.resumen = r.finAsalto; F.fase = "esquina"; return pintaDecide(F);
+        }
+        F.fase = "asalto";
+        S.timer = setTimeout(() => corre(F), RITMO);
+      }, pego >= 1 ? 1150 : 480);
     });
     return;
   }
@@ -2229,7 +3312,7 @@ function pintaBandeja(p, car, msgs, patros, energia) {
       '"></i></div></div>' +
       '<div class="cu2">' + dice + '</div>' +
       '<div class="acc"><button class="btn mini" data-rel="' + col + '"' +
-      (energia < ENERGIA.relacion || v >= 100 ? " disabled" : "") +
+      (v >= 100 ? " disabled" : "") +
       '>Dedicarle un rato</button></div></div>';
   }
   // la afición no se cuida con ratos: se gana peleando
@@ -2262,6 +3345,25 @@ function pintaBandeja(p, car, msgs, patros, energia) {
 }
 
 function cableaBandeja(p, car, msgs) {
+  // las salidas del suceso abierto
+  document.querySelectorAll("[data-suc]").forEach(b => b.onclick = async () => {
+    const fila = S.suceso; if (!fila) return;
+    const S_ = sucesoPor(fila.clave); if (!S_) return;
+    document.querySelectorAll("[data-suc]").forEach(x => x.disabled = true);
+    const i = Number(b.dataset.suc);
+    const dicho = await aplicaEfecto(S_.ops[i].ef || {}, car, p);
+    await sb.from("mgr_sucesos").update({ estado: "resuelto", elegida: i }).eq("id", fila.id);
+    await escribe(car.id,
+      S_.de === "entrenador" ? entrenadorDe(p)
+        : S_.de === "promotor" ? PROMOTORES[car.escalon].n
+        : S_.de === "marca" ? "Una marca" : "Tu semana",
+      S_.de === "nadie" ? "sistema" : S_.de,
+      S_.t, S_.ops[i].et + ". " + dicho);
+    S.suceso = null;
+    await cargar();
+    pinta();
+  });
+
   const c = contenedor();
 
   const b = c.querySelector("[data-firma]");
@@ -2280,7 +3382,7 @@ function cableaBandeja(p, car, msgs) {
   c.querySelectorAll("[data-rel]").forEach(x => x.onclick = async () => {
     c.querySelectorAll("button").forEach(y => y.disabled = true);
     const col = x.dataset.rel;
-    const queda = (await sb.rpc("mgr_gastar", { p_carrera: car.id, p_cuanto: ENERGIA.relacion })).data;
+    const queda = 1;   // hablar con la gente no cuesta puesta a punto
     if (queda === -1) { S.aviso = "No te queda energía."; await cargar(); return pinta(); }
     const v = Math.min(100, (car[col] == null ? 50 : car[col]) + 8 + Math.floor(Math.random() * 7));
     await sb.from("mgr_carreras").update({ [col]: v }).eq("id", car.id);
@@ -2368,7 +3470,7 @@ function pintaCampamento(p, car, gim, hechas) {
     const rg = Math.round(100 * riesgoLesion(k, nivelIns));
     h += '<div class="box" style="margin-bottom:10px">' +
       '<div style="display:flex;align-items:baseline;gap:8px;margin-bottom:3px">' +
-      '<b style="font-size:15px">' + S_.et + '</b>' + rayo(ENERGIA.sesion) +
+      '<b style="font-size:15px">' + S_.et + '</b>' + rayo(14) +
       '<span style="flex:1"></span>' +
       (rg ? '<span class="mgr-pill" style="color:var(--amb,#f59e0b)">' + rg + '% lesión</span>' : '') +
       '</div><div class="mgr-nota" style="margin-bottom:9px">' + S_.dice +
@@ -2394,7 +3496,8 @@ function cableaCampamento(p, car, gim, hechas) {
     if (car.tocado) pr = Math.ceil(pr / 2);
     const lesion = Math.random() < riesgoLesion(tipo, gim.nivel_instalaciones || 0);
 
-    const queda = (await sb.rpc("mgr_gastar", { p_carrera: car.id, p_cuanto: ENERGIA.sesion })).data;
+    const queda = (car.forma == null ? 100 : car.forma) - 14;
+    if (queda >= 0) await sb.from("mgr_carreras").update({ forma: queda }).eq("id", car.id);
     if (queda === -1) {
       S.aviso = "No te queda energía para entrenar hoy.";
       await cargar(); pinta(); return;
@@ -2464,6 +3567,38 @@ function pintaGimnasio(p, car, gim) {
               car.plus_prox ? "Ya lo tienes contratado para la próxima." : C.sparring.dice,
               car.plus_prox ? '<span class="mgr-pill">contratado</span>'
                 : btnPrecio('data-con="sparring"', C.sparring.precio, dinero >= C.sparring.precio));
+  }
+  if (car.firmada) {
+    h += filaTienda(C.asesor.et,
+              car.prensa === "asesor" ? "Ya lo tienes para esta rueda de prensa." : C.asesor.dice,
+              car.prensa === "asesor" ? '<span class="mgr-pill">contratado</span>'
+                : btnPrecio('data-con="asesor"', C.asesor.precio, dinero >= C.asesor.precio));
+  }
+  h += filaTienda(C.altura.et, C.altura.dice,
+            btnPrecio('data-con="altura"', C.altura.precio, dinero >= C.altura.precio));
+
+  // ---------------- Los caprichos: no dan un punto, dan caché
+  h += '<div style="height:14px"></div>' +
+       titulo("Caprichos", "No le hacen mejor peleador. Le hacen más grande");
+  for (const [k, It] of Object.entries(CAPRICHOS)) {
+    const tiene = ((car.caprichos || []) || []).includes(k);
+    h += filaTienda(esc(It.et) + (tiene ? ' <span class="mgr-pill">suyo</span>' : ''),
+              esc(It.dice) + ' · <i style="color:var(--amb,#e3a857)">+' + It.cache + ' de caché</i>',
+              tiene ? '' : btnPrecio('data-cap="' + k + '"', It.precio, dinero >= It.precio));
+  }
+
+  // ---------------- La gente que le rodea
+  h += '<div style="height:14px"></div>' +
+       titulo("Su gente", "Se contrata una vez y ya no se va");
+  for (const [k, It] of Object.entries(STAFF)) {
+    const tiene = !!car["st_" + k];
+    if (k === "cirugia" && !(car.secuelas > 0)) continue;   // no hay nada que arreglar
+    const puede = dinero >= It.precio;
+    h += filaTienda(
+      esc(It.et) + (tiene && k !== "cirugia" ? ' <span class="mgr-pill">contratado</span>' : ''),
+      esc(It.dice) + ' · <i style="color:var(--tx3)">' + esc(It.nota) + '</i>',
+      (tiene && k !== "cirugia") ? ''
+        : btnPrecio('data-st="' + k + '"', It.precio, puede));
   }
 
   // ---------------- ESTANTE 2: el equipo del peleador
@@ -2536,13 +3671,41 @@ function cableaGimnasio(p, car, gim) {
     if (k === "fisio") return paga(pr, null, { tocado: false }, "Como nuevo.");
     if (k === "sparring") return paga(pr, null, { plus_prox: 4 },
       "Sparring contratado. Entras un poco más fino a la próxima.");
-    // energía: la recarga la hace el servidor
-    c.querySelectorAll("button").forEach(x => x.disabled = true);
-    await sb.from("mgr_gimnasio").update({ dinero: dinero - pr }).eq("usuario_id", S.uid);
-    await sb.rpc("mgr_recargar", { p_carrera: car.id, p_cuanto: 40 });
-    S.aviso = "Recuperas 40 de energía.";
-    await cargar();
-    pinta();
+    if (k === "asesor") return paga(pr, null, { prensa: "asesor" },
+      "Asesor contratado. En la rueda de prensa te sopla la buena.");
+    if (k === "altura") return paga(pr, null,
+      { forma: Math.min(100, (car.forma == null ? 100 : car.forma) + 25),
+        estado: car.estado === "tocado" ? "entero" : car.estado },
+      "Dos semanas en altura. Vuelve enchufado.");
+    // bebida: puesta a punto, +40
+    return paga(pr, null,
+      { forma: Math.min(100, (car.forma == null ? 100 : car.forma) + 40) },
+      "Recuperas 40 de puesta a punto.");
+  });
+
+  // ---- su gente: se contrata una vez y cambia los sistemas
+  c.querySelectorAll("[data-st]").forEach(b => b.onclick = async () => {
+    const k = b.dataset.st, It = STAFF[k];
+    if (k === "cirugia") {
+      // devuelve dos puntos de lo que se llevó una lesión, al atributo más tocado
+      const at = ATRIB.map(([a]) => a).sort((x, y) => (p[x] || 50) - (p[y] || 50))[0];
+      c.querySelectorAll("button").forEach(x => x.disabled = true);
+      await sb.from("mgr_peleadores")
+        .update({ [at]: Math.min(TOPE_ATRIB, (p[at] || 50) + 2) }).eq("id", p.id);
+      return paga(It.precio, null, { secuelas: Math.max(0, (car.secuelas || 0) - 1) },
+        "Operado. Recupera 2 de " + ((ATRIB.find(z => z[0] === at) || [, at])[1]) + ".");
+    }
+    paga(It.precio, null, { ["st_" + k]: true }, It.et + " contratado. " + It.nota + ".");
+  });
+
+  // ---- caprichos: solo caché, y por eso valen lo que valen
+  c.querySelectorAll("[data-cap]").forEach(b => b.onclick = () => {
+    const k = b.dataset.cap, It = CAPRICHOS[k];
+    const tiene = (car.caprichos || []).slice();
+    tiene.push(k);
+    paga(It.precio, null,
+      { caprichos: tiene, cache: (car.cache || 0) + It.cache },
+      It.et + ". No le hace mejor, pero ahora le miran.");
   });
 
   // ---- equipo del peleador
@@ -2581,6 +3744,452 @@ function cableaGimnasio(p, car, gim) {
   });
 }
 
+
+
+// =====================================================================
+//  LOS SUCESOS
+//  Cosas que pasan sin que las busques y que te obligan a elegir. No son
+//  avisos: cada una tiene dos o tres salidas y todas cuestan algo. Un
+//  suceso que no te hace decidir nada es una notificación, y de esas ya
+//  hay bastantes en el mundo.
+//
+//  cuando: "pelea" (solo con pelea firmada) · "campa" (solo sin ella) · "lo que sea"
+//  ef: dinero, energia, cache, rel_entrenador, rel_promotor, tocado,
+//      at (sube o baja un atributo), bolsa (multiplica la bolsa firmada),
+//      rival (sube o baja al rival que te toca)
+// =====================================================================
+const SUCESOS = [
+  // ---- el sobre. Es el arco largo: te lo ofrecen, lo coges, y vive
+  //      contigo hasta que un día te llaman al control antidopaje.
+  { k: "sobre_ofrecen", cuando: "campa", peso: 2, de: "desconocido", t: "Un sobre",
+    x: "Un tío que no conoces se te acerca al salir del gimnasio. Dice que tiene algo que te sube el cardio y no sale en los controles. Que lo usa medio cartel.",
+    ops: [
+      { et: "Cogerlo", d: "Nadie se entera y subo.", av: "Esto no se deshace. Si te pillan, te pillan para siempre.", ef: { sobre: "tomando", cardio: 7, pegada: 4 } },
+      { et: "Ni hablar", d: "Mi récord es mío.", ef: { rel_entrenador: 6 } },
+    ] },
+  { k: "sobre_control", cuando: "pelea", peso: 4, de: "comision", t: "Control antidopaje",
+    pide: c => c.sobre === "tomando", t2: "Te han llamado al control",
+    x: "Sorteo aleatorio, dicen. Te toca a ti. Tienes veinte minutos para presentarte.",
+    ops: [
+      { et: "Ir", d: "No queda otra.", av: "Llevas semanas tomándolo. Esto puede salir muy mal.", ef: { sobre: "ruleta" } },
+      { et: "Decir que estás lesionado", d: "Me retiro de la pelea y ya está.", av: "Retirarte del control es como dar positivo, pero sin prueba.", ef: { sobre: "limpio", rel_promotor: -18, rel_publico: -12, cache: -25 } },
+    ] },
+  { k: "sobre_pillado", cuando: "pelea", peso: 5, de: "comision", t: "Positivo",
+    pide: c => c.sobre === "pillado",
+    x: "Ha dado positivo. Seis meses fuera y la victoria pasa a sin resultado. Esto va a salir en todas partes.",
+    ops: [
+      { et: "Dar la cara", d: "Decir que fui yo y tragar.", ef: { rel_publico: -14, cache: -30, rel_entrenador: -10 } },
+      { et: "Decir que fue un suplemento", d: "Que nadie me avisó.", av: "No se lo va a creer nadie, y encima quedas de cobarde.", ef: { rel_publico: -26, cache: -18 } },
+    ] },
+
+  // ---- la cabeza. No todo pasa en el gimnasio.
+  { k: "no_duerme", cuando: "campa", peso: 3, de: "entrenador", t: "No duermes",
+    x: "Llevas tres noches dando vueltas. Te lo ha notado en el sparring: llegas tarde a todo.",
+    ops: [
+      { et: "Parar dos días", d: "Dormir y volver.", ef: { energia: 14, prep: -1 } },
+      { et: "Seguir", d: "Ya dormiré cuando gane.", av: "Entrenar sin dormir es como no entrenar, pero rompiéndote.", ef: { energia: -16 } },
+      { et: "Hablarlo con alguien", d: "Igual es otra cosa.", ef: { rel_entrenador: 10, energia: 8 } },
+    ] },
+  { k: "el_crio", cuando: "campa", peso: 3, de: "familia", t: "El crío del barrio",
+    x: "Un chaval de catorce años te espera a la puerta del gimnasio. Dice que quiere entrenar contigo y que no tiene para la cuota.",
+    ops: [
+      { et: "Pagarle el año", d: "A mí también me lo pagaron.", ef: { dinero: -200, rel_publico: 10, legado: 4 } },
+      { et: "Entrenarlo tú", d: "Los martes, gratis.", av: "Una hora que no entrenas tú.", ef: { energia: -8, rel_publico: 14, legado: 6 } },
+      { et: "Decirle que vuelva", d: "Ahora no puedo.", ef: {} },
+    ] },
+  { k: "la_tele", cuando: "campa", peso: 2, de: "prensa", t: "Un programa de televisión",
+    pide: c => (c.cache || 0) >= 40,
+    x: "Te quieren en un programa de los de la tarde. Pagan bien y lo ve mucha gente. Y van a preguntarte cosas que no son de pelear.",
+    ops: [
+      { et: "Ir", d: "Hay que salir.", ef: { dinero: 350, cache: 18, energia: -10 } },
+      { et: "No ir", d: "Estoy en campamento.", ef: { rel_entrenador: 6 } },
+    ] },
+  { k: "viejo_amigo", cuando: "campa", peso: 2, de: "amigo", t: "Uno del gimnasio de antes",
+    x: "Se ha enterado de que peleas y te pide entradas para él y para cinco más. No te ha llamado en cuatro años.",
+    ops: [
+      { et: "Dárselas", d: "Son del barrio.", ef: { dinero: -150, rel_publico: 6 } },
+      { et: "Dos y ya", d: "Más no.", ef: { dinero: -50 } },
+      { et: "Decirle que no", d: "Cuatro años.", ef: { rel_publico: -4 } },
+    ] },
+  { k: "cuerpo_pide", cuando: "campa", peso: 3, de: "medico", t: "El cuerpo avisa",
+    pide: (c, p, e) => e >= 34,
+    x: "Te levantas y tardas media hora en andar bien. No es una lesión. Es la edad.",
+    ops: [
+      { et: "Bajar el ritmo", d: "Entrenar menos y mejor.", ef: { energia: 18, prep: -1 } },
+      { et: "Apretar más", d: "Al cuerpo se le manda.", av: "A tu edad esto no se gana a base de apretar.", ef: { energia: -20 } },
+      { et: "Pensar en cuánto queda", d: "Sentarte a hacer cuentas.", ef: { rel_entrenador: 8 } },
+    ] },
+  // ---- el negocio
+  { k: "rival_caido", cuando: "pelea", peso: 3, de: "promotor", t: "Se ha caído tu rival",
+    x: "A dos días del pesaje. Tengo un chaval que entra en su sitio. Es peor, pero entra. Misma bolsa.",
+    ops: [
+      { et: "Que entre", d: "Es dinero y es una victoria.", ef: { rival: -14, cache: -10 } },
+      { et: "Que lo dejen", d: "No me juego el récord contra un don nadie.", av: "Paco contaba con esa noche. Se la vas a estropear.", ef: { rel_promotor: -12, dinero: 0 } },
+    ] },
+  { k: "aviso_corto", cuando: "campa", peso: 3, de: "promotor", t: "Dos semanas",
+    x: "Se ha roto uno en un cartel grande. Te quieren a ti. Dos semanas, el doble de bolsa, y es uno bueno.",
+    ops: [
+      { et: "Acepto", d: "Así es como se sube.", av: "Dos semanas es nada. Vas a llegar a medias.", ef: { cache: 45, energia: -25, rel_promotor: 12 } },
+      { et: "No llego", d: "Ir a medias es ir a perder.", ef: { rel_promotor: -8 } },
+    ] },
+  { k: "subir_cat", cuando: "campa", peso: 2, de: "promotor", t: "¿Y si subes de peso?",
+    x: "Arriba se paga el triple y hay menos gente. Pero son más grandes y pegan como mulas.",
+    ops: [
+      { et: "Me lo pienso en serio", d: "El dinero está arriba.", av: "Arriba pegan donde tú no has recibido nunca.", ef: { cache: 18, at: { menton: -2 } } },
+      { et: "Me quedo donde estoy", d: "Aquí sé lo que hago.", ef: { rel_promotor: 4 } },
+    ] },
+  { k: "telonero", cuando: "campa", peso: 2, de: "promotor", t: "Pelea de apertura",
+    x: "No se cobra, pero están los de arriba sentados en primera fila mirando.",
+    ops: [
+      { et: "Voy", d: "Que me vean.", ef: { energia: -28, cache: 30, rel_promotor: 8 } },
+      { et: "Yo gratis no peleo", d: "Mi tiempo vale.", ef: { rel_promotor: -6, cache: -5 } },
+    ] },
+  { k: "otro_promotor", cuando: "campa", peso: 2, de: "nadie", t: "Una llamada de fuera",
+    x: "Otro promotor te ha llamado al móvil. Dice que Paco no te está cuidando y que él sí.",
+    ops: [
+      { et: "Escucharle", d: "Oír no es firmar.", ef: { rel_promotor: -14, cache: 12 } },
+      { et: "Colgar", d: "Con uno me basta.", ef: { rel_promotor: 10 } },
+    ] },
+  { k: "fuera_casa", cuando: "pelea", peso: 2, de: "promotor", t: "Se pelea fuera",
+    x: "Cambio de sede. Hay que coger avión el jueves y pesar el viernes allí.",
+    ops: [
+      { et: "Vamos", d: "Se pelea donde sea.", ef: { energia: -18, dinero: -60 } },
+      { et: "Que paguen el viaje", d: "O voy en coche yo solo.", ef: { rel_promotor: -7, dinero: -15 } },
+    ] },
+
+  // ---- el gimnasio
+  { k: "companero_se_va", cuando: "lo que sea", peso: 2, de: "entrenador", t: "Se va uno del equipo",
+    x: "Mario se va a un gimnasio del centro. Dice que te lleva con él si quieres.",
+    ops: [
+      { et: "Me quedo", d: "Aquí me metieron dentro.", ef: { rel_entrenador: 14 } },
+      { et: "Voy a verlo", d: "Mirar no es irse.", av: "Quique te metió dentro cuando no eras nadie.", ef: { rel_entrenador: -16, at: { tecnica: 2 } } },
+    ] },
+  { k: "entrenador_malo", cuando: "campa", peso: 2, de: "entrenador", t: "Me han ingresado",
+    x: "Nada grave, pero estoy dos semanas fuera. Mi sobrino te puede llevar las sesiones.",
+    ops: [
+      { et: "Que me lleve el sobrino", d: "Algo es algo.", ef: { at: { tecnica: -1 } } },
+      { et: "Te espero", d: "Prefiero parar que entrenar mal.", ef: { rel_entrenador: 18, energia: -0 } },
+    ] },
+  { k: "sparring_duro", cuando: "campa", peso: 3, de: "entrenador", t: "El nuevo te está comiendo",
+    x: "Ha llegado uno de fuera y te está dando en todos los asaltos. Puedes seguir o cambiar de pareja.",
+    ops: [
+      { et: "Sigo con él", d: "Si me come, aprendo.", ef: { at: { tecnica: 2 }, tocado: true } },
+      { et: "Cambio", d: "No voy a llegar roto a la pelea.", ef: { at: { pegada: 1 } } },
+    ] },
+  { k: "cuota", cuando: "lo que sea", peso: 2, de: "entrenador", t: "Sube la cuota",
+    x: "El dueño ha subido el alquiler y lo repartimos. Son treinta más al mes.",
+    ops: [
+      { et: "Pago", d: "Es mi casa.", ef: { dinero: -90 } },
+      { et: "Hablarlo", d: "A ver si hay trato.", ef: { dinero: -40, rel_entrenador: -8 } },
+    ] },
+  { k: "dar_clase", cuando: "campa", peso: 2, de: "entrenador", t: "Échame una mano",
+    x: "Hay cuatro críos nuevos los martes y no doy abasto. Son dos horas.",
+    ops: [
+      { et: "Las doy", d: "Se gana algo y él se acuerda.", ef: { dinero: 70, rel_entrenador: 15, energia: -10 } },
+      { et: "No puedo", d: "Estoy para pelear, no para enseñar.", ef: { rel_entrenador: -9 } },
+    ] },
+  { k: "cambio_estilo", cuando: "campa", peso: 2, de: "entrenador", t: "Quiero cambiarte algo",
+    x: "Llevas media vida peleando igual. Si me dejas, te cambio la guardia tres meses. Vas a ir peor antes de ir mejor.",
+    ops: [
+      { et: "Hazlo", d: "Peor ahora, mejor luego.", ef: { at: { tecnica: 3, pegada: -2 }, rel_entrenador: 10 } },
+      { et: "Ahora no", d: "No con una pelea cerca.", ef: {} },
+    ] },
+
+  // ---- el cuerpo
+  { k: "mano", cuando: "lo que sea", peso: 3, de: "nadie", t: "La mano",
+    x: "Te duele desde el martes. No está rota, pero cada vez que pegas te acuerdas.",
+    ops: [
+      { et: "Infiltración y a seguir", d: "Ya se verá después.", ef: { tocado: true, at: { pegada: -1 } } },
+      { et: "Parar diez días", d: "Ahora duele menos que luego.", ef: { energia: -0, at: {} } },
+    ] },
+  { k: "antidoping", cuando: "pelea", peso: 2, de: "nadie", t: "Control sorpresa",
+    x: "Dos tipos en la puerta del gimnasio a las ocho de la mañana. Sin avisar, como debe ser.",
+    ops: [
+      { et: "Adelante", d: "Nada que esconder.", ef: { cache: 6 } },
+    ] },
+  { k: "peso_mal", cuando: "pelea", peso: 3, de: "entrenador", t: "Vas pasado",
+    x: "A seis días del pesaje te sobran casi tres kilos más de la cuenta. O se aprieta o no das.",
+    ops: [
+      { et: "Apretar", d: "Sauna y a pasarlo mal.", av: "Llegar seco al cage se paga en el segundo asalto.", ef: { energia: -22, tocado: true } },
+      { et: "Negociar el peso", d: "Que lo hagan a peso pactado.", ef: { dinero: -120, rel_promotor: -8 } },
+    ] },
+  { k: "no_duermo", cuando: "lo que sea", peso: 2, de: "nadie", t: "No pegas ojo",
+    x: "Llevas una semana durmiendo cuatro horas. En el gimnasio se nota.",
+    ops: [
+      { et: "Descansar de verdad", d: "Dos días fuera.", ef: { energia: 30 } },
+      { et: "Tirar para adelante", d: "Ya dormiré cuando me retire.", ef: { at: { cardio: -1 }, tocado: true } },
+    ] },
+  { k: "medico", cuando: "lo que sea", peso: 1, de: "nadie", t: "El médico no se anda con rodeos",
+    x: "Revisión rutinaria. Te dice que los golpes en la cabeza se acumulan y que lleves cuidado este año.",
+    ops: [
+      { et: "Hacerle caso", d: "Menos sparring duro una temporada.", ef: { at: { menton: 2, pegada: -1 } } },
+      { et: "Oírle y ya", d: "Eso lo dicen a todos.", av: "Los golpes en la cabeza no se olvidan solos.", ef: {} },
+    ] },
+
+  // ---- la gente
+  { k: "periodista", cuando: "pelea", peso: 3, de: "nadie", t: "Te quieren entrevistar",
+    x: "Un medio pequeño pero que lo lee la gente del ambiente. Media hora, y te van a preguntar por tu rival.",
+    ops: [
+      { et: "Hablar claro", d: "Si me preguntan, contesto.", ef: { cache: 25, rival: 8 } },
+      { et: "Ser correcto", d: "Ni frío ni caliente.", ef: { cache: 8 } },
+      { et: "No ir", d: "Que hablen los que ganan.", ef: { cache: -5, energia: 0 } },
+    ] },
+  { k: "calentado", cuando: "pelea", peso: 3, de: "nadie", t: "Te ha nombrado",
+    x: "Tu rival ha dicho en un vídeo que le vas a durar un asalto. Lo ha visto mucha gente.",
+    ops: [
+      { et: "Contestar", d: "Que se sepa lo que pienso.", ef: { cache: 32, rival: 10 } },
+      { et: "Callarse", d: "El sábado le contesto.", ef: { rival: -8 } },
+    ] },
+  { k: "te_paran", cuando: "lo que sea", peso: 2, de: "nadie", t: "Te han reconocido",
+    x: "Un chaval te para en el súper y te dice que te vio pelear. Es la primera vez que te pasa.",
+    ops: [
+      { et: "Pararte con él", d: "Cinco minutos no son nada.", ef: { cache: 10 } },
+    ] },
+  { k: "amano", cuando: "pelea", peso: 1, de: "nadie", t: "Una oferta fea",
+    x: "Un tipo que no conoces te ofrece dinero por perder. Bastante dinero.",
+    ops: [
+      { et: "Mandarlo a paseo", d: "Ni se contesta a eso.", ef: { rel_entrenador: 8, cache: 5 } },
+      { et: "Escuchar cuánto", d: "Oír no cuesta nada. Oír siempre cuesta algo.", av: "Ese tipo se va a acordar de ti, y no para bien.", ef: { dinero: 400, cache: -40, rel_entrenador: -25 } },
+    ] },
+  { k: "charla", cuando: "campa", peso: 2, de: "nadie", t: "Una charla en el barrio",
+    x: "El club donde empezaste te pide que vayas a hablar con los críos un sábado.",
+    ops: [
+      { et: "Ir", d: "Allí empezaste tú.", ef: { cache: 14, energia: -5 } },
+      { et: "Otro día", d: "Estoy en campamento.", ef: { cache: -3 } },
+    ] },
+
+  // ---- el dinero
+  { k: "coche", cuando: "lo que sea", peso: 2, de: "nadie", t: "El coche",
+    x: "Se ha quedado tirado y el taller dice que son doscientos y pico.",
+    ops: [
+      { et: "Arreglarlo", d: "Sin coche no llegas al gimnasio.", ef: { dinero: -220 } },
+      { et: "Ir en autobús", d: "Hora y media cada día.", ef: { energia: -12 } },
+    ] },
+  { k: "trabajo", cuando: "campa", peso: 2, de: "nadie", t: "Un trabajo de verdad",
+    x: "Te ofrecen media jornada fija. Es dinero todos los meses, pero son las horas en que entrenas.",
+    ops: [
+      { et: "Cogerlo", d: "Hay que comer.", av: "Las horas que trabajas son las que entrenas.", ef: { dinero: 500, energia: -20 } },
+      { et: "Dejarlo pasar", d: "Si trabajo, no peleo.", ef: {} },
+    ] },
+  { k: "marca_exclusiva", cuando: "lo que sea", peso: 2, de: "marca", t: "Todo o nada",
+    x: "Una marca pequeña te paga bien, pero quiere exclusividad: ni una foto con otra.",
+    ops: [
+      { et: "Firmar", d: "Es dinero seguro.", ef: { dinero: 350, cache: -8 } },
+      { et: "Sin exclusividad", d: "No me ato por eso.", ef: { cache: 10 } },
+    ] },
+  { k: "multa", cuando: "lo que sea", peso: 1, de: "nadie", t: "Carta de Hacienda",
+    x: "Las bolsas de los dos últimos años. No las declaraste.",
+    ops: [
+      { et: "Pagar y callar", d: "Cuanto antes, menos.", ef: { dinero: -180 } },
+      { et: "Pedir aplazamiento", d: "A plazos duele menos.", ef: { dinero: -70, cache: -4 } },
+    ] },
+
+  // ---- lo personal
+  { k: "familia", cuando: "lo que sea", peso: 2, de: "nadie", t: "En casa no lo llevan bien",
+    x: "Tu madre te ha vuelto a decir que lo dejes, que te va a pasar algo.",
+    ops: [
+      { et: "Prometerle que es el último año", d: "Aunque no sea verdad.", ef: { energia: 10 } },
+      { et: "Decirle la verdad", d: "Que esto es lo que hay.", ef: { at: { menton: 1 } } },
+    ] },
+  { k: "boda", cuando: "pelea", peso: 2, de: "nadie", t: "Una boda el sábado",
+    x: "Se casa tu primo. El mismo fin de semana del pesaje.",
+    ops: [
+      { et: "Ir un rato", d: "Me dejo ver y me voy.", ef: { energia: -14, cache: 4 } },
+      { et: "No ir", d: "Ya me perdonará.", ef: {} },
+    ] },
+  { k: "mudanza", cuando: "campa", peso: 1, de: "nadie", t: "Te cambias de casa",
+    x: "Más barata, pero está a cuarenta minutos del gimnasio.",
+    ops: [
+      { et: "Mudarse", d: "Se ahorra.", ef: { dinero: 260, energia: -15 } },
+      { et: "Quedarse", d: "Prefiero estar cerca.", ef: { dinero: -40 } },
+    ] },
+];
+
+const sucesoPor = k => SUCESOS.find(s => s.k === k);
+
+// Elige uno al azar de los que pegan con el momento, con su peso.
+function sorteaSuceso(car, hayPelea, ya, p) {
+  const edad = p ? edadDe(p, car) : 25;
+  const pool = SUCESOS.filter(s =>
+    !ya.includes(s.k) &&
+    (s.cuando === "lo que sea" || (s.cuando === "pelea") === !!hayPelea) &&
+    // los que piden algo (llevar el sobre, tener caché, tener años) solo
+    // salen cuando toca. Si no, salen fuera de sitio y rompen el hilo.
+    (!s.pide || (() => { try { return !!s.pide(car, p, edad); } catch (e) { return false; } })()));
+  if (!pool.length) return null;
+  let total = 0;
+  for (const s of pool) total += s.peso || 1;
+  let r = Math.random() * total;
+  for (const s of pool) { r -= (s.peso || 1); if (r <= 0) return s; }
+  return pool[pool.length - 1];
+}
+
+
+
+// Lo que te cuesta o te da cada salida, en cromos. Antes iba en letra
+// gris de doce píxeles y no lo leía nadie: una decisión que no enseña su
+// precio no es una decisión, es un botón.
+const CROMO_NOM = {
+  dinero: "€", energia: "a punto", cache: "caché", rel_entrenador: "entrenador",
+  rel_promotor: "promotor", bolsa: "bolsa", rival: "tu rival",
+  rel_publico: "la gente", legado: "legado", cardio: "cardio", pegada: "pegada",
+  menton: "mentón", lucha: "lucha", tecnica: "técnica", suelo: "suelo",
+  prep: "preparación",
+};
+// Lo que te va a pasar, dicho en cristiano. Los cromos dicen el número;
+// esto dice la consecuencia, que es lo que de verdad te hace dudar.
+function avisoDe(ef) {
+  if (!ef) return "";
+  if (ef.tocado) return "Vas a llegar tocado al cage.";
+  if (ef.rival > 0) return "Él va a salir más entero.";
+  if ((ef.energia || 0) <= -22) return "Vas a llegar a medio gas.";
+  if ((ef.rel_promotor || 0) <= -10) return "Paco se lo va a apuntar.";
+  if ((ef.rel_entrenador || 0) <= -10) return "Tu entrenador no lo va a olvidar.";
+  if ((ef.cache || 0) <= -20) return "La gente va a dejar de hablar de ti.";
+  if ((ef.dinero || 0) <= -150) return "Te deja la caja temblando.";
+  const malo = Object.entries(ef.at || {}).filter(([, v]) => v < 0)
+    .sort((a, b) => a[1] - b[1])[0];
+  if (malo) return "Pierdes " + (ATRIB_NOM[malo[0]] || malo[0]) + ", y eso no vuelve solo.";
+  if ((ef.rel_promotor || 0) < 0) return "A Paco no le va a hacer gracia.";
+  if ((ef.energia || 0) < 0) return "Te deja algo más justo.";
+  return "";
+}
+
+function cromos(ef, av_) {
+  if (!ef) return "";
+  const c = [];
+  const mete = (n, et, bueno) => c.push(
+    '<span class="mgr-cromo ' + (bueno ? "si" : "no") + '">' +
+    (n > 0 ? "+" : "") + n + ' <i>' + et + '</i></span>');
+  for (const k of ["dinero", "energia", "cache", "rel_entrenador", "rel_promotor"])
+    if (ef[k]) mete(ef[k], CROMO_NOM[k], ef[k] > 0);
+  for (const [a, v] of Object.entries(ef.at || {})) if (v) mete(v, ATRIB_NOM[a] || a, v > 0);
+  if (ef.rival) c.push('<span class="mgr-cromo ' + (ef.rival < 0 ? "si" : "no") + '">' +
+    (ef.rival < 0 ? "rival más flojo" : "rival más entero") + '</span>');
+  if (ef.tocado) c.push('<span class="mgr-cromo no">te deja tocado</span>');
+  if (!c.length) c.push('<span class="mgr-cromo neutro">sin coste</span>');
+  const av = av_ || ef.av || avisoDe(ef);
+  return '<span class="mgr-cromos">' + c.join("") + '</span>' +
+    (av ? '<span class="mgr-aviso">' + esc(av) + '</span>' : '');
+}
+
+// ---- aplicar lo que has elegido
+async function aplicaEfecto(ef, car, p) {
+  const cam = {}, dicho = [];
+  if (ef.cache) { cam.cache = Math.max(0, Math.min(1000, (car.cache || 0) + ef.cache)); dicho.push((ef.cache > 0 ? "+" : "") + ef.cache + " de caché"); }
+  if (ef.rel_entrenador) { cam.rel_entrenador = Math.max(0, Math.min(100, (car.rel_entrenador || 50) + ef.rel_entrenador)); dicho.push((ef.rel_entrenador > 0 ? "+" : "") + ef.rel_entrenador + " con tu entrenador"); }
+  if (ef.rel_promotor) { cam.rel_promotor = Math.max(0, Math.min(100, (car.rel_promotor || 50) + ef.rel_promotor)); dicho.push((ef.rel_promotor > 0 ? "+" : "") + ef.rel_promotor + " con tu promotor"); }
+  if (ef.tocado) { cam.estado = "tocado"; dicho.push("te quedas tocado"); }
+  if (ef.rel_publico) { cam.rel_publico = Math.max(0, Math.min(100, (car.rel_publico || 50) + ef.rel_publico)); dicho.push((ef.rel_publico > 0 ? "+" : "") + ef.rel_publico + " con la gente"); }
+  if (ef.legado) { cam.ko_favor = (car.ko_favor || 0) + ef.legado; dicho.push("+" + ef.legado + " de legado"); }
+
+  // El sobre. "ruleta" es el momento del control: o sales limpio o no.
+  if (ef.sobre) {
+    if (ef.sobre === "ruleta") {
+      const pilla = Math.random() < 0.45;
+      cam.sobre = pilla ? "pillado" : "tomando";
+      dicho.push(pilla ? "el control ha salido mal" : "el control ha salido limpio");
+    } else {
+      cam.sobre = ef.sobre === "limpio" ? null : ef.sobre;
+      if (ef.sobre === "tomando") { cam.sobre_desde = car.semana || 1; dicho.push("empiezas a tomarlo"); }
+    }
+    if (ef.sobre === "pillado" || cam.sobre === "pillado") {
+      cam.estado = "lesionado"; cam.semanas_baja = 26; cam.firmada = null; cam.camp = 0;
+      cam.sobre = "pillado";
+      dicho.push("seis meses de sanción");
+    }
+  }
+
+  // Atributos sueltos escritos a pelo en el efecto (cardio: 7, pegada: 4...)
+  const sueltos = {};
+  for (const [k] of ATRIB) if (ef[k]) sueltos[k] = ef[k];
+  if (Object.keys(sueltos).length) {
+    const ca = {};
+    for (const [k, v] of Object.entries(sueltos)) {
+      ca[k] = Math.max(20, Math.min(TOPE_ATRIB, (p[k] || 50) + v));
+      dicho.push((v > 0 ? "+" : "") + v + " de " + (ATRIB_NOM[k] || k));
+    }
+    await sb.from("mgr_peleadores").update(ca).eq("id", p.id);
+    Object.assign(p, ca);
+  }
+  if (Object.keys(cam).length) await sb.from("mgr_carreras").update(cam).eq("id", car.id);
+  Object.assign(car, cam);
+
+  if (ef.energia) {
+    // los sucesos tocan la puesta a punto, no una energía diaria que ya no existe
+    const f = Math.max(0, Math.min(100, (car.forma == null ? 100 : car.forma) + ef.energia));
+    await sb.from("mgr_carreras").update({ forma: f }).eq("id", car.id);
+    car.forma = f;
+    dicho.push((ef.energia > 0 ? "+" : "") + ef.energia + " de puesta a punto");
+  }
+  if (ef.dinero) {
+    const { data: g } = await sb.rpc("mgr_mi_gimnasio");
+    const gim = (Array.isArray(g) ? g[0] : g) || {};
+    await sb.from("mgr_gimnasio")
+      .update({ dinero: Math.max(0, (gim.dinero || 0) + ef.dinero) }).eq("usuario_id", S.uid);
+    dicho.push((ef.dinero > 0 ? "+" : "") + ef.dinero + " €");
+  }
+  if (ef.at) {
+    const ca = {};
+    for (const [k, v] of Object.entries(ef.at)) {
+      if (!v) continue;
+      ca[k] = Math.max(20, Math.min(TOPE_ATRIB, (p[k] || 50) + v));
+      dicho.push((v > 0 ? "+" : "") + v + " de " + (ATRIB_NOM[k] || k));
+    }
+    if (Object.keys(ca).length) {
+      await sb.from("mgr_peleadores").update(ca).eq("id", p.id);
+      Object.assign(p, ca);
+    }
+  }
+  // Al rival que tengas firmado: calentarlo lo hace mejor, y un sustituto
+  // de última hora es peor que el que se cayó.
+  if (ef.rival && car.firmada) {
+    const { data: o } = await sb.from("mgr_ofertas").select("rival").eq("id", car.firmada).maybeSingle();
+    if (o && o.rival) {
+      const r = { ...o.rival };
+      for (const a of Object.keys(ATRIB_NOM)) r[a] = Math.max(22, Math.min(95, (r[a] || 50) + ef.rival));
+      await sb.from("mgr_ofertas").update({ rival: r }).eq("id", car.firmada);
+      dicho.push(ef.rival > 0 ? "tu rival sale más entero" : "el que entra es peor");
+    }
+  }
+  if (ef.bolsa && car.firmada) {
+    const { data: o } = await sb.from("mgr_ofertas").select("bolsa").eq("id", car.firmada).maybeSingle();
+    if (o) {
+      const nb = Math.round((o.bolsa || 0) * ef.bolsa);
+      await sb.from("mgr_ofertas").update({ bolsa: nb }).eq("id", car.firmada);
+      dicho.push("la bolsa se queda en " + nb + " €");
+    }
+  }
+  return dicho.length ? dicho.join(" · ") : "Nada cambia, de momento.";
+}
+
+// ---- que salte uno de vez en cuando, al pasar el día
+async function quizaSuceso(car, p) {
+  const { data: abiertos } = await sb.from("mgr_sucesos")
+    .select("clave").eq("carrera_id", car.id).eq("estado", "abierto");
+  if ((abiertos || []).length) return;                 // de uno en uno
+  if (Math.random() > 0.34) return;                    // uno de cada tres días, más o menos
+  const { data: vistos } = await sb.from("mgr_sucesos")
+    .select("clave").eq("carrera_id", car.id).order("creado", { ascending: false }).limit(12);
+  const S_ = sorteaSuceso(car, !!car.firmada, (vistos || []).map(x => x.clave), p);
+  if (!S_) return;
+  await sb.from("mgr_sucesos").insert({
+    carrera_id: car.id, clave: S_.k, semana: car.semana || 1,
+  });
+}
+
+// ---- la tarjeta, arriba del todo de la bandeja
+function pintaSuceso(fila) {
+  const S_ = sucesoPor(fila.clave);
+  if (!S_) return "";
+  return '<div class="mgr-suceso"><div class="k">TE HA PASADO ALGO</div>' +
+    '<div class="ti">' + esc(S_.t) + '</div>' +
+    '<div class="cuerpo">' + esc(S_.x) + '</div>' +
+    S_.ops.map((o, i) => '<button class="mgr-opc" data-suc="' + i + '">' +
+      '<b>' + esc(o.et) + '</b><span>' + esc(o.d) + '</span>' + cromos(o.ef, o.av) +
+      '</button>').join("") +
+    '</div>';
+}
 
 // =====================================================================
 //  LOS ENCARGOS · lo que te pide la gente
@@ -2760,6 +4369,9 @@ async function guardaPelea() {
     categoria: oferta.categoria, corte: F.kg, dio_peso: F.dioPeso,
     gane, metodo: m.fin.metodo, asalto: m.fin.asalto, bolsa,
     fase, cache_mov: mov, relato: m.eventos.slice(0, 400),
+    // la trayectoria: sin esto, una carrera de quince años no se nota
+    semana: car.semana || 1, edad: edadDe(p, car),
+    titulo: !!oferta.titulo,
   });
 
   // el récord que toca según dónde estés
@@ -2806,7 +4418,13 @@ async function guardaPelea() {
     }
   }
 
-  await sb.rpc("mgr_gastar", { p_carrera: car.id, p_cuanto: ENERGIA.pelear });
+  // Salir del cage cuesta: entras a 100 y no sales a 100.
+  cambios.forma = Math.max(0, (car.forma == null ? 100 : car.forma) - CUESTA_PELEAR);
+  // y se cierra el ciclo: ni campamento, ni pelea firmada, ni prensa pendiente
+  cambios.firmada = null; cambios.camp = 0; cambios.pica = 0;
+  cambios.prensa_hecha = false;
+  // si sales muy justo, sales tocado
+  if (cambios.forma <= 32) cambios.estado = "tocado";
 
   // ---- los patrocinadores cobran (o te dejan tirado)
   let dePatros = 0, rotos = [];
@@ -2919,7 +4537,9 @@ function cuentaHasta(el, fin, sufijo) {
 function pintaPago() {
   const F = S.pelea, caja = $("#mgPago"), sube = $("#mgSube");
   if (!caja || !F || !F.pago) return;
-  cuentaHasta(caja, F.pago.bolsa, " €");
+  // En amateur no se cobra: animar un "+1 €" era quedar mal por un euro.
+  if ((F.pago.bolsa || 0) <= 1) caja.textContent = "sin bolsa";
+  else cuentaHasta(caja, F.pago.bolsa, " €");
   if (sube) {
     const mov = F.pago.mov || 0;
     sube.innerHTML =
