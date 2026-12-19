@@ -252,6 +252,46 @@ body.mgr #mgrTop{background:rgba(26,30,37,.94)}
 .mgr-opc span{display:block;font-size:12.5px;color:var(--tx2);line-height:1.45}
 .mgr-opc.sel b{color:var(--acc)}
 .mgr-opc:disabled{opacity:.45;cursor:default}
+/* Lo que te juegas: lo bueno a la izquierda en azul, lo malo en rojo.
+   Se lee de un vistazo y no hace falta leerlo entero. */
+.mgr-juegas{margin-top:10px;display:flex;flex-direction:column;gap:6px}
+.mgr-juegas div{font-size:12.5px;line-height:1.45;padding-left:11px;border-left:2px solid}
+.mgr-juegas .b{color:var(--tx2);border-color:var(--acc)}
+.mgr-juegas .m{color:var(--tx2);border-color:var(--red,#ff4d5e)}
+/* Lo que viene. Es la tarjeta que tiene que tirar de ti al abrir la app,
+   asi que es la unica con el borde en color y el dia en grande. */
+.mgr-viene{background:var(--card);border:1px solid var(--acc);border-radius:13px;
+  padding:14px 15px;margin-top:12px}
+.mgr-viene.vacio{border-color:var(--line);border-style:dashed}
+.mgr-viene .k{font-size:10.5px;letter-spacing:.11em;font-weight:700;color:var(--acc)}
+.mgr-viene.vacio .k{color:var(--tx3)}
+.mgr-viene .qn{margin-top:7px}
+.mgr-viene .qn b{display:block;font-family:'Barlow Condensed',sans-serif;font-size:25px;
+  line-height:1.05;text-transform:uppercase;color:var(--tx)}
+.mgr-viene .qn span{display:block;font-size:12.5px;color:var(--tx2);margin-top:2px}
+.mgr-viene .d{font-size:13px;color:var(--tx2);line-height:1.5;margin-top:7px}
+/* El historial: una linea por pelea, la inicial del resultado a la izquierda. */
+.mgr-hist{display:flex;flex-direction:column;gap:1px;background:var(--line);
+  border:1px solid var(--line);border-radius:11px;overflow:hidden}
+.mgr-hist .f{display:flex;align-items:center;gap:10px;background:var(--card);padding:10px 13px}
+.mgr-hist .r{flex:none;width:21px;height:21px;border-radius:6px;font-size:11.5px;font-weight:700;
+  display:flex;align-items:center;justify-content:center;background:var(--acc);color:var(--onacc)}
+.mgr-hist .perdida .r{background:var(--red,#ff4d5e);color:#fff}
+.mgr-hist .n{font-size:14px;color:var(--tx);font-weight:600;flex:1;min-width:0;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mgr-hist .c{font-size:11.5px;color:var(--tx3);flex:none}
+/* Arriba del todo no va un trofeo: va su licencia. Las iniciales en el
+   mismo hueco de foto que la ficha, para que sea la misma persona. */
+.mgr-chapa{flex:none;width:30px;height:30px;border-radius:8px;display:flex;
+  align-items:center;justify-content:center;background:var(--card2,#2b3240);
+  border:1px solid var(--line);color:var(--tx2);font-size:11.5px;font-weight:700;
+  letter-spacing:.03em}
+/* Y el boton de volver deja de ser una pestaña de nada. */
+.mgr-salir{flex:none;margin-left:10px;padding:7px 11px;border-radius:9px;
+  background:var(--card2,#2b3240);border:1px solid var(--line);color:var(--tx2);
+  font-family:'Barlow Condensed',sans-serif;font-size:13px;line-height:1.05;
+  text-transform:uppercase;letter-spacing:.04em;cursor:pointer;text-align:center}
+.mgr-salir:hover{border-color:var(--acc);color:var(--tx)}
 .btn.mini{width:auto;padding:8px 14px;font-size:13px}
 .mgr-ficha{background:linear-gradient(160deg,var(--card2,#1e2330),var(--card,#171b25));
   border:1px solid var(--acc,#c9fa4b);border-radius:16px;padding:15px;margin-bottom:12px}
@@ -416,10 +456,10 @@ function barraMgr() {
   h.id = "mgrTop";
   h.style.display = "none";
   h.innerHTML = '<div class="top-in">' +
-    '<div class="logo"><span class="gl" style="font-size:16px;line-height:30px;text-align:center">🏆</span>' +
+    '<div class="logo"><span class="mgr-chapa" id="mgHdIni">—</span>' +
     '<span style="min-width:0"><b id="mgHdNom">Manager</b><small id="mgHdEsc">—</small></span></div>' +
     '<div class="purse"><div class="v num" id="mgHdDin">—</div><div class="l">en el gimnasio</div></div>' +
-    '<button class="mgr-volver" id="mgrSalir" style="margin-left:8px">LIGA COMBATE</button></div>';
+    '<button class="mgr-salir" id="mgrSalir">Liga<br>Combate</button></div>';
   document.body.insertBefore(h, document.body.firstChild);
   h.querySelector("#mgrSalir").onclick = () => muestraModo("liga");
   return h;
@@ -428,6 +468,8 @@ function barraMgr() {
 function refrescaBarra(p, car, gim) {
   barraMgr();
   const n = $("#mgHdNom"), e = $("#mgHdEsc"), d = $("#mgHdDin");
+  const ini = $("#mgHdIni");
+  if (ini && p) ini.textContent = iniciales(p.nombre);
   if (n) n.textContent = p ? p.nombre : "Manager";
   if (e) e.textContent = car ? ESCALERA[car.escalon][0] : "sin peleador";
   if (d) d.textContent = gim ? (gim.dinero || 0) + " €" : "—";
@@ -452,7 +494,7 @@ function pantallaModo() {
     '<div class="tt"><h2>¿A qué juegas hoy?</h2><p>Puedes cambiar cuando quieras.</p></div>' +
     '<button class="mgr-card" data-m="liga"><b>🥊 Liga Combate</b>' +
     '<span>Apuestas sobre peleas reales de UFC y WOW, con tus amigos.</span></button>' +
-    '<button class="mgr-card" data-m="manager"><b>🏆 Modo Manager</b>' +
+    '<button class="mgr-card" data-m="manager"><b>Modo Manager</b>' +
     '<span>Tu propio peleador, del gimnasio de barrio a lo más alto. En solitario.</span></button>';
   d.querySelectorAll("[data-m]").forEach(b => b.onclick = () => {
     d.remove();
@@ -1089,14 +1131,34 @@ function cableaSemana(p, car, gim) {
   const av = $("#mgAvanza");
   if (av) av.onclick = async () => {
     av.disabled = true;
+    const hoy = planDe(car)[car.dia_semana || 0];
+
+    // Un recado no se hace solo: te lleva allí y el día no corre.
+    if (RECADOS.includes(hoy)) {
+      S.tab = PLANES[hoy].va;
+      S.aviso = "Hoy tocaba " + PLANES[hoy].et.toLowerCase() +
+        ". Hazlo y luego pasas el día.";
+      av.disabled = false;
+      pinta();
+      return;
+    }
+
+    const parte = await ejecutaDia(car, p, S.gimnasio || gim || {}, hoy);
+    if (parte === null) {
+      S.aviso = "Hoy es día de " + (PLANES[hoy] || { et: hoy }).et.toLowerCase() +
+        ". Eso lo llevas tú.";
+      av.disabled = false;
+      pinta();
+      return;
+    }
     const { data } = await sb.rpc("mgr_avanza_dia", { p_carrera: car.id });
     const r = Array.isArray(data) ? data[0] : data;
     S.eligiendo = null;
     if (r && r.nueva_semana) {
       try { await corredCircuito({ ...car, semana: r.semana }); } catch (e) {}
-      S.aviso = "Semana " + r.semana + ". Amaneces con la energía llena.";
+      S.aviso = parte + " Y se acaba la semana: amaneces con la energía llena.";
     } else {
-      S.aviso = null;
+      S.aviso = parte;
     }
     await cargar(); pinta();
   };
@@ -1143,6 +1205,20 @@ async function pintaCarrera(c) {
   refrescaBarra(p, car, gim);
 
   const hechas = (await sb.rpc("mgr_sesiones_hechas", { p_carrera: car.id })).data || 0;
+  // Lo que te espera y lo que has hecho: las dos cosas que te hacen
+  // querer abrir la app otra vez.
+  const [firmada, ultimas] = await Promise.all([
+    car.firmada
+      ? sb.from("mgr_ofertas").select("*").eq("id", car.firmada).maybeSingle()
+          .then(r => r.data || null).catch(() => null)
+      : Promise.resolve(null),
+    // Sin ordenar por columna: no todas las instalaciones llaman igual a la
+    // fecha, y si fallara el nombre el historial saldría vacío sin avisar.
+    // Se ordena aquí con la que haya.
+    sb.from("mgr_peleas").select("*").eq("carrera_id", car.id).limit(60)
+      .then(r => ordenaPeleas(r.data || []).slice(0, 3)).catch(() => []),
+  ]);
+  S.firmada = firmada;
   const { count: sinLeer } = await sb.from("mgr_mensajes")
     .select("id", { count: "exact", head: true })
     .eq("carrera_id", car.id).eq("leido", false);
@@ -1188,6 +1264,10 @@ async function pintaCarrera(c) {
     mult.toFixed(2).replace(".", ",") + '</span></b></div>' +
     '<div class="b"><i style="width:' + Math.round(100 * cache / 1000) + '%"></i></div></div>' +
     '</div>';
+
+  // --- lo que viene: lo primero de verdad, pegado a la licencia
+  h += pintaLoQueViene(car, firmada);
+  h += pintaUltimas(ultimas);
 
   // --- la ruta: de dónde vienes, dónde estás y qué te espera.
   //     Lo lejano se intuye, no se lista.
@@ -1311,12 +1391,172 @@ async function pintaCarrera(c) {
     if (plan[4] !== "pesaje" || plan[5] !== "pelea") {
       plan[4] = "pesaje"; plan[5] = "pelea";
       car.plan = plan;
-      try { await sb.from("mgr_carreras").update({ plan }).eq("id", car.id); } catch (e) {}
     }
+    // Y se guarda cuál es, para que la pantalla de inicio sepa qué te espera.
+    car.firmada = o.id;
+    try {
+      await sb.from("mgr_carreras").update({ plan, firmada: o.id }).eq("id", car.id);
+    } catch (e) {}
     pantallaSemana(o, car, p);
   });
 }
 
+
+
+
+
+// =====================================================================
+//  PASAR EL DÍA
+//  Hasta ahora planificar la semana no servía para nada: el plan no se
+//  leía nunca y tenías que ir al campamento a entrenar a mano. Ahora
+//  pasar el día EJECUTA lo que pusiste. Lo que planificas, pasa.
+//  Los recados (ver a Paco, la tienda) no se hacen solos: te llevan
+//  allí y el día no corre hasta que los haces.
+// =====================================================================
+const RECADOS = ["promotor", "tienda"];
+
+// El entrenador no elige al azar: le mete donde está más flojo.
+function atributoDe(tipo, p) {
+  const campos = (SESIONES[tipo] || {}).campos || ["tecnica"];
+  return campos.slice().sort((a, b) => (p[a] || 50) - (p[b] || 50))[0];
+}
+
+// Devuelve el parte del día, o null si el día no puede correr todavía.
+async function ejecutaDia(car, p, gim, k) {
+  if (!k) return "Día perdido. No habías puesto nada y no se ha hecho nada.";
+
+  if (k === "descanso") {
+    if (car.tocado) {
+      await sb.from("mgr_carreras").update({ tocado: false }).eq("id", car.id);
+      return "Día de descanso. Se le ha quitado lo tocado.";
+    }
+    return "Día de descanso. No le hacía falta, pero tampoco sobra.";
+  }
+  if (k === "estudiar") return "Se ha pasado el día viendo cintas del que le toca.";
+  if (k === "pesaje" || k === "pelea") return null;     // esos los llevas tú
+
+  if (!SESIONES[k]) return "Día usado.";
+
+  const at = atributoDe(k, p);
+  let pr = prepSesion(k, gim, at, car.rel_entrenador);
+  if (car.tocado) pr = Math.ceil(pr / 2);
+  const lesion = Math.random() < riesgoLesion(k, gim.nivel_instalaciones || 0);
+
+  const queda = (await sb.rpc("mgr_gastar", { p_carrera: car.id, p_cuanto: ENERGIA.sesion })).data;
+  if (queda === -1) return "No le quedaba energía. Se ha quedado en casa.";
+
+  await sb.from("mgr_carreras")
+    .update({ ["prep_" + at]: Number(car["prep_" + at] || 0) + pr }).eq("id", car.id);
+  const { data: subio } = await sb.rpc("mgr_cuaja", { p_carrera: car.id, p_at: at });
+  await sb.from("mgr_campamento").insert({
+    carrera_id: car.id, tipo: k, atributo: at, puntos: subio || 0, lesion,
+  });
+  if (lesion) await sb.from("mgr_carreras").update({ tocado: true }).eq("id", car.id);
+
+  const et = (ATRIB.find(x => x[0] === at) || [, at])[1];
+  const ses = SESIONES[k].et.toLowerCase();
+  return (subio > 0
+    ? ses.charAt(0).toUpperCase() + ses.slice(1) + ". " + et + " sube a " + (p[at] + subio) + "."
+    : ses.charAt(0).toUpperCase() + ses.slice(1) + " de " + et.toLowerCase() + ". +" + pr + " de preparación.")
+    + (lesion ? " Se ha hecho daño." : "");
+}
+
+// =====================================================================
+//  LO QUE VIENE
+//  Lo primero que quieres ver al abrir: cuándo peleas, contra quién y
+//  qué te juegas. Si no tienes nada firmado, eso también se dice, y
+//  con una puerta para ir a buscarlo.
+// =====================================================================
+const DIAS_LARGO = ["el lunes", "el martes", "el miércoles", "el jueves",
+                    "el viernes", "el sábado", "el domingo"];
+
+function pintaLoQueViene(car, firmada) {
+  if (!firmada) {
+    return '<div class="mgr-viene vacio">' +
+      '<div class="k">NO TIENES NADA FIRMADO</div>' +
+      '<div class="d">Tu peleador está entrenando para nada. ' +
+      'Alguien tiene que buscarle una pelea, y ese alguien eres tú.</div>' +
+      '<button class="btn mini" data-tab="peleas" style="margin-top:11px">Ver qué hay</button>' +
+      '</div>';
+  }
+  const r = firmada.rival || {};
+  const hoy = car.dia_semana || 0;
+  const faltan = 5 - hoy;                       // la pelea cae en sábado
+  const cuando = faltan <= 0 ? "hoy" : faltan === 1 ? "mañana" : DIAS_LARGO[5];
+  const listo = (firmada.estudio || 0) >= 1 || firmada.careo || firmada.plan_esquina;
+  return '<div class="mgr-viene">' +
+    '<div class="k">PELEAS ' + cuando.toUpperCase() +
+    (faltan > 1 ? ' · FALTAN ' + faltan + ' DÍAS' : '') + '</div>' +
+    '<div class="qn"><b>' + esc(r.nombre || "tu rival") + '</b>' +
+    '<span>' + esc(r.record || "") + ' · ' + firmada.bolsa + ' €</span></div>' +
+    pintaJuegas(car) +
+    '<button class="btn" data-viene="1" style="margin-top:12px">' +
+    (listo ? "Seguir preparándola" : "Prepararla") + '</button>' +
+    '</div>';
+}
+
+// De más nueva a más vieja, con la primera columna de fecha que aparezca.
+function ordenaPeleas(lista) {
+  const campo = ["creado", "created_at", "fecha", "inserted_at"]
+    .find(k => lista.some(x => x && x[k] != null));
+  if (!campo) return lista.slice().reverse();
+  return lista.slice().sort((a, b) => String(b[campo]).localeCompare(String(a[campo])));
+}
+
+// Las tres últimas. Un peleador sin historia no te importa.
+function pintaUltimas(peleas) {
+  if (!peleas || !peleas.length) {
+    return '<div class="mgr-nota" style="margin-top:14px">' +
+      'Todavía no ha peleado. Su historial está en blanco.</div>';
+  }
+  return '<div class="mgr-rd" style="text-align:left;margin:18px 0 8px 2px">LO QUE HA HECHO</div>' +
+    '<div class="mgr-hist">' + peleas.map(x => {
+      const ko = x.metodo !== "Decision";
+      return '<div class="f' + (x.gane ? "" : " perdida") + '">' +
+        '<span class="r">' + (x.gane ? "G" : "P") + '</span>' +
+        '<span class="n">' + esc(apellidoDe((x.rival || {}).nombre || "—")) + '</span>' +
+        '<span class="c">' + esc(ko
+          ? (x.metodo === "Sumision" ? "Sumisión" : x.metodo) + ", asalto " + x.asalto
+          : "a los puntos") + '</span>' +
+        '</div>';
+    }).join("") + '</div>';
+}
+
+// =====================================================================
+//  LO QUE TE JUEGAS
+//  El miedo a perder ya estaba en el código (dos derrotas seguidas y
+//  bajas de escalón, la bolsa se parte por la mitad, el promotor se
+//  enfría) pero no se veía por ninguna parte. Aquí se dice en voz alta,
+//  antes de firmar y antes de salir al cage.
+// =====================================================================
+function loQueTeJuegas(car) {
+  const bien = [], mal = [];
+  const esc_ = ESCALERA[car.escalon];
+  const falta = esc_[2] - (car.victorias_escalon || 0);
+  const ds = car.derrotas_seguidas || 0;
+
+  if (falta <= 1 && car.escalon < ESCALERA.length - 1) {
+    bien.push("Si ganas, te llama " + ESCALERA[car.escalon + 1][0].toLowerCase() + ".");
+  } else if (falta <= 2) {
+    bien.push("Te quedan " + falta + " victorias para que te vengan a buscar.");
+  }
+  if (ds >= 1 && car.escalon > 0) {
+    mal.push("Vienes de perder. Si pierdes esta, te vuelves a " +
+      ESCALERA[car.escalon - 1][0].toLowerCase() + ".");
+  } else if (car.escalon > 0) {
+    mal.push("Si pierdes, una más y bajas de escalón.");
+  }
+  mal.push("Perder te deja la mitad de la bolsa y te enfría al promotor.");
+  return { bien, mal };
+}
+
+function pintaJuegas(car) {
+  const j = loQueTeJuegas(car);
+  if (!j.bien.length && !j.mal.length) return "";
+  return '<div class="mgr-juegas">' +
+    j.bien.map(t => '<div class="b">' + esc(t) + '</div>').join("") +
+    j.mal.map(t => '<div class="m">' + esc(t) + '</div>').join("") + '</div>';
+}
 
 // =====================================================================
 //  LA SEMANA DE LA PELEA
@@ -1479,6 +1719,8 @@ function pantallaSemana(o, car, p) {
   c.innerHTML = cabecera("La semana de la pelea") +
     '<div class="mgr-nota" style="margin:0 0 14px">Nada de esto cansa. Verle pelear sí te ocupa un día.</div>' +
     pintaInforme(o) + pintaRegateo(o, car) + pintaCareo(o) +
+    '<div class="mgr-rd" style="text-align:left;margin:16px 0 8px 2px">LO QUE TE JUEGAS</div>' +
+    '<div class="box">' + pintaJuegas(car).replace('style="margin-top:10px"', '') + '</div>' +
     '<button class="btn" id="mgAlPesaje" style="margin-top:18px">Ir al pesaje</button>' +
     '<button class="mgr-volver" id="mgAtras" style="width:100%;margin-top:9px;padding:10px">Dejarlo para luego</button>';
   cableaSalir();
@@ -1595,6 +1837,7 @@ function pantallaCorte(oferta, car, p) {
     '<div class="box"><div id="mgCorteBox"></div>' +
     '<button class="btn" id="mgPelear" style="margin-top:14px">Al cage' +
     rayo(ENERGIA.pelear, true) + '</button>' +
+    pintaJuegas(car) +
     '<div class="mgr-nota" id="mgSinPlan">Tu esquina no sale al cage sin un plan.</div>' +
     '<button class="mgr-volver" id="mgAtras" style="width:100%;margin-top:9px;padding:10px">Pensármelo</button>' +
     '</div>';
@@ -2482,7 +2725,7 @@ async function guardaPelea() {
   // el récord que toca según dónde estés
   const esc_ = ESCALERA[car.escalon];
   const [colV, colD] = FASES[fase];
-  const cambios = { cache };
+  const cambios = { cache, firmada: null };
   let { escalon, victorias_escalon: ve, derrotas_seguidas: ds } = car;
   let subio = false;
 
