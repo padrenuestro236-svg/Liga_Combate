@@ -120,6 +120,34 @@ function meteEstilos() {
 .mg-cifras .cj.no{border-top-color:var(--red,#e8705f)} .mg-cifras .cj.no b{color:var(--red,#e8705f)}
 .mg-cifras .cj.azul{border-top-color:var(--acc)} .mg-cifras .cj.azul b{color:var(--acc)}
 .mg-cifras.at .cj{flex:0 0 calc(33.33% - 4px)} .mg-cifras.at .cj b{font-size:18px}
+/* Un rótulo encima de cada bloque: antes las tres filas se mezclaban
+   y no se sabía dónde acababan los atributos y empezaba el dinero. */
+/* La barra de abajo: fija, con icono y nombre. Siempre a mano. */
+.mg-nav{position:fixed;left:0;right:0;bottom:0;z-index:40;display:flex;
+  background:rgba(17,21,28,.94);backdrop-filter:blur(10px);
+  border-top:1px solid var(--line);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}
+.mg-nav button{flex:1;background:none;border:0;color:var(--tx3);padding:5px 2px;
+  display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer;
+  font:inherit;border-radius:9px;position:relative}
+.mg-nav button svg{width:21px;height:21px}
+.mg-nav button span{font-size:9.5px;font-weight:700;letter-spacing:.03em;text-transform:uppercase}
+.mg-nav button[aria-pressed="true"]{color:var(--acc)}
+.mg-nav button[aria-pressed="true"]::before{content:"";position:absolute;top:-6px;
+  width:26px;height:2.5px;border-radius:2px;background:var(--acc)}
+.mg-nav button.hay::after{content:"";position:absolute;top:4px;right:calc(50% - 16px);
+  width:7px;height:7px;border-radius:50%;background:var(--red,#e8705f)}
+body.mgr{padding-bottom:74px}
+/* Lo que llevas hacia el punto siguiente, dentro de la propia caja. */
+.mg-prep{display:block;height:3px;border-radius:2px;background:rgba(255,255,255,.09);
+  margin:5px 6px 0;overflow:hidden}
+.mg-prep i{display:block;height:100%;background:currentColor;opacity:.55;
+  border-radius:2px;transition:width .5s ease}
+.mg-rot{font-size:9.5px;font-weight:800;letter-spacing:.11em;text-transform:uppercase;
+  color:var(--tx3);margin:13px 0 6px 3px;display:flex;align-items:center;gap:8px}
+.mg-rot::after{content:"";flex:1;height:1px;background:var(--line)}
+/* El dinero no es una habilidad: va hundido, no en tarjeta. */
+.mg-cifras.dinero .cj{background:transparent;border:1px dashed var(--line);border-top-width:1px}
+.mg-cifras.dinero .cj b{font-size:19px}
 .mg-sube{color:var(--grn,#4fc98a)} .mg-baja{color:var(--red,#e8705f)}
 
 /* --- tarjeta con titular, cuña de color y letra gigante de fondo */
@@ -726,7 +754,7 @@ function muestraModo(modo) {
   mgr.classList.toggle("on", esMgr);
   const esc_ = $("#mgrEscape");
   if (esc_) esc_.style.display = esMgr ? "" : "none";
-  if (esMgr) { window.scrollTo(0, 0); pinta(); }
+  if (esMgr) { window.scrollTo(0, 0); pinta(); } else { escondeNav(); }
 }
 
 // La barra de arriba del manager: su nombre, su escalón y SU dinero.
@@ -810,7 +838,8 @@ function pinta() {
     cableaSalir();
     return;
   }
-  if (!S.peleador) { refrescaBarra(null, null, S.gimnasio); return pintaCreacion(c); }
+  if (!S.peleador) { escondeNav(); refrescaBarra(null, null, S.gimnasio); return pintaCreacion(c); }
+  pintaNav(S.tab || "semana");
   pintaCarrera(c);
 }
 
@@ -1419,21 +1448,56 @@ function planDe(car) {
   return Array.isArray(p) ? p.slice() : [];
 }
 
-// El barrio: a dónde puedes ir en cualquier momento, sin gastar nada.
-function barraBarrio(activa) {
-  const sitios = [["bandeja", "Bandeja"], ["peleas", "El bar"],
-                  ["campamento", "El gimnasio"], ["gimnasio", "La tienda"]];
-  return '<div class="seg" style="margin-bottom:10px">' + sitios.map(([k, n]) =>
+// El barrio: a dónde puedes ir, siempre. Antes estaba escondido detrás
+// de "Ver qué hay" y había que entrar para poder salir a otro sitio.
+// Ahora va fija abajo, como en cualquier app: se ve desde todas partes.
+const SITIOS = [
+  ["semana",   "Semana",  "M4 7h16M4 12h16M4 17h10"],
+  ["peleas",   "El bar",  "M5 4h14l-2 7a5 5 0 0 1-10 0zM12 11v7M8 21h8"],
+  ["bandeja",  "Bandeja", "M3 7l9 6 9-6M3 7v10h18V7"],
+  ["gimnasio", "Tienda",  "M4 8h16l-1 12H5zM9 8V6a3 3 0 0 1 6 0v2"],
+];
+// Vive fuera del contenedor que se repinta, pegada abajo. Se crea una
+// vez y solo se le cambia cuál está encendida.
+function pintaNav(activa) {
+  let nav = document.getElementById("mgNav");
+  if (!nav) {
+    nav = document.createElement("nav");
+    nav.id = "mgNav"; nav.className = "mg-nav";
+    document.body.appendChild(nav);
+    nav.addEventListener("click", e => {
+      const b = e.target.closest("[data-tab]");
+      if (!b) return;
+      S.tab = b.dataset.tab; S.eligiendo = null; pinta();
+      window.scrollTo({ top: 0, behavior: "instant" });
+    });
+  }
+  nav.innerHTML = SITIOS.map(([k, n_, d]) =>
     '<button data-tab="' + k + '" aria-pressed="' + (k === activa) + '"' +
-    (k === "bandeja" && S.sinLeer ? ' class="hay"' : '') + '>' + n + '</button>'
-  ).join("") + '</div>';
+    (k === "bandeja" && S.sinLeer ? ' class="hay"' : '') + '>' +
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" ' +
+    'stroke-linecap="round" stroke-linejoin="round"><path d="' + d + '"/></svg>' +
+    '<span>' + n_ + '</span></button>').join("");
+  nav.style.display = "";
+  return nav;
+}
+function escondeNav() {
+  const nav = document.getElementById("mgNav");
+  if (nav) nav.style.display = "none";
 }
 
-function barraPestanas(activa) {
-  if (activa === "semana") return "";
-  return '<button class="mgr-volver" data-tab="semana" ' +
-    'style="margin-bottom:10px">&lsaquo; La semana</button>' + barraBarrio(activa);
+function barraBarrio(activa) {
+  return '<nav class="mg-nav">' + SITIOS.map(([k, n_, d]) =>
+    '<button data-tab="' + k + '" aria-pressed="' + (k === activa) + '"' +
+    (k === "bandeja" && S.sinLeer ? ' class="hay"' : '') + '>' +
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" ' +
+    'stroke-linecap="round" stroke-linejoin="round"><path d="' + d + '"/></svg>' +
+    '<span>' + n_ + '</span></button>'
+  ).join("") + '</nav>';
 }
+
+// Ya no hace falta un "volver": la barra de abajo te lleva a todo.
+function barraPestanas(activa) { return ""; }
 
 // La semana: repartes los días y avanzas. Es la pantalla de inicio.
 function pintaSemana(p, car, gim, energia) {
@@ -1698,7 +1762,10 @@ async function pintaCarrera(c) {
     cableaSalir(); cableaPestanas(c); cableaBandeja(p, car, msgs || []);
     return;
   }
-  if (S.tab === "campamento") {
+  if (S.tab === "campamento") {       // sitio viejo: ya no existe, al inicio
+    S.tab = "semana"; return pintaCarrera(c);
+  }
+  if (false) {
     c.innerHTML = h + tiraCorta(car, energia) + pintaCampamento(p, car, gim, hechas);
     cableaSalir(); cableaPestanas(c); cableaCampamento(p, car, gim, hechas);
     return;
@@ -1706,6 +1773,7 @@ async function pintaCarrera(c) {
   if (S.tab === "gimnasio") {
     c.innerHTML = h + tiraCorta(car, energia) + pintaGimnasio(p, car, gim);
     cableaSalir(); cableaPestanas(c); cableaGimnasio(p, car, gim);
+    cableaDejar(p, car);
     return;
   }
 
@@ -1916,26 +1984,36 @@ function pintaEstado(p, car, gim, energia, ultimas) {
   const nT = S.peleasTotal != null ? S.peleasTotal : r.v + r.d;
   const vT = S.ganadasTotal != null ? S.ganadasTotal : r.v;
   const dT = Math.max(0, nT - vT);
-  h += '<div class="mg-cifras mg-ent" style="animation-delay:.1s">' +
+  h += '<div class="mg-rot">Su récord</div>' +
+    '<div class="mg-cifras mg-ent" style="animation-delay:.1s">' +
     caja(nT, "peleas", "") + caja(vT, "ganadas", "si") +
     caja(kos, "por KO", kos ? "si" : "") +
     caja(dT, "perdidas", dT ? "no" : "") + '</div>';
 
   // los atributos, con flecha de si subió o bajó este año
-  h += '<div class="mg-cifras at mg-ent" style="animation-delay:.15s">' + ATRIB.map(([k, et]) =>
-    caja((p[k] || 0) + flechaDe(p, k), et,
-      (p[k] || 0) >= 75 ? "si" : (p[k] || 0) >= 65 ? "amb" : "")).join("") + '</div>';
+  h += '<div class="mg-rot">Lo que sabe hacer</div>' +
+    '<div class="mg-cifras at mg-ent" style="animation-delay:.15s">' + ATRIB.map(([k, et]) => {
+      const v_ = p[k] || 0;
+      const pct = Math.max(0, Math.min(100,
+        Math.round(100 * Number(car["prep_" + k] || 0) / precioPunto(v_))));
+      const cls = v_ >= 75 ? "si" : v_ >= 65 ? "amb" : "";
+      // la barrita de abajo es lo que llevas hacia el punto siguiente
+      return caja(v_ + flechaDe(p, k), et, cls,
+        '<u class="mg-prep"><i style="width:' + pct + '%"></i></u>');
+    }).join("") + '</div>';
 
   // tres monedas que no son lo mismo, y por eso van en colores distintos
-  h += '<div class="mg-cifras mg-ent" style="animation-delay:.2s">' +
+  h += '<div class="mg-rot">Lo que tiene</div>' +
+    '<div class="mg-cifras dinero mg-ent" style="animation-delay:.2s">' +
     caja((gim.dinero || 0) + " €", "en caja", "azul") +
     caja((car.cache || 0), "caché", "amb") +
     caja(L.n, "legado", "si") + '</div>';
   return h;
 }
 
-const caja = (v, et, cls) =>
-  '<div class="cj ' + (cls || "") + '"><b>' + v + '</b><span>' + et + '</span></div>';
+const caja = (v, et, cls, extra) =>
+  '<div class="cj ' + (cls || "") + '"><b>' + v + '</b><span>' + et + '</span>' +
+  (extra || "") + '</div>';
 
 // =====================================================================
 //  LO QUE VIENE
@@ -1952,7 +2030,7 @@ function pintaLoQueViene(car, firmada) {
       '<div class="k">NO TIENES NADA FIRMADO</div>' +
       '<div class="d">Tu peleador está entrenando para nada. ' +
       'Alguien tiene que buscarle una pelea, y ese alguien eres tú.</div>' +
-      '<button class="btn mini" data-tab="peleas" style="margin-top:11px">Ver qué hay</button>' +
+      '<button class="btn mini" data-tab="peleas" style="margin-top:11px">Buscarle pelea</button>' +
       '</div>';
   }
   const r = firmada.rival || {};
@@ -2479,6 +2557,50 @@ async function pantallaPrensa(o, car, p) {
       : "Rueda de prensa tranquila. Al promotor le ha gustado.";
     S.tab = "semana"; await cargar(); pinta();
   });
+}
+
+
+// Retirar al peleador y volver a la pantalla de creación. Dos toques,
+// porque borrar una carrera por error no tendría ninguna gracia.
+function cableaDejar(p, car) {
+  const b = document.getElementById("mgDejar");
+  if (!b) return;
+  b.onclick = () => {
+    const ok = document.getElementById("mgDejarOk");
+    if (b.dataset.seguro !== "1") {
+      b.dataset.seguro = "1";
+      b.textContent = "Sí, retirarlo y empezar otro";
+      b.classList.add("mal");
+      if (ok) ok.innerHTML = '<div class="mgr-nota" style="color:var(--red,#e8705f);margin-top:8px">' +
+        'Esto no se deshace: pierdes el récord de ' + esc(p.nombre) + '. Toca otra vez para confirmar.</div>';
+      return;
+    }
+    b.disabled = true;
+    (async () => {
+      // No se borra: se marca como retirado, así su historia sigue ahí.
+      await sb.from("mgr_carreras")
+        .update({ retirado: true, motivo_retiro: "decision" }).eq("id", car.id);
+      // Preferimos marcarlo como retirado, que así su historia se queda.
+      // Si la base de datos no acepta ese estado, se borra y listo: lo que
+      // importa es que puedas empezar otra vez.
+      let r = await sb.from("mgr_peleadores")
+        .update({ estado: "retirado" }).eq("id", p.id);
+      if (r && r.error) {
+        r = await sb.from("mgr_peleadores").delete().eq("id", p.id);
+      }
+      if (r && r.error) {
+        S.aviso = "No se pudo retirar: " + r.error.message;
+        b.disabled = false;
+        b.dataset.seguro = ""; b.textContent = "Retirar a " + apellidoDe(p.nombre);
+        b.classList.remove("mal");
+        return pinta();
+      }
+      S.peleador = null; S.nuevo = null; S.tab = "semana";
+      S.kosTotal = null; S.peleasTotal = null; S.ganadasTotal = null;
+      S.aviso = "Se retiró. Te toca empezar otra vez.";
+      await cargar(); pinta();
+    })();
+  };
 }
 
 // =====================================================================
@@ -3662,6 +3784,17 @@ function pintaGimnasio(p, car, gim) {
               esc(It.dice) + ' · <i style="color:var(--amb,#e3a857)">+' + It.cache + ' de caché</i>',
               tiene ? '' : btnPrecio('data-cap="' + k + '"', It.precio, dinero >= It.precio));
   }
+
+  // Dejarlo y empezar con otro. Va al final del todo, pequeño y con
+  // confirmación, porque esto no se deshace.
+  h += '<div class="mg-rot" style="margin-top:26px">Empezar de cero</div>' +
+    '<div class="box"><div class="mgr-nota" style="margin-bottom:10px">' +
+    'Retira a ' + esc(p.nombre) + ' y crea otro peleador desde el principio: ' +
+    'nombre, de dónde es, los años con los que empieza, la altura y el reparto. ' +
+    '<b>El gimnasio y el dinero se quedan</b>, el récord no.</div>' +
+    '<button class="btn gris" id="mgDejar">Retirar a ' + esc(apellidoDe(p.nombre)) + '</button>' +
+    '<div id="mgDejarOk"></div></div>';
+
   return h;
 }
 
