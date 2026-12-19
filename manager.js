@@ -233,7 +233,14 @@ body.mgr #mgrTop{background:rgba(26,30,37,.94)}
 .mgr-msg.leido{opacity:.62}
 .mgr-msg.marca{border-color:var(--amb,#ffb340)}
 .mgr-msg .cab{display:flex;align-items:center;gap:8px;font-size:13px}
-.mgr-msg .cab .ic{font-size:15px;flex:none}
+.mgr-tira-c{display:flex;gap:14px;align-items:baseline;padding:9px 13px;margin-bottom:10px;
+  background:var(--card);border:1px solid var(--line);border-radius:10px}
+.mgr-tira-c span{font-size:15px;font-weight:700;color:var(--tx)}
+.mgr-tira-c i{font-style:normal;font-size:11.5px;font-weight:500;color:var(--tx3)}
+.mgr-tira-c .en{margin-left:auto}
+.mgr-ini{flex:none;width:26px;height:26px;border-radius:7px;display:flex;
+  align-items:center;justify-content:center;font-size:10.5px;font-weight:700;
+  color:#fff;letter-spacing:.02em;opacity:.9}
 .mgr-msg .cab b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mgr-msg .cab .cu{font-size:10.5px;color:var(--tx3,#67708a);flex:none;text-transform:uppercase;letter-spacing:.5px}
 /* El contexto en pequeño y en color; la voz, en grande. Antes era al
@@ -492,7 +499,7 @@ function pantallaModo() {
   d.className = "mgr-pick";
   d.innerHTML =
     '<div class="tt"><h2>¿A qué juegas hoy?</h2><p>Puedes cambiar cuando quieras.</p></div>' +
-    '<button class="mgr-card" data-m="liga"><b>🥊 Liga Combate</b>' +
+    '<button class="mgr-card" data-m="liga"><b>Liga Combate</b>' +
     '<span>Apuestas sobre peleas reales de UFC y WOW, con tus amigos.</span></button>' +
     '<button class="mgr-card" data-m="manager"><b>Modo Manager</b>' +
     '<span>Tu propio peleador, del gimnasio de barrio a lo más alto. En solitario.</span></button>';
@@ -842,7 +849,9 @@ const APELLIDOS = ["Ferreira","Kowalski","Prats","Petrov","Mendes","Osei","Varel
 function colorDe(semilla) {
   let h = 0; const t = String(semilla || "x");
   for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) >>> 0;
-  return "hsl(" + (h % 360) + " 72% 62%)";
+  // Apagados a propósito: son chapas de identificación, no caramelos.
+  // Con la saturación alta cantaban muchísimo contra el azul de la app.
+  return "hsl(" + (h % 360) + " 34% 44%)";
 }
 // En el cara a cara va el apellido solo, como en los carteles de pelea.
 function apellidoDe(nm) {
@@ -1235,13 +1244,17 @@ async function pintaCarrera(c) {
   }
   h += barraPestanas(S.tab);
 
+  // La ficha (licencia, lo que viene, historial y ruta) es el INICIO, no el
+  // papel pintado de toda la app. Antes se repetía en las cuatro pestañas y
+  // había que scrollear pantalla y media de lo mismo para llegar a nada.
+  let ficha = "";
   // --- la licencia: lo que un peleador lleva en el bolsillo
   const rec = recordVisible(car);
   const cache = car.cache || 0;
   const mult = multiplicadorCache(cache);
   const lic = String(Math.abs(String(p.id).split("").reduce((x, c) => x * 31 + c.charCodeAt(0), 7)) % 9000 + 1000);
 
-  h += '<div class="mgr-hero"><div class="mgr-lic">' +
+  ficha += '<div class="mgr-hero"><div class="mgr-lic">' +
     '<span class="n">LICENCIA FEDERATIVA · ' + lic + '-B</span></div>' +
     '<div class="mgr-id">' +
     '<div class="mgr-foto">' + iniciales(p.nombre) + '</div>' +
@@ -1266,19 +1279,19 @@ async function pintaCarrera(c) {
     '</div>';
 
   // --- lo que viene: lo primero de verdad, pegado a la licencia
-  h += pintaLoQueViene(car, firmada);
-  h += pintaUltimas(ultimas);
+  ficha += pintaLoQueViene(car, firmada);
+  ficha += pintaUltimas(ultimas);
 
   // --- la ruta: de dónde vienes, dónde estás y qué te espera.
   //     Lo lejano se intuye, no se lista.
   const esc0 = car.escalon, falta0 = esc_[2] - (car.victorias_escalon || 0);
-  h += '<div class="mgr-ruta">';
+  ficha += '<div class="mgr-ruta">';
   if (esc0 > 0) {
-    h += '<div class="atras"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+    ficha += '<div class="atras"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
       'stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>' +
       '<span>' + esc(ESCALERA[esc0 - 1][0]) + '</span></div>';
   }
-  h += '<div class="aqui"><div class="t">' +
+  ficha += '<div class="aqui"><div class="t">' +
     '<b>' + esc(ESCALERA[esc0][0]) + '</b><span>' +
     (falta0 <= 0 ? 'ya está' : falta0 + (falta0 === 1 ? ' victoria' : ' victorias')) + '</span></div>' +
     '<div class="barras">' +
@@ -1286,21 +1299,21 @@ async function pintaCarrera(c) {
       '<i' + (i < (car.victorias_escalon || 0) ? ' class="on"' : '') + '></i>').join("") +
     '</div><div class="d">' + esc(ESCALERA[esc0][7]) + '</div></div>';
   if (esc0 < ESCALERA.length - 1) {
-    h += '<div class="luego"><span class="k">' +
+    ficha += '<div class="luego"><span class="k">' +
       (falta0 === 1 ? 'UNA VICTORIA MÁS Y TE ESPERA' : 'MÁS ARRIBA TE ESPERA') + '</span>' +
       '<b>' + esc(ESCALERA[esc0 + 1][0]) + '</b>' +
       '<span class="d">' + esc(ESCALERA[esc0 + 1][7]) + '</span></div>';
     const quedan = ESCALERA.length - esc0 - 2;
     if (quedan > 0) {
-      h += '<div class="resto">Y ' + (quedan === 1 ? 'uno más' : quedan + ' más') +
+      ficha += '<div class="resto">Y ' + (quedan === 1 ? 'uno más' : quedan + ' más') +
         ' por encima, hasta <b>' + esc(ESCALERA[ESCALERA.length - 1][0]) + '</b>.</div>';
     }
   }
-  h += '</div>';
+  ficha += '</div>';
 
   if (S.tab === "semana") {
     siembraCircuito(car).catch(() => {});   // una vez, y en silencio
-    c.innerHTML = h + pintaSemana(p, car, gim, energia);
+    c.innerHTML = h + ficha + pintaSemana(p, car, gim, energia);
     cableaSalir(); cableaPestanas(c); cableaSemana(p, car, gim);
     return;
   }
@@ -1313,17 +1326,17 @@ async function pintaCarrera(c) {
       sb.from("mgr_encargos").select("*").eq("carrera_id", car.id).eq("estado", "abierto"),
     ]);
     S.encargos = encs || [];
-    c.innerHTML = h + pintaBandeja(p, car, msgs || [], patros || [], energia);
+    c.innerHTML = h + tiraCorta(car, energia) + pintaBandeja(p, car, msgs || [], patros || [], energia);
     cableaSalir(); cableaPestanas(c); cableaBandeja(p, car, msgs || []);
     return;
   }
   if (S.tab === "campamento") {
-    c.innerHTML = h + pintaCampamento(p, car, gim, hechas);
+    c.innerHTML = h + tiraCorta(car, energia) + pintaCampamento(p, car, gim, hechas);
     cableaSalir(); cableaPestanas(c); cableaCampamento(p, car, gim, hechas);
     return;
   }
   if (S.tab === "gimnasio") {
-    c.innerHTML = h + pintaGimnasio(p, car, gim);
+    c.innerHTML = h + tiraCorta(car, energia) + pintaGimnasio(p, car, gim);
     cableaSalir(); cableaPestanas(c); cableaGimnasio(p, car, gim);
     return;
   }
@@ -1459,6 +1472,16 @@ async function ejecutaDia(car, p, gim, k) {
     ? ses.charAt(0).toUpperCase() + ses.slice(1) + ". " + et + " sube a " + (p[at] + subio) + "."
     : ses.charAt(0).toUpperCase() + ses.slice(1) + " de " + et.toLowerCase() + ". +" + pr + " de preparación.")
     + (lesion ? " Se ha hecho daño." : "");
+}
+
+// Fuera del inicio no hace falta la licencia entera: con el récord y la
+// energía que te queda ya puedes decidir. El nombre y el dinero ya están
+// en la barra de arriba.
+function tiraCorta(car, energia) {
+  const r = recordVisible(car);
+  return '<div class="mgr-tira-c">' +
+    '<span class="rc">' + r.v + '-' + r.d + ' <i>' + esc(r.et) + '</i></span>' +
+    '<span class="en">' + energia + ' <i>de energía</i></span></div>';
 }
 
 // =====================================================================
@@ -2111,8 +2134,12 @@ function esquinaRival(m) {
 //  LA BANDEJA DE ENTRADA
 //  Lo que pasa te lo cuenta alguien, no un cartelito.
 // =====================================================================
-const ICONO = { promotor: "🤝", entrenador: "🥊", afición: "📣",
-                marca: "💼", prensa: "🎙️", sistema: "📌", circuito: "📰" };
+// Quien te escribe se identifica como en la licencia: sus iniciales en
+// un cuadrado de su color. Nada de emojis: esto no es una app de niños.
+function chapa(nombre) {
+  return '<span class="mgr-ini" style="background:' + colorDe(nombre) + '">' +
+    esc(iniciales(nombre)) + '</span>';
+}
 
 async function escribe(carreraId, de, tipo, titulo, cuerpo, accion) {
   try {
@@ -2153,7 +2180,7 @@ function pintaBandeja(p, car, msgs, patros, energia) {
   // ---- lo que te han pedido y sigue abierto
   for (const e of (S.encargos || [])) {
     h += '<div class="mgr-msg" style="border-color:var(--acc)"><div class="cab">' +
-      '<span class="ic">' + (ICONO[e.tipo] || "📌") + '</span>' +
+      chapa(e.de) +
       '<span style="min-width:0"><b>' + esc(e.de) + '</b>' +
       '<span class="rol" style="display:block">te ha pedido una cosa</span></span>' +
       '<span style="flex:1"></span></div>' +
@@ -2165,7 +2192,7 @@ function pintaBandeja(p, car, msgs, patros, energia) {
   // ---- ofertas de patrocinio
   for (const pt of patros) {
     h += '<div class="mgr-msg marca"><div class="cab">' +
-      '<span class="ic">💼</span><b>' + esc(pt.marca) + '</b>' +
+      chapa(pt.marca) + '<b>' + esc(pt.marca) + '</b>' +
       '<span class="cu">oferta</span></div>' +
       '<div class="cu2">' + pt.por_pelea + ' € por pelea durante ' + pt.peleas + ' peleas' +
       (pt.min_vict ? ', ganando al menos ' + pt.min_vict : '') +
@@ -2176,14 +2203,19 @@ function pintaBandeja(p, car, msgs, patros, energia) {
 
   // ---- tu gente
   h += '<div class="mgr-rd" style="text-align:left;margin:16px 0 8px 2px">TU GENTE</div>';
+  // Tienen nombre, igual que en los mensajes. "Tu entrenador" no es nadie.
   const gente = [
-    ["entrenador", "rel_entrenador", "Tu entrenador", "Cuanto mejor estéis, más rinde cada sesión."],
-    ["promotor", "rel_promotor", "Tu promotor", "Si te tiene ley, te saca mejores peleas y mejor pagadas."],
+    ["entrenador", "rel_entrenador", entrenadorDe(p), "tu entrenador",
+     "Cuanto mejor estéis, más rinde cada sesión."],
+    ["promotor", "rel_promotor", PROMOTORES[car.escalon].n, "tu promotor",
+     "Si te tiene ley, te saca mejores peleas y mejor pagadas."],
   ];
-  for (const [k, col, et, dice] of gente) {
+  for (const [k, col, et, oficio, dice] of gente) {
     const v = car[col] == null ? 50 : car[col];
-    h += '<div class="mgr-msg"><div class="cab"><span class="ic">' + ICONO[k] + '</span>' +
-      '<b>' + et + '</b><span class="cu">' + v + '/100</span></div>' +
+    h += '<div class="mgr-msg"><div class="cab">' + chapa(et) +
+      '<span style="min-width:0"><b>' + esc(et) + '</b>' +
+      '<span class="rol" style="display:block">' + oficio + '</span></span>' +
+      '<span style="flex:1"></span><span class="cu">' + v + '/100</span></div>' +
       '<div class="mgr-medidor" style="margin:6px 0 8px"><div class="b"><i style="width:' + v +
       '%;background:' + (v < 35 ? "var(--red,#ff4d5e)" : v > 70 ? "var(--grn,#3ddc84)" : "var(--blu,#5aa9ff)") +
       '"></i></div></div>' +
@@ -2194,7 +2226,7 @@ function pintaBandeja(p, car, msgs, patros, energia) {
   }
   // la afición no se cuida con ratos: se gana peleando
   const cache = car.cache || 0;
-  h += '<div class="mgr-msg"><div class="cab"><span class="ic">📣</span><b>La afición</b>' +
+  h += '<div class="mgr-msg"><div class="cab">' + chapa("La afición") + '<b>La afición</b>' +
     '<span class="cu">' + cache + '/1000</span></div>' +
     '<div class="mgr-medidor" style="margin:6px 0 8px"><div class="b">' +
     '<i style="width:' + Math.round(cache / 10) + '%;background:var(--amb,#ffb340)"></i></div></div>' +
@@ -2210,7 +2242,7 @@ function pintaBandeja(p, car, msgs, patros, energia) {
     const OFICIO = { entrenador: "tu entrenador", promotor: "tu promotor", marca: "marca" };
     h += msgs.map(m =>
       '<div class="mgr-msg' + (m.leido ? " leido" : "") + '"><div class="cab">' +
-      '<span class="ic">' + (ICONO[m.tipo] || "📌") + '</span>' +
+      chapa(m.de) +
       '<span style="min-width:0"><b>' + esc(m.de) + '</b>' +
       (OFICIO[m.tipo] ? '<span class="rol" style="display:block">' + OFICIO[m.tipo] + '</span>' : '') +
       '</span><span style="flex:1"></span>' +
