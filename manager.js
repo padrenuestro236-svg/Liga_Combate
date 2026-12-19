@@ -84,6 +84,39 @@ body.mgr #mgrTop{background:rgba(26,30,37,.94)}
 .mgr-rayo.sobre{background:rgba(0,0,0,.18);color:inherit}
 .mgr-rayo svg{width:11px;height:11px;fill:currentColor}
 
+/* la licencia: un documento, no una cabecera de aplicación */
+.mgr-lic{display:flex;align-items:center;margin:-4px 0 10px}
+.mgr-lic .n{font-size:9px;font-weight:700;letter-spacing:.2em;color:var(--tx3)}
+.mgr-foto{width:50px;height:60px;border:1px solid var(--line);border-radius:4px;
+  background:var(--bg2,#1F242C);flex:none;display:grid;place-items:center;
+  font-family:'Barlow Condensed',sans-serif;font-size:21px;font-weight:700;color:var(--tx3)}
+
+/* la ruta: de dónde vienes, dónde estás, qué te espera */
+.mgr-ruta{margin-bottom:12px}
+.mgr-ruta .atras{display:flex;align-items:center;gap:9px;padding:0 2px 9px;
+  font-size:12.5px;color:var(--tx3)}
+.mgr-ruta .atras svg{width:13px;height:13px;flex:none}
+.mgr-ruta .aqui{border:1px solid var(--acc);border-radius:13px;padding:12px 13px;
+  background:var(--card)}
+.mgr-ruta .aqui .t{display:flex;align-items:baseline;gap:8px;margin-bottom:7px}
+.mgr-ruta .aqui .t b{font-family:'Barlow Condensed',sans-serif;font-size:21px;
+  font-weight:700;letter-spacing:.02em;text-transform:uppercase;flex:1;min-width:0}
+.mgr-ruta .aqui .t span{font-size:11.5px;font-weight:700;color:var(--acc);flex:none}
+.mgr-ruta .barras{display:flex;gap:4px;margin-bottom:8px}
+.mgr-ruta .barras i{flex:1;height:4px;border-radius:2px;background:var(--line)}
+.mgr-ruta .barras i.on{background:var(--acc)}
+.mgr-ruta .aqui .d{font-size:13px;color:var(--tx2);line-height:1.4}
+.mgr-ruta .luego{display:block;padding:11px 2px 2px 13px;border-left:1px solid var(--line);
+  margin:9px 0 0 6px}
+.mgr-ruta .luego .k{display:block;font-size:9px;font-weight:700;letter-spacing:.17em;
+  color:var(--tx3);margin-bottom:3px}
+.mgr-ruta .luego b{display:block;font-family:'Barlow Condensed',sans-serif;font-size:18px;
+  font-weight:700;text-transform:uppercase;color:var(--tx2)}
+.mgr-ruta .luego .d{display:block;font-size:12.5px;color:var(--tx3);line-height:1.4;margin-top:3px}
+.mgr-ruta .resto{font-size:11.5px;color:var(--tx3);padding:10px 2px 0;margin-top:9px;
+  border-top:1px solid var(--line)}
+.mgr-ruta .resto b{color:var(--tx2);font-weight:600}
+
 /* la tira de récords */
 .mgr-tira{display:flex;gap:8px;margin-bottom:13px}
 .mgr-tira>div{flex:1;border-radius:13px;padding:9px 12px;background:var(--card2);border:1px solid var(--line)}
@@ -203,7 +236,11 @@ body.mgr #mgrTop{background:rgba(26,30,37,.94)}
 .mgr-msg .cab .ic{font-size:15px;flex:none}
 .mgr-msg .cab b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mgr-msg .cab .cu{font-size:10.5px;color:var(--tx3,#67708a);flex:none;text-transform:uppercase;letter-spacing:.5px}
-.mgr-msg .ti{font-family:'Barlow Condensed',sans-serif;font-size:17px;text-transform:uppercase;margin:6px 0 3px}
+/* El contexto en pequeño y en color; la voz, en grande. Antes era al
+   revés y por eso todo sonaba a notificación. */
+.mgr-msg .ti{font-size:11px;font-weight:600;color:var(--acc);margin:7px 0 4px}
+.mgr-msg .cuerpo{font-size:14px;color:var(--tx);line-height:1.45}
+.mgr-msg .rol{font-size:10.5px;color:var(--tx3);font-weight:500}
 .mgr-msg .cu2{font-size:13px;color:var(--tx2,#99a2b5);line-height:1.5}
 .mgr-msg .acc{display:flex;gap:8px;align-items:center;margin-top:10px}
 .btn.mini{width:auto;padding:8px 14px;font-size:13px}
@@ -723,6 +760,12 @@ function cacheDeLaPelea(gane, metodo, asalto, escalon, dificultad) {
 }
 
 // Quién manda en cada escalón. Te fichan ellos, no subes solo.
+// Tu entrenador es una persona, no una función. Te toca uno y es el
+// tuyo durante toda la carrera.
+const ENTRENADORES = ["Quique", "Nando", "Sergei", "Chema", "Toni", "Valentín"];
+const entrenadorDe = p => ENTRENADORES[
+  Math.abs(String(p && p.id || "x").split("").reduce((a, c) => a + c.charCodeAt(0), 0)) % ENTRENADORES.length];
+
 const PROMOTORES = [
   null,
   { n: "Paco Ibarra",    g: "Gimnasio Ibarra",      d: "Te vi en el descampado. Pegas, pero no sabes lo que haces. Ven el lunes a las siete." },
@@ -1037,9 +1080,12 @@ function cableaSemana(p, car, gim) {
     const { data } = await sb.rpc("mgr_avanza_dia", { p_carrera: car.id });
     const r = Array.isArray(data) ? data[0] : data;
     S.eligiendo = null;
-    S.aviso = r && r.nueva_semana
-      ? "Semana " + r.semana + ". Amaneces con la energía llena."
-      : null;
+    if (r && r.nueva_semana) {
+      try { await corredCircuito({ ...car, semana: r.semana }); } catch (e) {}
+      S.aviso = "Semana " + r.semana + ". Amaneces con la energía llena.";
+    } else {
+      S.aviso = null;
+    }
     await cargar(); pinta();
   };
 }
@@ -1101,17 +1147,20 @@ async function pintaCarrera(c) {
   }
   h += barraPestanas(S.tab);
 
-  // --- ficha del peleador
+  // --- la licencia: lo que un peleador lleva en el bolsillo
   const rec = recordVisible(car);
   const cache = car.cache || 0;
   const mult = multiplicadorCache(cache);
-  h += '<div class="mgr-hero"><div class="mgr-id">' +
-    '<div class="mgr-av" style="background:' + colorDe(p.id) + '">' + iniciales(p.nombre) + '</div>' +
+  const lic = String(Math.abs(String(p.id).split("").reduce((x, c) => x * 31 + c.charCodeAt(0), 7)) % 9000 + 1000);
+
+  h += '<div class="mgr-hero"><div class="mgr-lic">' +
+    '<span class="n">LICENCIA FEDERATIVA · ' + lic + '-B</span></div>' +
+    '<div class="mgr-id">' +
+    '<div class="mgr-foto">' + iniciales(p.nombre) + '</div>' +
     '<div class="nm"><h3>' + esc(p.nombre) + '</h3><small>' +
-    (p.apodo ? '«' + esc(p.apodo) + '» · ' : '') +
     esc((CATEGORIAS.find(x => x[0] === p.categoria) || [])[1] || p.categoria) +
-    ' · ' + p.peso_natural + ' kg</small></div>' +
-    '</div>' +
+    ' · ' + p.peso_natural + ' kg' + (p.apodo ? ' · «' + esc(p.apodo) + '»' : ' · sin apodo') +
+    '</small></div></div>' +
     '<div class="mgr-tira"><div class="pri"><b>' + rec.v + '-' + rec.d + '</b>' +
     '<span>' + esc(rec.et) + '</span></div>' +
     rec.otros.map(o => '<div><b>' + esc(o.v) + '</b><span>' + esc(o.et) + '</span></div>').join("") +
@@ -1128,27 +1177,50 @@ async function pintaCarrera(c) {
     '<div class="b"><i style="width:' + Math.round(100 * cache / 1000) + '%"></i></div></div>' +
     '</div>';
 
-  // --- la escalera de siete
-  h += '<div class="mgr-esc">' + ESCALERA.map((e, i) => {
-    const cls = i < car.escalon ? "hecho" : i === car.escalon ? "aqui" : "";
-    const falta = esc_[2] - (car.victorias_escalon || 0);
-    return '<div class="p ' + cls + '"><i></i><span>' + esc(e[0]) + '</span>' +
-      (i === car.escalon ? '<b>' + falta + (falta === 1 ? ' victoria' : ' victorias') + '</b>' : '') +
-      '</div>' + (i === car.escalon ? '<div class="mgr-donde">' + esc(e[7]) + '</div>' : '');
-  }).join("") + '</div>';
+  // --- la ruta: de dónde vienes, dónde estás y qué te espera.
+  //     Lo lejano se intuye, no se lista.
+  const esc0 = car.escalon, falta0 = esc_[2] - (car.victorias_escalon || 0);
+  h += '<div class="mgr-ruta">';
+  if (esc0 > 0) {
+    h += '<div class="atras"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
+      'stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M20 6L9 17l-5-5"/></svg>' +
+      '<span>' + esc(ESCALERA[esc0 - 1][0]) + '</span></div>';
+  }
+  h += '<div class="aqui"><div class="t">' +
+    '<b>' + esc(ESCALERA[esc0][0]) + '</b><span>' +
+    (falta0 <= 0 ? 'ya está' : falta0 + (falta0 === 1 ? ' victoria' : ' victorias')) + '</span></div>' +
+    '<div class="barras">' +
+    Array.from({ length: esc_[2] }, (_, i) =>
+      '<i' + (i < (car.victorias_escalon || 0) ? ' class="on"' : '') + '></i>').join("") +
+    '</div><div class="d">' + esc(ESCALERA[esc0][7]) + '</div></div>';
+  if (esc0 < ESCALERA.length - 1) {
+    h += '<div class="luego"><span class="k">' +
+      (falta0 === 1 ? 'UNA VICTORIA MÁS Y TE ESPERA' : 'MÁS ARRIBA TE ESPERA') + '</span>' +
+      '<b>' + esc(ESCALERA[esc0 + 1][0]) + '</b>' +
+      '<span class="d">' + esc(ESCALERA[esc0 + 1][7]) + '</span></div>';
+    const quedan = ESCALERA.length - esc0 - 2;
+    if (quedan > 0) {
+      h += '<div class="resto">Y ' + (quedan === 1 ? 'uno más' : quedan + ' más') +
+        ' por encima, hasta <b>' + esc(ESCALERA[ESCALERA.length - 1][0]) + '</b>.</div>';
+    }
+  }
+  h += '</div>';
 
   if (S.tab === "semana") {
+    siembraCircuito(car).catch(() => {});   // una vez, y en silencio
     c.innerHTML = h + pintaSemana(p, car, gim, energia);
     cableaSalir(); cableaPestanas(c); cableaSemana(p, car, gim);
     return;
   }
 
   if (S.tab === "bandeja") {
-    const [{ data: msgs }, { data: patros }] = await Promise.all([
+    const [{ data: msgs }, { data: patros }, { data: encs }] = await Promise.all([
       sb.from("mgr_mensajes").select("*").eq("carrera_id", car.id)
         .order("fecha", { ascending: false }).limit(30),
       sb.from("mgr_patrocinios").select("*").eq("carrera_id", car.id).eq("estado", "oferta"),
+      sb.from("mgr_encargos").select("*").eq("carrera_id", car.id).eq("estado", "abierto"),
     ]);
+    S.encargos = encs || [];
     c.innerHTML = h + pintaBandeja(p, car, msgs || [], patros || [], energia);
     cableaSalir(); cableaPestanas(c); cableaBandeja(p, car, msgs || []);
     return;
@@ -1217,9 +1289,19 @@ async function pintaCarrera(c) {
   c.innerHTML = h;
   cableaSalir();
   cableaPestanas(c);
-  c.querySelectorAll("[data-of]").forEach(b => b.onclick = () => {
+  c.querySelectorAll("[data-of]").forEach(b => b.onclick = async () => {
     const o = ofertas.find(x => x.id === b.dataset.of);
-    if (o) pantallaCorte(o, car, p);
+    if (!o) return;
+    // Aceptar una pelea te la pone en el calendario: pesaje el viernes
+    // y pelea el sábado. Esos dos días ya no los mueves.
+    const plan = planDe(car);
+    while (plan.length < 7) plan.push(null);
+    if (plan[4] !== "pesaje" || plan[5] !== "pelea") {
+      plan[4] = "pesaje"; plan[5] = "pelea";
+      car.plan = plan;
+      try { await sb.from("mgr_carreras").update({ plan }).eq("id", car.id); } catch (e) {}
+    }
+    pantallaCorte(o, car, p);
   });
 }
 
@@ -1511,7 +1593,7 @@ function esquinaRival(m) {
 //  Lo que pasa te lo cuenta alguien, no un cartelito.
 // =====================================================================
 const ICONO = { promotor: "🤝", entrenador: "🥊", afición: "📣",
-                marca: "💼", prensa: "🎙️", sistema: "📌" };
+                marca: "💼", prensa: "🎙️", sistema: "📌", circuito: "📰" };
 
 async function escribe(carreraId, de, tipo, titulo, cuerpo, accion) {
   try {
@@ -1547,6 +1629,18 @@ function pintaBandeja(p, car, msgs, patros, energia) {
       esc(ESCALERA[car.escalon + 1][0]) + '</button>' +
       '<div class="mgr-nota">Puedes seguir peleando aquí si quieres, pero la oferta no va a mejorar.</div>' +
       '</div>';
+  }
+
+  // ---- lo que te han pedido y sigue abierto
+  for (const e of (S.encargos || [])) {
+    h += '<div class="mgr-msg" style="border-color:var(--acc)"><div class="cab">' +
+      '<span class="ic">' + (ICONO[e.tipo] || "📌") + '</span>' +
+      '<span style="min-width:0"><b>' + esc(e.de) + '</b>' +
+      '<span class="rol" style="display:block">te ha pedido una cosa</span></span>' +
+      '<span style="flex:1"></span></div>' +
+      '<div class="cuerpo" style="margin-top:7px">' + esc(e.texto) + '</div>' +
+      '<div class="cu2" style="margin-top:8px"><b style="color:var(--tx)">' +
+      esc(diceEncargo(e)) + '</b> · ' + esc(pagaEncargo(e.recompensa || {})) + '</div></div>';
   }
 
   // ---- ofertas de patrocinio
@@ -1593,12 +1687,17 @@ function pintaBandeja(p, car, msgs, patros, energia) {
     h += '<div class="box"><div class="mgr-nota">Todavía no te escribe nadie. Normal: ' +
       'acabas de empezar y no te conoce ni tu barrio.</div></div>';
   } else {
+    // El circuito no lleva oficio: el nombre ya lo dice.
+    const OFICIO = { entrenador: "tu entrenador", promotor: "tu promotor", marca: "marca" };
     h += msgs.map(m =>
       '<div class="mgr-msg' + (m.leido ? " leido" : "") + '"><div class="cab">' +
-      '<span class="ic">' + (ICONO[m.tipo] || "📌") + '</span><b>' + esc(m.de) + '</b>' +
+      '<span class="ic">' + (ICONO[m.tipo] || "📌") + '</span>' +
+      '<span style="min-width:0"><b>' + esc(m.de) + '</b>' +
+      (OFICIO[m.tipo] ? '<span class="rol" style="display:block">' + OFICIO[m.tipo] + '</span>' : '') +
+      '</span><span style="flex:1"></span>' +
       '<span class="cu">' + cuandoFue(m.fecha) + '</span></div>' +
-      '<div class="ti">' + esc(m.titulo) + '</div>' +
-      '<div class="cu2">' + esc(m.cuerpo) + '</div></div>').join("");
+      (m.titulo ? '<div class="ti">' + esc(m.titulo) + '</div>' : '') +
+      '<div class="cuerpo">' + esc(m.cuerpo) + '</div></div>').join("");
   }
   return h;
 }
@@ -1923,6 +2022,163 @@ function cableaGimnasio(p, car, gim) {
   });
 }
 
+
+// =====================================================================
+//  LOS ENCARGOS · lo que te pide la gente
+//  No son tareas de una lista: son cosas que te piden Paco y Quique,
+//  y cambian CÓMO peleas, no lo que haces.
+// =====================================================================
+const RETOS = [
+  { t: "Esta vez quiero verlo acabado. Nada de dejarlo en manos de los jueces.",
+    c: { acaba: true },      r: { rel_entrenador: 12 } },
+  { t: "Acábalo antes del segundo. Si tardas más es que no has entendido nada.",
+    c: { antes_de: 2 },      r: { rel_entrenador: 16, cache: 30 } },
+  { t: "Gánale a los puntos. Quiero ver si sabes pelear sin un nocaut de por medio.",
+    c: { a_puntos: true },   r: { rel_entrenador: 13 } },
+  { t: "Tres seguidas y no te pido nada más en un mes.",
+    c: { seguidas: 3 },      r: { rel_entrenador: 20, cache: 45 } },
+];
+const FAVORES = [
+  { t: "Cógela aunque no te convenga. Me están haciendo un favor y yo se lo debo a ellos.",
+    c: { gana: true }, r: { rel_promotor: 15, dinero: 60 } },
+  { t: "Gana esta y te meto en el cartel de arriba. Pierde y me haces quedar de tonto.",
+    c: { gana: true }, r: { rel_promotor: 18 } },
+];
+
+const CONDICION = {
+  gana:     (e, f) => f.gane,
+  acaba:    (e, f) => f.gane && f.metodo !== "Decision",
+  a_puntos: (e, f) => f.gane && f.metodo === "Decision",
+  antes_de: (e, f) => f.gane && f.metodo !== "Decision" && f.asalto <= e.condicion.antes_de,
+  seguidas: (e, f) => f.gane && (f.racha || 0) >= e.condicion.seguidas,
+};
+const cumpleEncargo = (e, f) => Object.keys(e.condicion || {}).every(k =>
+  CONDICION[k] ? CONDICION[k](e, f) : true);
+
+function diceEncargo(e) {
+  const c = e.condicion || {};
+  if (c.antes_de) return "Acabarla antes del asalto " + (c.antes_de + 1);
+  if (c.acaba) return "Ganar sin llegar a los jueces";
+  if (c.a_puntos) return "Ganar a los puntos";
+  if (c.seguidas) return c.seguidas + " victorias seguidas";
+  return "Ganar la próxima";
+}
+function pagaEncargo(r) {
+  const p = [];
+  if (r.rel_entrenador) p.push("+" + r.rel_entrenador + " con tu entrenador");
+  if (r.rel_promotor) p.push("+" + r.rel_promotor + " con tu promotor");
+  if (r.dinero) p.push(r.dinero + " €");
+  if (r.cache) p.push("+" + r.cache + " de caché");
+  return p.join(" · ");
+}
+
+// Después de una pelea: se miran los encargos abiertos y se cobra o se falla.
+async function revisaEncargos(car, p, f) {
+  const { data: abiertos } = await sb.from("mgr_encargos")
+    .select("*").eq("carrera_id", car.id).eq("estado", "abierto");
+  const salidas = [];
+  for (const e of abiertos || []) {
+    const ok = cumpleEncargo(e, f);
+    const vence = e.caduca_semana != null && (car.semana || 1) >= e.caduca_semana;
+    if (!ok && !vence) continue;
+    await sb.from("mgr_encargos").update({ estado: ok ? "cumplido" : "fallado" }).eq("id", e.id);
+    if (ok) {
+      const r = e.recompensa || {};
+      const cam = {};
+      if (r.rel_entrenador) cam.rel_entrenador = Math.min(100, (car.rel_entrenador || 50) + r.rel_entrenador);
+      if (r.rel_promotor)  cam.rel_promotor  = Math.min(100, (car.rel_promotor  || 50) + r.rel_promotor);
+      if (r.cache)         cam.cache         = Math.min(1000, (car.cache || 0) + r.cache);
+      if (Object.keys(cam).length) await sb.from("mgr_carreras").update(cam).eq("id", car.id);
+      if (r.dinero) {
+        const { data: g } = await sb.rpc("mgr_mi_gimnasio");
+        const actual = (Array.isArray(g) ? g[0] : g) || {};
+        await sb.from("mgr_gimnasio")
+          .update({ dinero: (actual.dinero || 0) + r.dinero }).eq("usuario_id", S.uid);
+      }
+      await escribe(car.id, e.de, e.tipo, "Lo que te pedí · hecho",
+        "Lo has cumplido. " + pagaEncargo(r) + ".");
+    } else {
+      await escribe(car.id, e.de, e.tipo, "Lo que te pedí · no",
+        "No era eso lo que te pedí. Otra vez será.");
+    }
+    salidas.push(ok);
+  }
+  return salidas;
+}
+
+// Quique reta de vez en cuando; Paco pide favores menos.
+async function quizaEncargo(car, p) {
+  const { count } = await sb.from("mgr_encargos")
+    .select("id", { count: "exact", head: true })
+    .eq("carrera_id", car.id).eq("estado", "abierto");
+  if ((count || 0) >= 2) return;
+  if (!ESCALERA[car.escalon][5]) return;          // en la calle nadie te pide nada
+  const deQuique = Math.random() < 0.62;
+  const base = deQuique ? elige(RETOS) : elige(FAVORES);
+  const quien = deQuique ? entrenadorDe(p) : PROMOTORES[car.escalon].n;
+  await sb.from("mgr_encargos").insert({
+    carrera_id: car.id, tipo: deQuique ? "entrenador" : "promotor",
+    de: quien, texto: base.t, condicion: base.c, recompensa: base.r,
+    caduca_semana: (car.semana || 1) + 4,
+  });
+  await escribe(car.id, quien, deQuique ? "entrenador" : "promotor",
+    deQuique ? "Te voy a pedir una cosa" : "Necesito que me hagas un favor", base.t);
+}
+
+// =====================================================================
+//  EL CIRCUITO · los rivales siguen peleando sin ti
+// =====================================================================
+async function siembraCircuito(car) {
+  const { count } = await sb.from("mgr_circuito")
+    .select("id", { count: "exact", head: true }).eq("carrera_id", car.id);
+  if ((count || 0) > 0) return;
+  const filas = [];
+  for (let i = 0; i < 6; i++) {
+    const e = Math.max(0, Math.min(ESCALERA.length - 1, car.escalon + (i < 4 ? 0 : 1)));
+    filas.push({
+      carrera_id: car.id, nombre: elige(NOMBRES) + " " + elige(APELLIDOS),
+      escalon: e, victorias: 2 + rnd(9), derrotas: rnd(5),
+      racha: rnd(3), fuerza: ESCALERA[e][1] + rnd(50) - 25,
+      semana: car.semana || 1,
+    });
+  }
+  await sb.from("mgr_circuito").insert(filas);
+}
+
+// Una semana del circuito: pelean, cambian de récord y lo que destaque
+// te llega a la bandeja. Cuesta cero energía leerlo.
+async function corredCircuito(car) {
+  const { data: gente } = await sb.from("mgr_circuito")
+    .select("*").eq("carrera_id", car.id);
+  if (!gente || !gente.length) return;
+  const titulares = [];
+  for (const r of gente) {
+    if (Math.random() < 0.45) continue;                 // no todos pelean
+    const gana = Math.random() < 0.5 + (r.fuerza - ESCALERA[r.escalon][1]) / 400;
+    const cam = {
+      victorias: r.victorias + (gana ? 1 : 0),
+      derrotas: r.derrotas + (gana ? 0 : 1),
+      racha: gana ? (r.racha || 0) + 1 : 0,
+      semana: car.semana || 1,
+      nota: gana ? "Ganó. Lleva " + ((r.racha || 0) + 1) + "." : "Perdió.",
+    };
+    if (gana && cam.racha >= 3 && r.escalon <= car.escalon) {
+      cam.escalon = Math.min(ESCALERA.length - 1, r.escalon + 1);
+      cam.racha = 0;
+      titulares.push(r.nombre + " sube a " + ESCALERA[cam.escalon][0].toLowerCase() + ".");
+    } else if (gana && cam.racha === 3) {
+      titulares.push(r.nombre + " lleva tres seguidas.");
+    } else if (!gana && r.racha >= 3) {
+      titulares.push("A " + r.nombre + " le han cortado la racha.");
+    }
+    await sb.from("mgr_circuito").update(cam).eq("id", r.id);
+  }
+  if (titulares.length) {
+    await escribe(car.id, "El circuito", "circuito", "Lo que pasó el fin de semana",
+      titulares.slice(0, 3).join(" "));
+  }
+}
+
 // --------------------------------------------------- guardar el resultado
 async function guardaPelea() {
   const F = S.pelea, m = F.motor, { oferta, car, p } = F;
@@ -2017,17 +2273,29 @@ async function guardaPelea() {
   // ---- que alguien te lo cuente
   const quien = gane ? "entrenador" : "entrenador";
   const linea = empate
-    ? ["Empate. De esos no se saca nada, ni bueno ni malo."]
+    ? ["Empate. De esos no se saca nada: ni te suben ni te bajan, y el sábado perdido."]
     : gane
       ? (m.fin.metodo === "Decision"
-          ? ["Ganada, pero fea. Así no te va a querer ver nadie.",
-             "A los puntos. Vale, pero el que paga quiere sangre."]
-          : ["Así. Eso es lo que hay que hacer.",
-             "Lo has acabado. De esto se habla mañana en el gimnasio."])
-      : ["A levantarse. Mañana a las siete.",
-         "Te ha podido. Hay que trabajarlo y volver."];
-  await escribe(car.id, "Tu entrenador", quien,
-    (empate ? "Empate" : gane ? "Victoria" : "Derrota") + " ante " + oferta.rival.nombre,
+          ? ["Has ganado y has aburrido. El que paga la entrada quiere sangre, acuérdate.",
+             "Tres asaltos para ese. A los jueces les has gustado, a mí no tanto.",
+             "Ganada y fea. Bien el trabajo, mal el espectáculo."]
+          : m.fin.asalto <= 1
+            ? ["Minuto y medio. Bien. Pero arriba nadie se cae tan pronto, no te acostumbres.",
+               "Lo has quitado de en medio enseguida. Que no se te suba."]
+            : ["Lo has acabado. De esto se habla mañana en el gimnasio.",
+               "Así. Lo has ido rompiendo y ha caído. Eso es un plan."])
+      : (m.fin.metodo === "Decision"
+          ? ["Te han ganado los jueces, que es la peor manera. Faltó apretar.",
+             "Tres asaltos y ni uno tuyo. El lunes lo vemos en vídeo."]
+          : ["Te ha cogido y no has sabido salir. A las siete, como siempre.",
+             "A levantarse. Esto pasa, pero no dos veces por lo mismo."]);
+  // El título lleva el contexto; el cuerpo, la voz.
+  const comoAcabo = m.fin.metodo === "Decision"
+    ? "decisión, " + m.asalto + (m.asalto === 1 ? " asalto" : " asaltos")
+    : m.fin.metodo + ", asalto " + m.fin.asalto;
+  await escribe(car.id, entrenadorDe(p), quien,
+    oferta.rival.nombre.split(" ").slice(-1)[0] + " · " +
+      (empate ? "empate, " + m.asalto + " asaltos" : comoAcabo),
     linea[Math.floor(Math.random() * linea.length)]);
 
   // ---- ¿alguna marca se fija en ti?
@@ -2053,6 +2321,15 @@ async function guardaPelea() {
     const pr = PROMOTORES[escalon + 1];
     await escribe(car.id, pr.n, "promotor", "Te he estado viendo", pr.d);
   }
+
+  // ---- lo que te habían pedido
+  try {
+    await revisaEncargos(car, p, {
+      gane, metodo: m.fin.metodo, asalto: m.fin.asalto,
+      racha: (car.victorias_escalon || 0) + (gane ? 1 : 0),
+    });
+    if (Math.random() < 0.55) await quizaEncargo({ ...car, escalon }, p);
+  } catch (e) { /* un encargo perdido no estropea la pelea */ }
 
   F.pago = { bolsa: bolsa + dePatros, subio, escalon, mov, patros: dePatros, rotos };
   pintaPago();
