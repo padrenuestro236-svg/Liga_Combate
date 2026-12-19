@@ -1067,7 +1067,7 @@ const trato = rel => 0.75 + 0.5 * ((rel == null ? 50 : rel) / 100);
 // siempre. Es lo que hace que el peleador que venga detrás llegue antes.
 const GIM_MAX = 6;
 const GIMNASIO = {
-  pegada: "Saco pesado", tecnica: "Ring", lucha: "Jaula",
+  pegada: "Saco pesado", menton: "Banco de cuello", tecnica: "Ring", lucha: "Jaula",
   suelo: "Tatami", cardio: "Zona de físico",
 };
 const costeGim = n => Math.round(400 * Math.pow(3, n));
@@ -1077,8 +1077,8 @@ const produce = (gim, at) => Math.pow(1.22, gim["gim_" + at] || 0);
 // Cada nivel le da un 5% más de ese atributo, y se nota en la barra ya.
 const EQ_MAX = 5;
 const EQUIPO = {
-  pegada: "Guantillas", tecnica: "Manoplas", lucha: "Muñeco de agarre",
-  suelo: "Quimono de rodaje", cardio: "Cuerda",
+  pegada: "Guantillas", menton: "Protector bucal a medida", tecnica: "Manoplas",
+  lucha: "Muñeco de agarre", suelo: "Quimono de rodaje", cardio: "Cuerda",
 };
 const costeEq = n => Math.round(150 * Math.pow(2.8, n));
 const bonoEq = (car, at, v) => Math.round(v * 0.05 * ((car && car["eq_" + at]) || 0));
@@ -2069,7 +2069,7 @@ function declivePorAño(p, car) {
 function motivoDeRetiro(p, car) {
   const e = edadDe(p, car);
   if (e >= 42) return { k: "edad", t: "Se acabó el tiempo",
-    x: "Cuarenta y dos años. El cuerpo ya no se entera de lo que le pides." };
+    x: e + " años. El cuerpo ya no se entera de lo que le pides." };
   if ((p.menton || 60) <= 30 && (car.derrotas_seguidas || 0) >= 2)
     return { k: "menton", t: "El médico ha dicho que no",
       x: "Demasiados golpes en la cabeza. Te retiran la licencia por tu bien, aunque hoy no lo veas." };
@@ -3589,15 +3589,6 @@ function pintaGimnasio(p, car, gim) {
   h += filaTienda(C.altura.et, C.altura.dice,
             btnPrecio('data-con="altura"', C.altura.precio, dinero >= C.altura.precio));
 
-  // ---------------- Los caprichos: no dan un punto, dan caché
-  h += '<div style="height:14px"></div>' +
-       titulo("Caprichos", "No le hacen mejor peleador. Le hacen más grande");
-  for (const [k, It] of Object.entries(CAPRICHOS)) {
-    const tiene = ((car.caprichos || []) || []).includes(k);
-    h += filaTienda(esc(It.et) + (tiene ? ' <span class="mgr-pill">suyo</span>' : ''),
-              esc(It.dice) + ' · <i style="color:var(--amb,#e3a857)">+' + It.cache + ' de caché</i>',
-              tiene ? '' : btnPrecio('data-cap="' + k + '"', It.precio, dinero >= It.precio));
-  }
 
   // ---------------- La gente que le rodea
   h += '<div style="height:14px"></div>' +
@@ -3661,6 +3652,16 @@ function pintaGimnasio(p, car, gim) {
             '>' + n + ' ' + pr.toLocaleString("es-ES") + ' €</button>';
         }).join("") + '</div>') +
     '</div>';
+
+  // ---------------- Los caprichos: no dan un punto, dan caché
+  h += '<div style="height:14px"></div>' +
+       titulo("Caprichos", "No le hacen mejor peleador. Le hacen más grande");
+  for (const [k, It] of Object.entries(CAPRICHOS)) {
+    const tiene = ((car.caprichos || []) || []).includes(k);
+    h += filaTienda(esc(It.et) + (tiene ? ' <span class="mgr-pill">suyo</span>' : ''),
+              esc(It.dice) + ' · <i style="color:var(--amb,#e3a857)">+' + It.cache + ' de caché</i>',
+              tiene ? '' : btnPrecio('data-cap="' + k + '"', It.precio, dinero >= It.precio));
+  }
   return h;
 }
 
