@@ -20,7 +20,7 @@ const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g,
   c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ---------------------------------------------------------------- reglas
-const CREDITOS = 385;   // seis atributos: 35 más que con cinco, misma libertad
+const CREDITOS = 350;   // se reparten entre los cinco que se compran
 const PRECIO = { tecnica: 1.40, lucha: 1.10, pegada: 1.10, menton: 1.00, suelo: 0.70, cardio: 0.70 };
 const ATRIB = [
   ["pegada",  "Pegada",  "Cuánto daño hace cuando conecta"],
@@ -30,6 +30,9 @@ const ATRIB = [
   ["suelo",   "Suelo",   "Controla y somete en el suelo"],
   ["cardio",  "Cardio",  "Aguanta el ritmo hasta el final"],
 ];
+// Los que se reparten al crear el peleador. El mentón no: ese viene
+// rodado. Si entra aquí, el reparto de créditos da NaN.
+const ATRIB_COMPRA = ATRIB.filter(([k]) => k !== "menton");
 const MIN_AT = 35, MAX_AT = 85;
 
 const CATEGORIAS = [
@@ -56,7 +59,7 @@ function estiloNombre(e) {
   if (e > 0.32)  return "Más de suelo";
   return "Luchador";
 }
-const coste = a => ATRIB.reduce((t, [k]) => t + PRECIO[k] * a[k], 0);
+const coste = a => ATRIB_COMPRA.reduce((t, [k]) => t + PRECIO[k] * (a[k] || 0), 0);
 
 // ---------------------------------------------------------------- estilos CSS
 function meteEstilos() {
@@ -74,7 +77,8 @@ function meteEstilos() {
 /* --- cabecera de estado: el bloque de color con la media, quién eres,
        y dónde peleas. Lo primero que se ve al abrir. */
 .mg-est{position:relative;display:flex;background:var(--card);border:1px solid var(--line);
-  border-radius:13px;overflow:hidden;margin-bottom:9px}
+  border-radius:0;overflow:hidden;margin-bottom:9px}
+.mg-est{border-top:2px solid var(--acc)}
 .mg-est .media{position:relative;flex:none;width:86px;background:var(--acc);color:var(--acc-tx);
   display:flex;flex-direction:column;align-items:center;justify-content:center;
   clip-path:polygon(0 0,100% 0,78% 100%,0 100%);padding:13px 14px 13px 0}
@@ -93,33 +97,38 @@ function meteEstilos() {
 .mg-est .dnd span{font-size:13px;font-weight:700;margin-top:3px;color:var(--tx)}
 
 /* --- el legado, por tramos, con lo siguiente a la vista */
-.mg-leg{background:var(--card);border:1px solid var(--line);border-radius:11px;
+.mg-leg{background:var(--card);border:1px solid var(--line);
+  border-top:2px solid var(--acc);border-radius:0;
   padding:10px 13px;margin-bottom:9px}
 .mg-leg .t{display:flex;align-items:baseline;gap:8px;white-space:nowrap}
 .mg-leg .t b{font-family:'Barlow Condensed',sans-serif;font-size:18px;text-transform:uppercase;
   color:var(--tx);overflow:hidden;text-overflow:ellipsis}
 .mg-leg .t span{margin-left:auto;flex:none;font-size:10.5px;color:var(--tx3);font-weight:600}
 .mg-tramos{display:flex;gap:3px;margin:8px 0 6px}
-.mg-tramos i{flex:1;height:7px;border-radius:3px;background:var(--bg);overflow:hidden;position:relative}
+.mg-tramos i{flex:1;height:8px;border-radius:0;background:#1C232D;overflow:hidden;
+  position:relative;transform:skewX(var(--sk))}
 .mg-tramos i u{position:absolute;inset:0;background:var(--acc);transform-origin:left;
   transform:scaleX(0);animation:mgLlena .5s cubic-bezier(.3,1,.5,1) forwards}
 @keyframes mgLlena{to{transform:scaleX(var(--p,1))}}
 .mg-leg .d{font-size:12px;color:var(--tx2)}
 
 /* --- filas de cajas, con flecha si subió o bajó este año */
-.mg-cifras{display:flex;gap:5px;margin-bottom:9px;flex-wrap:wrap}
+.mg-cifras{display:flex;gap:6px;margin-bottom:9px;flex-wrap:wrap}
+/* etiqueta arriba y número abajo, con el borde de arriba del color que
+   dice si la cifra es buena, regular o mala */
 .mg-cifras .cj{flex:1;min-width:0;background:var(--card);border:1px solid var(--line);
-  border-top:2px solid var(--line);border-radius:9px;padding:8px 4px;text-align:center}
-.mg-cifras .cj b{display:block;font-family:'Barlow Condensed',sans-serif;font-size:21px;
-  line-height:1;color:var(--tx)}
+  border-top:2px solid #3C4553;border-radius:0;padding:9px 4px 11px;text-align:center;
+  display:flex;flex-direction:column-reverse;justify-content:flex-end}
+.mg-cifras .cj b{display:block;font-family:'Barlow Condensed',sans-serif;font-size:24px;
+  line-height:1;color:var(--tx);letter-spacing:.3px;margin-top:5px}
 .mg-cifras .cj b i{font-style:normal;font-size:11px;vertical-align:3px;margin-left:1px}
-.mg-cifras .cj span{display:block;font-size:9.5px;color:var(--tx3);margin-top:3px;
-  text-transform:uppercase;letter-spacing:.05em;font-weight:600}
+.mg-cifras .cj span{display:block;font-size:8.5px;color:var(--tx3);margin:0;
+  text-transform:uppercase;letter-spacing:.14em;font-weight:700}
 .mg-cifras .cj.si{border-top-color:var(--grn,#4fc98a)} .mg-cifras .cj.si b{color:var(--grn,#4fc98a)}
 .mg-cifras .cj.amb{border-top-color:var(--amb,#e3a857)} .mg-cifras .cj.amb b{color:var(--amb,#e3a857)}
 .mg-cifras .cj.no{border-top-color:var(--red,#e8705f)} .mg-cifras .cj.no b{color:var(--red,#e8705f)}
 .mg-cifras .cj.azul{border-top-color:var(--acc)} .mg-cifras .cj.azul b{color:var(--acc)}
-.mg-cifras.at .cj{flex:0 0 calc(33.33% - 4px)} .mg-cifras.at .cj b{font-size:18px}
+.mg-cifras.at .cj{flex:0 0 calc(33.33% - 4px)} .mg-cifras.at .cj b{font-size:26px}
 /* Un rótulo encima de cada bloque: antes las tres filas se mezclaban
    y no se sabía dónde acababan los atributos y empezaba el dinero. */
 /* La barra de abajo: fija, con icono y nombre. Siempre a mano. */
@@ -142,16 +151,40 @@ body.mgr{padding-bottom:74px}
   margin:5px 6px 0;overflow:hidden}
 .mg-prep i{display:block;height:100%;background:currentColor;opacity:.55;
   border-radius:2px;transition:width .5s ease}
-.mg-rot{font-size:9.5px;font-weight:800;letter-spacing:.11em;text-transform:uppercase;
-  color:var(--tx3);margin:13px 0 6px 3px;display:flex;align-items:center;gap:8px}
-.mg-rot::after{content:"";flex:1;height:1px;background:var(--line)}
+/* El rótulo de sección: una barra inclinada de color y las letras muy
+   separadas. Es lo que más marca el estilo. */
+.mg-rot{font-size:10.5px;font-weight:700;letter-spacing:.2em;text-transform:uppercase;
+  color:var(--tx2);margin:19px 0 9px 0;display:flex;align-items:center;gap:9px}
+.mg-rot::before{content:"";flex:none;width:4px;height:15px;background:var(--acc);
+  transform:skewX(var(--sk))}
 /* El dinero no es una habilidad: va hundido, no en tarjeta. */
-.mg-cifras.dinero .cj{background:transparent;border:1px dashed var(--line);border-top-width:1px}
-.mg-cifras.dinero .cj b{font-size:19px}
+.mg-cifras.dinero .cj b{font-size:23px}
+/* Las filas de la tienda: nombre, qué hace, y el precio a la derecha. */
+.mg-fila{display:flex;align-items:center;gap:11px;background:var(--card);
+  border:1px solid var(--line);border-left:2px solid var(--acc);padding:12px 13px;margin-bottom:7px}
+.mg-fila .tx{flex:1;min-width:0}
+.mg-fila .tx b{display:block;font-size:15px;font-weight:700;color:var(--tx)}
+.mg-fila .tx span{display:block;font-size:12.5px;color:var(--tx2);margin-top:3px;line-height:1.4}
+.mg-precio{flex:none;background:none;border:0;cursor:pointer;padding:4px 2px;
+  font-family:'Barlow Condensed',sans-serif;font-size:21px;font-weight:700;
+  letter-spacing:.04em;color:var(--acc);white-space:nowrap}
+.mg-precio:active{opacity:.6}
+.mg-precio.pobre{color:var(--tx3);cursor:default;text-decoration:line-through;opacity:.65}
+/* Los deslizadores: carril oscuro y tirador del color de marca. El
+   carril claro de serie cantaba mucho sobre el fondo casi negro. */
+body.mgr input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:6px;
+  background:#1C232D;border-radius:3px;outline:0;margin:7px 0}
+body.mgr input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;
+  width:20px;height:20px;border-radius:50%;background:var(--acc);cursor:pointer;
+  border:3px solid #0E1319;box-shadow:0 0 0 1px var(--acc)}
+body.mgr input[type=range]::-moz-range-thumb{width:20px;height:20px;border-radius:50%;
+  background:var(--acc);cursor:pointer;border:3px solid #0E1319}
+body.mgr input[type=range]::-moz-range-track{height:6px;background:#1C232D;border-radius:3px}
 .mg-sube{color:var(--grn,#4fc98a)} .mg-baja{color:var(--red,#e8705f)}
 
 /* --- tarjeta con titular, cuña de color y letra gigante de fondo */
-.mg-tj{position:relative;background:var(--card);border-radius:13px;overflow:hidden;margin-bottom:10px}
+.mg-tj{position:relative;background:var(--card);border:1px solid var(--line);
+  border-top:2px solid var(--cu,var(--acc));border-radius:0;overflow:hidden;margin-bottom:10px}
 .mg-tj .cab{position:relative;padding:13px 15px 15px;overflow:hidden}
 .mg-tj .cab::after{content:"";position:absolute;top:-20%;right:-14px;width:86px;height:150%;
   background:var(--cu,var(--acc));clip-path:polygon(44% 0,100% 0,100% 100%,0 100%)}
@@ -177,15 +210,19 @@ body.mgr{padding-bottom:74px}
 .mg-bandera.ojo{background:var(--amb,#e3a857)}
 
 /* --- salida: nombre, por qué, precio y aviso */
-.mg-opc{display:block;width:100%;text-align:left;margin-top:9px;padding:12px 13px;
-  background:var(--bg);border:1px solid var(--line);border-radius:10px;cursor:pointer;
+.mg-opc{display:block;width:100%;text-align:left;margin-top:8px;padding:12px 13px;
+  background:var(--card);border:1px solid var(--line);border-top:2px solid var(--acc);
+  border-radius:0;cursor:pointer;
   font-family:inherit;position:relative;overflow:hidden;
   transition:border-color .14s,transform .12s,background .14s}
 .mg-opc:active{transform:scale(.985)}
-.mg-opc.sel{border-color:var(--grn,#4fc98a);background:rgba(79,201,138,.07)}
+.mg-opc.sel{border-color:var(--grn);border-top-color:var(--grn);
+  background:rgba(46,224,90,.08);box-shadow:0 0 0 1px var(--grn) inset}
 .mg-opc.gris{opacity:.42}
 .mg-opc:disabled{cursor:default}
-.mg-opc b{display:block;font-size:15px;font-weight:700;line-height:1.2;margin-bottom:2px;color:var(--tx)}
+.mg-opc b{display:block;font-family:'Barlow Condensed',sans-serif;font-size:22px;
+  font-weight:700;line-height:1;margin-bottom:4px;color:var(--tx);
+  text-transform:uppercase;letter-spacing:.06em}
 .mg-opc .d{display:block;font-size:12.5px;color:var(--tx2);line-height:1.45}
 .mg-opc .dado{float:right;font-size:13px;opacity:.5}
 .mg-opc .tic{position:absolute;right:11px;top:50%;transform:translateY(-50%) scale(0);
@@ -194,13 +231,18 @@ body.mgr{padding-bottom:74px}
 .mg-opc.sel .tic{animation:mgPop .32s cubic-bezier(.2,1.4,.4,1) forwards}
 @keyframes mgPop{to{transform:translateY(-50%) scale(1)}}
 .mg-cromos{display:flex;flex-wrap:wrap;gap:5px;margin-top:8px;width:auto}
-.mg-cro{display:inline-flex;align-items:baseline;gap:4px;padding:3px 8px;border-radius:6px;
-  font-size:12px;font-weight:700;line-height:1.35;width:auto}
-.mg-cro i{display:inline;font-style:normal;font-size:10.5px;font-weight:600;opacity:.82;
-  text-transform:uppercase;letter-spacing:.04em}
-.mg-cro.si{background:rgba(79,201,138,.17);color:#6ddba4}
-.mg-cro.no{background:rgba(232,112,95,.17);color:#f08d7d}
-.mg-cro.neutro{background:var(--bg2,#1f242c);color:var(--tx3)}
+/* Las chapas van en diagonal y con el color lleno, no en pastel: es lo
+   que hace que un +28 o un -24 se lean de un vistazo. */
+.mg-cro{display:inline-flex;align-items:baseline;gap:4px;padding:5px 11px;border-radius:0;
+  font-family:'Barlow Condensed',sans-serif;font-size:14px;font-weight:700;line-height:1.1;
+  letter-spacing:.07em;text-transform:uppercase;width:auto;transform:skewX(var(--sk));
+  background:var(--line);color:var(--tx)}
+.mg-cro>*{display:inline-block;transform:skewX(calc(var(--sk) * -1))}
+.mg-cro i{font-style:normal;font-size:12px;font-weight:700;opacity:.78;
+  text-transform:uppercase;letter-spacing:.07em}
+.mg-cro.si{background:var(--grn);color:#032B11}
+.mg-cro.no{background:var(--red);color:#2A0605}
+.mg-cro.neutro{background:#2B3341;color:var(--tx2)}
 .mg-aviso{display:block;width:auto;margin-top:7px;font-size:12px;color:var(--amb,#e3a857);
   font-weight:600;line-height:1.4}
 .mg-aviso::before{content:"▲ ";font-size:9px;vertical-align:1px}
@@ -209,9 +251,10 @@ body.mgr{padding-bottom:74px}
 .mg-gordo{display:block;width:100%;margin-top:14px;padding:16px;border:0;cursor:pointer;
   background:var(--acc);color:var(--acc-tx);font-family:'Barlow Condensed',sans-serif;
   font-size:17px;letter-spacing:.09em;text-transform:uppercase;font-weight:700;
-  clip-path:polygon(0 0,100% 0,96% 100%,0 100%);transition:box-shadow .3s,transform .12s,opacity .2s}
+  clip-path:polygon(3.5% 0,100% 0,96.5% 100%,0 100%);
+  transition:box-shadow .3s,transform .12s,opacity .2s}
 .mg-gordo:active{transform:translateY(1px)}
-.mg-gordo.brilla{box-shadow:0 0 26px rgba(102,152,224,.45)}
+.mg-gordo.brilla{box-shadow:0 0 26px rgba(47,116,212,.5)}
 .mg-gordo:disabled{opacity:.4;cursor:default;box-shadow:none}
 
 /* --- la firma: rayos, confeti y rúbrica */
@@ -292,11 +335,37 @@ body.mgr{padding-bottom:74px}
 /* ---------- tema del modo manager: pizarra y azul ----------
    Fondo oscuro pero desaturado (nunca negro puro) y el acento solo
    en las piezas que mandan. El resto lo hace el blanco sobre pizarra. */
-body.mgr{--bg:#1A1E25;--bg2:#1F242C;--card:#242A33;--card2:#2B323D;--line:#343B47;
-  --tx:#EDEFF3;--tx2:#949DAB;--tx3:#79828F;
-  --acc:#6698E0;--acc-tx:#101319;--red:#E8705F;--grn:#4FC98A;--amb:#E3A857;--blu:#6698E0;
-  background:#1A1E25}
-body.mgr #mgrTop{background:rgba(26,30,37,.94)}
+/* Fondo casi negro y el azul oscuro de marca, como en las capturas que
+   me pasó: el color manda solo donde hay que mirar. El verde y el rojo
+   siguen significando bien y mal, nunca decoran. */
+body.mgr{--bg:#090C10;--bg2:#0E1319;--card:#141920;--card2:#1A2029;--line:#232A35;
+  --tx:#F0F3F7;--tx2:#8C97A7;--tx3:#616D7E;
+  --acc:#2F74D4;--acc-tx:#F0F6FF;--red:#EF6A63;--grn:#2EE05A;--amb:#D9A441;--blu:#2F74D4;
+  --sk:-14deg;                       /* la inclinación de todo lo que va en diagonal */
+  background:#090C10}
+/* La barra de arriba: el nombre a la izquierda y la pasta en una chapa
+   inclinada a la derecha, pegada al borde. */
+body.mgr #mgrTop{background:#0E1319;border-bottom:0;border-top:2px solid var(--acc)}
+body.mgr #mgrTop .top-in{display:flex;flex-wrap:nowrap;align-items:stretch;
+  padding:0 0 0 12px;gap:8px;min-height:50px}
+body.mgr #mgrTop .logo{flex:1 1 auto;min-width:0;align-items:center}
+body.mgr #mgrTop .logo span{min-width:0;overflow:hidden}
+body.mgr #mgrTop .purse{flex:0 0 auto}
+body.mgr #mgrTop .logo b{display:block;font-family:'Barlow Condensed',sans-serif;font-size:19px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  letter-spacing:.07em;text-transform:uppercase;line-height:1.05}
+body.mgr #mgrTop .logo small{font-size:9.5px;letter-spacing:.16em;text-transform:uppercase;
+  color:var(--tx3);font-weight:700}
+body.mgr #mgrTop .purse{background:var(--acc);color:var(--acc-tx);display:flex;
+  flex-direction:column;justify-content:center;align-items:center;
+  padding:0 12px 0 20px;margin-right:-8px;transform:skewX(var(--sk))}
+body.mgr #mgrTop .purse>*{transform:skewX(calc(var(--sk) * -1))}
+body.mgr #mgrTop .purse .v{font-family:'Barlow Condensed',sans-serif;font-size:22px;
+  font-weight:700;line-height:1;letter-spacing:.03em}
+body.mgr #mgrTop .purse .l{font-size:8px;letter-spacing:.14em;text-transform:uppercase;
+  opacity:.72;margin-top:2px}
+body.mgr #mgrTop .mgr-salir{font-family:'Barlow Condensed',sans-serif;font-size:11px;
+  letter-spacing:.08em;line-height:1.05;flex:0 0 auto;margin-right:10px;align-self:center}
 
 /* la energía, por segmentos: se ve que se gasta */
 .mgr-seg{display:flex;gap:3px;margin-top:6px}
@@ -891,8 +960,6 @@ function pintaCreacion(c) {
     '<div class="fld"><label>Altura</label>' +
     '<input type="range" id="mgAlt" min="158" max="200" value="177">' +
     '<div class="mgr-nota" id="mgAltTx" style="margin-top:2px">177 cm</div></div>' +
-    '<div id="mgBrazos"></div>' +
-    '<div class="mgr-nota" id="mgBrTx" style="margin-top:6px"></div>' +
     '<div class="mgr-nota" style="margin-top:8px">De dónde es y cuánto mide no le suman ni le ' +
     'restan nada. Son suyos. Los atributos los repartes tú, enteros.</div>' +
     '</div>';
@@ -912,7 +979,7 @@ function pintaCreacion(c) {
     '<div class="mgr-nota" style="margin:10px 0 14px">' +
     '<b style="color:var(--tx2)">Mentón ' + menton + '</b> — no se compra, viene con el peleador. ' +
     'Es lo que aguanta antes de que el árbitro pare la pelea.</div>' +
-    '<button class="btn" id="mgCrear">Empezar la carrera</button>' +
+    '<button class="mg-gordo brilla" id="mgCrear">Empezar la carrera</button>' +
     '<div class="err hide" id="mgErr" style="margin-top:10px"></div></div>';
 
   c.innerHTML = h;
@@ -939,7 +1006,7 @@ function pintaCreacion(c) {
     $("#mgCorte").textContent = t;
   };
   const pintaAtribs = () => {
-    $("#mgAtribs").innerHTML = ATRIB.map(([k, nom, desc]) =>
+    $("#mgAtribs").innerHTML = ATRIB_COMPRA.map(([k, nom, desc]) =>
       '<div class="mgr-at"><div class="l"><b>' + nom + '</b><span>' + desc + '</span>' +
       '<i id="mgV' + k + '">' + a[k] + '</i></div>' +
       '<input type="range" data-a="' + k + '" min="' + MIN_AT + '" max="' + MAX_AT +
@@ -979,21 +1046,13 @@ function pintaCreacion(c) {
     pintaCats(); pintaCorte();
   };
 
-  // altura y brazos
-  S.brazos = S.brazos == null ? 1 : S.brazos;
-  const pintaBrazos = () => {
-    const alt = Number($("#mgAlt").value);
-    $("#mgAltTx").textContent = alt + " cm";
-    $("#mgBrazos").innerHTML = BRAZOS.map((b, i) =>
-      '<button class="mgr-opc' + (i === S.brazos ? " sel" : "") + '" data-br="' + i + '">' +
-      '<b>Brazos ' + b[0] + '</b><span>' + b[2] + '</span></button>').join("");
-    $("#mgBrTx").textContent = "Alcance " + (alt + BRAZOS[S.brazos][1]) + " cm.";
-    document.querySelectorAll("[data-br]").forEach(b => b.onclick = () => {
-      S.brazos = Number(b.dataset.br); pintaBrazos();
-    });
+  // La altura, y nada más. Los brazos eran una pregunta que no cambiaba
+  // nada, así que sobraba.
+  const pintaAltura = () => {
+    $("#mgAltTx").textContent = Number($("#mgAlt").value) + " cm";
   };
-  pintaBrazos();
-  $("#mgAlt").oninput = pintaBrazos;
+  pintaAltura();
+  $("#mgAlt").oninput = pintaAltura;
 
   $("#mgCrear").onclick = () => crear(a, menton);
 }
@@ -1017,7 +1076,7 @@ async function crear(a, menton) {
     nacionalidad: String($("#mgPais").value || "España"),
     edad: Number($("#mgEdad").value || 23),
     altura: Number($("#mgAlt").value || 177),
-    alcance: Number($("#mgAlt").value || 177) + BRAZOS[S.brazos == null ? 1 : S.brazos][1],
+    alcance: Number($("#mgAlt").value || 177),
     estilo: Math.round(estiloDe(a) * 100) / 100,
   };
   const { data: p, error } = await sb.from("mgr_peleadores").insert(fila).select().single();
@@ -3662,16 +3721,15 @@ function cableaCampamento(p, car, gim, hechas) {
 //  EL GIMNASIO
 // =====================================================================
 function filaTienda(et, nota, boton) {
-  return '<div class="box" style="margin-bottom:8px">' +
-    '<div style="display:flex;align-items:center;gap:10px">' +
-    '<div style="flex:1;min-width:0"><b style="font-size:15px">' + et + '</b>' +
-    '<div class="mgr-nota">' + nota + '</div></div>' + boton + '</div></div>';
+  return '<div class="mg-fila">' +
+    '<div class="tx"><b>' + et + '</b><span>' + nota + '</span></div>' + boton + '</div>';
 }
 
+// El precio va como texto en el color de la marca, a la derecha. Si no
+// te llega, en gris apagado: lo ves, pero se nota que no puedes.
 const btnPrecio = (attr, precio, puede) =>
-  '<button class="btn" ' + attr + ' style="width:auto;padding:9px 14px;white-space:nowrap"' +
-  (puede ? '' : ' disabled style="width:auto;padding:9px 14px;opacity:.35"') + '>' +
-  precio.toLocaleString("es-ES") + ' €</button>';
+  '<button class="mg-precio' + (puede ? '' : ' pobre') + '" ' + attr +
+  (puede ? '' : ' disabled') + '>' + precio.toLocaleString("es-ES") + ' €</button>';
 
 function pintaGimnasio(p, car, gim) {
   const dinero = gim.dinero || 0;
@@ -3683,9 +3741,7 @@ function pintaGimnasio(p, car, gim) {
     '<div class="mgr-nota">Esto es tuyo, no de tu peleador. Se queda cuando él se retire.</div></div>';
 
   const titulo = (t, sub) =>
-    '<div style="margin:0 2px 8px">' +
-    '<div style="font-size:14px;font-weight:800;letter-spacing:.04em;text-transform:uppercase">' + t + '</div>' +
-    '<div style="font-size:12px;color:var(--tx2);margin-top:1px">' + sub + '</div></div>';
+    '<div class="mg-rot">' + t + ' · ' + sub + '</div>';
 
   // ---------------- ESTANTE 1: lo de hoy
   h += titulo("Hoy", "Se gasta al usarlo");
