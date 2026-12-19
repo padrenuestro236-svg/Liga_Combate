@@ -6,7 +6,7 @@ import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 
 // Iconos de línea en vez de emojis. Un emoji grande en el centro de una
 // pantalla vacía convierte la app en un juguete; una línea fina, no.
-const ICO = (() => {
+const ICOV = (() => {
   const w = d => '<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" ' +
     'stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
   return {
@@ -51,7 +51,7 @@ const S={uid:null,email:null,esAdmin:false,
   liga:{nombre:"Liga Combate",bancoInicial:1000,apuestaMax:250,moneda:"€",topeJornadaPct:25},
   eventos:[],jugadores:[],resumen:{},
   tab:"peleas",evFil:"prox",betFil:"pend",ligaFil:"mes",mesVista:mesKey(new Date()),
-  slip:[],slipModo:"combi",abiertos:{},evAbiertos:{},btAbiertos:{},editando:null,cargando:false};
+  slip:[],slipModo:"combi",abiertos:{},evAbiertos:{},btAbiertos:{},editando:null,cargando:false,fallo:null};
 
 const MLBL={KO:"KO/TKO",SUB:"Sumisión",DEC:"Decisión"};
 // Cuántas peleas de cada categoría llegan a las tarjetas de los jueces.
@@ -202,13 +202,21 @@ function dispMio(){
 async function cargar(){
   if(S.cargando)return; S.cargando=true;
   try{
-    const [cfg,evs,jugs,aps,res]=await Promise.all([
+    // Si una consulta se queda colgada, antes te dejaba los recuadros
+    // vacíos para siempre y parecía que estaba cargando. Ahora se rinde.
+    const conPlazo=(p,seg=20)=>Promise.race([p,
+      new Promise((_,no)=>setTimeout(()=>no(new Error("tardó más de "+seg+"s")),seg*1000))]);
+    const [cfg,evs,jugs,aps,res]=await conPlazo(Promise.all([
       sb.from("config").select("*").maybeSingle(),
       sb.from("eventos").select("*, peleas(*)").order("fecha",{ascending:true}),
       sb.from("jugadores").select("*"),
       sb.from("apuestas").select("*, selecciones(*)").order("creada",{ascending:false}),
       sb.rpc("resumen_jugadores")
-    ]);
+    ]));
+    // Una consulta puede volver con error sin reventar: hay que mirarlo.
+    for(const [et,r] of [["config",cfg],["eventos",evs],["jugadores",jugs],
+                         ["apuestas",aps],["resumen",res]])
+      if(r&&r.error)throw new Error(et+": "+(r.error.message||r.error.code||"error"));
     if(cfg.data)S.liga={nombre:cfg.data.nombre,bancoInicial:Number(cfg.data.banco_inicial),
       apuestaMax:Number(cfg.data.apuesta_max),moneda:cfg.data.moneda,topeJornadaPct:Number(cfg.data.tope_jornada_pct)};
 
@@ -241,9 +249,28 @@ async function cargar(){
     if(!S.jugadores.some(j=>j.id===S.uid))S.jugadores.push({id:S.uid,apodo:"",alta:new Date().toISOString(),apuestas:[]});
 
     const adm=await sb.rpc("es_admin"); S.esAdmin=!!adm.data;
-  }catch(e){ console.error(e); }
+  }catch(e){ console.error(e); S.fallo=e&&e.message||String(e); }
   S.cargando=false;
-  renderAll();}
+  try{ renderAll(); }catch(e){ console.error(e); S.fallo=S.fallo||("al pintar: "+(e&&e.message||e)); }
+  if(S.fallo)avisaFallo(S.fallo);}
+
+// El error, en la pantalla y en cristiano. Que no haya que abrir la consola
+// del navegador en un móvil para saber qué ha pasado.
+function avisaFallo(txt){
+  const a=$("#app"); if(!a)return;
+  a.classList.remove("hide");
+  const prev=$("#falloBox"); if(prev)prev.remove();
+  const d=document.createElement("div");
+  d.id="falloBox"; d.className="box";
+  d.style.cssText="margin:10px 0;border-color:var(--red,#e8705f)";
+  d.innerHTML='<b style="color:var(--red,#e8705f)">No he podido cargar la liga</b>'+
+    '<div style="font-size:13px;color:var(--tx2);margin:6px 0 10px;line-height:1.5">'+
+    String(txt).replace(/[<>]/g,"")+'</div>'+
+    '<button class="btn mini" id="falloOtra">Probar otra vez</button>';
+  a.insertBefore(d,a.firstChild);
+  const b=$("#falloOtra");
+  if(b)b.onclick=()=>{S.fallo=null;d.remove();cargar();};
+}
 
 /* ---------- boleto ---------- */
 function enSlip(fid,mer,pick){return S.slip.some(s=>s.fid===fid&&s.mercado===mer&&s.pick===pick)}
@@ -269,7 +296,7 @@ function renderSlip(){
   const box=$("#shItems");
   box.innerHTML=S.slip.map((s,k)=>'<div class="sl-it"><div class="m"><div>'+esc(s.etq)+'</div><div class="sub">'+esc(s.sub)+
     '</div></div><div class="cq">'+n2(s.cuota)+'</div><button class="x" data-rm="'+k+'" aria-label="Quitar">✕</button></div>').join("")
-    ||'<div class="empty" style="padding:22px"><div class="big">'+ICO.apuesta+'</div>Toca una cuota para empezar</div>';
+    ||'<div class="empty" style="padding:22px"><div class="big">'+ICOV.apuesta+'</div>Toca una cuota para empezar</div>';
   box.querySelectorAll("[data-rm]").forEach(b=>b.onclick=()=>{S.slip.splice(+b.dataset.rm,1);renderSlip();renderPeleas();});
   const ed=$("#shEdit"); if(ed)ed.classList.toggle("hide",!S.editando);
   const go=$("#shGo"); if(go)go.textContent=S.editando?"Guardar cambios":"Confirmar apuesta";
@@ -359,7 +386,7 @@ function renderPeleas(){
   let ban="";
   if(me&&pctJornada()){const sk=semKey(Date.now()),pr=presupuesto(me),ga=gastadoJornada(me,sk);
     ban='<div class="note"><b>Jornada '+esc(semNom(sk))+'</b><br>Tope '+money(pr)+S.liga.moneda+' ('+pctJornada()+'% de tu patrimonio) · gastado '+money(ga)+S.liga.moneda+' · te quedan <b>'+money(Math.max(0,pr-ga))+S.liga.moneda+'</b></div>';}
-  if(!evs.length){box.innerHTML=ban+'<div class="empty"><div class="big">'+ICO.calendar+'</div><div>No hay eventos aquí.</div>'+
+  if(!evs.length){box.innerHTML=ban+'<div class="empty"><div class="big">'+ICOV.calendar+'</div><div>No hay eventos aquí.</div>'+
     (S.esAdmin?'<div style="font-size:12px;margin-top:6px">Añádelos desde Admin.</div>':'')+'</div>';return;}
 
   let h=ban;
@@ -483,7 +510,7 @@ function renderApuestas(){
     box.querySelectorAll("[data-bo]").forEach(b=>b.onclick=()=>borrarBoleto(b.dataset.bo));
     box.querySelectorAll("[data-ed]").forEach(b=>b.onclick=()=>editarBoleto(b.dataset.ed));
     cableaBoletos(box,renderApuestas);};
-  if(!out.length){box.innerHTML=pre+'<div class="empty"><div class="big">'+ICO.apuesta+'</div><div>Aquí no hay nada todavía.</div>'+
+  if(!out.length){box.innerHTML=pre+'<div class="empty"><div class="big">'+ICOV.apuesta+'</div><div>Aquí no hay nada todavía.</div>'+
     '<div style="font-size:12px;margin-top:6px">Ve a Peleas y toca una cuota.</div></div>';wire();return;}
   let h="";
   for(const [b,r] of out){
@@ -544,14 +571,14 @@ function renderLiga(){
     const r=ranking(S.mesVista);
     h+=r.length?'<div class="tbl">'+r.map((x,i)=>fila(x,i,x.s.saldo,x.s.benef,
         x.s.nG+"G · "+x.s.nL+"P"+(x.s.nP?" · "+x.s.nP+" en juego":""))).join("")+'</div>'
-      :'<div class="empty"><div class="big">'+ICO.ranking+'</div>Todavía no hay nadie.</div>';
+      :'<div class="empty"><div class="big">'+ICOV.ranking+'</div>Todavía no hay nadie.</div>';
     h+='<div class="note">Cada mes todos volvéis a <b>'+money(S.liga.bancoInicial)+S.liga.moneda+'</b>. El acumulado histórico se guarda en <b>General</b>.</div>';
   }else if(S.ligaFil==="gen"){
     h+='<div class="lg-h"><h2>General histórica</h2></div>';
     const g=general();
     h+=g.length?'<div class="tbl">'+g.map((x,i)=>fila(x,i,null,x.s.benef,
         x.meses+(x.meses===1?" mes ganado":" meses ganados"),x.meses)).join("")+'</div>'
-      :'<div class="empty"><div class="big">'+ICO.historia+'</div>Sin histórico todavía.</div>';
+      :'<div class="empty"><div class="big">'+ICOV.historia+'</div>Sin histórico todavía.</div>';
     h+='<div class="note">Orden: <b>meses ganados</b> y, a igualdad, <b>beneficio total</b> de toda la liga.</div>';
   }else{
     h+='<div class="lg-h"><h2>Qué apuesta cada uno</h2></div>';
@@ -566,10 +593,10 @@ function renderLiga(){
       const r=S.resumen[j.id];
       if(r&&Number(r.n_pendientes)>0)ocul.push({j,n:Number(r.n_pendientes),imp:Number(r.importe_pendiente)});}
     if(ocul.length)h+='<div class="tbl" style="margin-bottom:12px">'+ocul.map(o=>
-      '<div class="rw"><div class="pos">'+ICO.candado+'</div><div class="av" style="background:'+col(o.j.id)+'">'+esc(ini(nombreDe(o.j)))+'</div>'+
+      '<div class="rw"><div class="pos">'+ICOV.candado+'</div><div class="av" style="background:'+col(o.j.id)+'">'+esc(ini(nombreDe(o.j)))+'</div>'+
       '<div class="who"><div class="n">'+esc(nombreDe(o.j))+'</div><div class="s">'+o.n+(o.n===1?" boleto tapado":" boletos tapados")+'</div></div>'+
       '<div class="amt"><div class="a num">'+money(o.imp)+S.liga.moneda+'</div><div class="d fl">en juego</div></div></div>').join("")+'</div>';
-    if(!vis.length)h+='<div class="empty" style="padding:26px"><div class="big">'+ICO.candado+'</div>Todo tapado hasta que cierren los mercados.</div>';
+    if(!vis.length)h+='<div class="empty" style="padding:26px"><div class="big">'+ICOV.candado+'</div>Todo tapado hasta que cierren los mercados.</div>';
     for(const x of vis){const r=resolBet(x.b),mio=x.j.id===S.uid;
       h+=tarjetaApuesta(x.b,r,esc(nombreDe(x.j))+" · "+(x.b.sel.length>1?"combinada de "+x.b.sel.length:"simple")+" · "+esc(fCorta(x.b.ts))+
         ((mio&&!destapada(x.b))?' · <span style="color:var(--amb)">solo lo ves tú</span>':""),"muro");}}
@@ -580,7 +607,7 @@ function renderLiga(){
 /* ---------- admin ---------- */
 function renderAdmin(){
   const box=$("#contAdmin");
-  if(!S.esAdmin){box.innerHTML='<div class="empty"><div class="big">'+ICO.candado+'</div><div>Solo el organizador de la liga puede abrir el panel.</div>'+
+  if(!S.esAdmin){box.innerHTML='<div class="empty"><div class="big">'+ICOV.candado+'</div><div>Solo el organizador de la liga puede abrir el panel.</div>'+
     '<div style="font-size:12px;margin-top:6px">Las cuotas y los resultados solo los puede tocar él.</div></div>';return;}
   const evs=S.eventos.slice().sort((a,b)=>new Date(b.fecha)-new Date(a.fecha));
   let h='<div class="box"><h3>Nuevo evento</h3><div class="hint">Una velada: UFC, WOW, una cartelera de boxeo…</div>'+
@@ -791,7 +818,7 @@ function pantallaLogin(msg){
   $("#boot").classList.add("hide");$("#app").classList.add("hide");
   document.querySelector(".nav").classList.add("hide");
   const g=$("#gate");g.classList.remove("hide");
-  g.innerHTML='<div style="padding:48px 4px 20px;text-align:center"><div class="big">'+ICO.octo+'</div>'+
+  g.innerHTML='<div style="padding:48px 4px 20px;text-align:center"><div class="big">'+ICOV.octo+'</div>'+
     '<h2 style="font-size:24px;margin:10px 0 6px">Liga Combate</h2>'+
     '<div style="font-size:13.5px;color:var(--tx2);max-width:340px;margin:0 auto 22px">Entra con tu correo. Te mandamos un enlace y listo: sin contraseñas.</div></div>'+
     '<div class="box" style="max-width:380px;margin:0 auto">'+
