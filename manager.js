@@ -1745,7 +1745,7 @@ async function pintaCarrera(c) {
       .catch(() => ({})),
   ]);
   const energia = car.forma == null ? 100 : car.forma;   // puesta a punto
-  const restan = car.estado === "lesionado" ? 0 : 3;
+  const restan = car.cuerpo === "lesionado" ? 0 : 3;
   S.gimnasio = gim;
   refrescaBarra(p, car, gim);
 
@@ -2278,7 +2278,7 @@ function riesgoDeLesion(car, gim, duro) {
   // sí: eso era lo que él quería, que el castigo venga de apretar de más
   // y no de la mala suerte.
   let r = 0.015 + Math.max(0, (45 - f)) * 0.006;    // a 100 es 1,5%; a 20, un 17%
-  if (car.estado === "tocado") r *= 2.2;
+  if (car.cuerpo === "tocado") r *= 2.2;
   if (duro) r *= 1.5;
   r *= Math.max(0.5, 1 - (gim.nivel_instalaciones || 0) * 0.11);
   const kStaff = car.st_preparador ? 0.65 : 1;
@@ -2323,12 +2323,12 @@ async function pasaSemana(p, car, gim, k) {
   const cam = {};
 
   // --- lesionado: la semana se va en recuperarse y no hay más
-  if (car.estado === "lesionado") {
+  if (car.cuerpo === "lesionado") {
     const quedan = Math.max(0, (car.semanas_baja || 1) - 1);
     cam.semanas_baja = quedan;
     cam.forma = Math.min(100, forma + 9);
     if (quedan === 0) {
-      cam.estado = "entero";
+      cam.cuerpo = "entero";
       partes.push("Alta médica. Ya puedes volver al gimnasio.");
     } else {
       partes.push("Semana de recuperación. Te quedan " + quedan +
@@ -2336,8 +2336,8 @@ async function pasaSemana(p, car, gim, k) {
     }
   } else if (k === "descanso") {
     cam.forma = Math.min(100, forma - T.cuesta);
-    if (car.estado === "tocado" && Math.random() < 0.65) {
-      cam.estado = "entero";
+    if (car.cuerpo === "tocado" && Math.random() < 0.65) {
+      cam.cuerpo = "entero";
       partes.push("Descanso. Se le ha quitado lo tocado y llega más entero.");
     } else {
       partes.push("Descanso. Recupera " + Math.min(100 - forma, -T.cuesta) + " de puesta a punto.");
@@ -2352,7 +2352,7 @@ async function pasaSemana(p, car, gim, k) {
     const riesgo = riesgoDeLesion(car, gim, duro);
     if (Math.random() < riesgo) {
       const L = lesionaA(p, car);
-      cam.estado = "lesionado"; cam.semanas_baja = L.semanas;
+      cam.cuerpo = "lesionado"; cam.semanas_baja = L.semanas;
       cam.forma = Math.max(10, forma - 20);
       let t = "Se ha roto entrenando. " + L.semanas + " semanas fuera.";
       if (L.donde) {
@@ -2375,7 +2375,7 @@ async function pasaSemana(p, car, gim, k) {
       // entrena donde esté más flojo, como haría su entrenador
       const at = T.campos.slice().sort((a, b) => (p[a] || 50) - (p[b] || 50))[0];
       let pr = prepSesion(k, gim, at, car.rel_entrenador);
-      if (car.estado === "tocado") pr = Math.ceil(pr / 2);
+      if (car.cuerpo === "tocado") pr = Math.ceil(pr / 2);
       if (forma < 40) pr = Math.ceil(pr * 0.6);      // a medio gas rinde a medio gas
       await sb.from("mgr_carreras")
         .update({ ["prep_" + at]: Number(car["prep_" + at] || 0) + pr }).eq("id", car.id);
@@ -2392,7 +2392,7 @@ async function pasaSemana(p, car, gim, k) {
   // --- corre el reloj
   const semanaVieja = car.semana || 1;
   cam.semana = semanaVieja + 1;
-  if (car.camp > 0 && car.estado !== "lesionado") cam.camp = Math.max(0, car.camp - 1);
+  if (car.camp > 0 && car.cuerpo !== "lesionado") cam.camp = Math.max(0, car.camp - 1);
 
   // --- ¿ha cumplido años? entonces le pasa factura
   const añoViejo = Math.floor((semanaVieja - 1) / SEMANAS_AÑO);
@@ -2420,7 +2420,7 @@ async function pasaSemana(p, car, gim, k) {
   // campamento. Antes pasaba en silencio y parecía que el juego iba.
   let aviso = null;
   if (r && r.error) {
-    const CORE = ["semana", "forma", "estado", "semanas_baja", "camp", "firmada"];
+    const CORE = ["semana", "forma", "cuerpo", "semanas_baja", "camp", "firmada"];
     const minimo = {};
     for (const k of CORE) if (k in cam) minimo[k] = cam[k];
     const r2 = await sb.from("mgr_carreras").update(minimo).eq("id", car.id);
@@ -2449,8 +2449,8 @@ async function pasaSemana(p, car, gim, k) {
 // =====================================================================
 function pintaCamp(p, car, firmada) {
   const forma = car.forma == null ? 100 : car.forma;
-  const E = ESTADOS[car.estado] || ESTADOS.entero;
-  const lesion = car.estado === "lesionado";
+  const E = ESTADOS[car.cuerpo] || ESTADOS.entero;
+  const lesion = car.cuerpo === "lesionado";
   const camp = car.camp || 0;
 
   let h = '<div class="mg-tj mg-ent" style="--cu:' +
@@ -2548,7 +2548,7 @@ function cableaCamp(p, car, gim) {
     await cargar();
 
     // La semana antes de pelear te ponen el micro delante
-    if (car.camp === 1 && car.firmada && !car.prensa_hecha && car.estado !== "lesionado") {
+    if (car.camp === 1 && car.firmada && !car.prensa_hecha && car.cuerpo !== "lesionado") {
       await sb.from("mgr_carreras").update({ prensa_hecha: true }).eq("id", car.id);
       car.prensa_hecha = true;
       const { data: of } = await sb.from("mgr_ofertas")
@@ -3954,7 +3954,7 @@ function cableaGimnasio(p, car, gim) {
       "Asesor contratado. En la rueda de prensa te sopla la buena.");
     if (k === "altura") return paga(pr, null,
       { forma: Math.min(100, (car.forma == null ? 100 : car.forma) + 25),
-        estado: car.estado === "tocado" ? "entero" : car.estado },
+        cuerpo: car.cuerpo === "tocado" ? "entero" : car.cuerpo },
       "Dos semanas en altura. Vuelve enchufado.");
     // bebida: puesta a punto, +40
     return paga(pr, null,
@@ -4358,7 +4358,7 @@ async function aplicaEfecto(ef, car, p) {
   if (ef.cache) { cam.cache = Math.max(0, Math.min(1000, (car.cache || 0) + ef.cache)); dicho.push((ef.cache > 0 ? "+" : "") + ef.cache + " de caché"); }
   if (ef.rel_entrenador) { cam.rel_entrenador = Math.max(0, Math.min(100, (car.rel_entrenador || 50) + ef.rel_entrenador)); dicho.push((ef.rel_entrenador > 0 ? "+" : "") + ef.rel_entrenador + " con tu entrenador"); }
   if (ef.rel_promotor) { cam.rel_promotor = Math.max(0, Math.min(100, (car.rel_promotor || 50) + ef.rel_promotor)); dicho.push((ef.rel_promotor > 0 ? "+" : "") + ef.rel_promotor + " con tu promotor"); }
-  if (ef.tocado) { cam.estado = "tocado"; dicho.push("te quedas tocado"); }
+  if (ef.tocado) { cam.cuerpo = "tocado"; dicho.push("te quedas tocado"); }
   if (ef.rel_publico) { cam.rel_publico = Math.max(0, Math.min(100, (car.rel_publico || 50) + ef.rel_publico)); dicho.push((ef.rel_publico > 0 ? "+" : "") + ef.rel_publico + " con la gente"); }
   if (ef.legado) { cam.ko_favor = (car.ko_favor || 0) + ef.legado; dicho.push("+" + ef.legado + " de legado"); }
 
@@ -4373,7 +4373,7 @@ async function aplicaEfecto(ef, car, p) {
       if (ef.sobre === "tomando") { cam.sobre_desde = car.semana || 1; dicho.push("empiezas a tomarlo"); }
     }
     if (ef.sobre === "pillado" || cam.sobre === "pillado") {
-      cam.estado = "lesionado"; cam.semanas_baja = 26; cam.firmada = null; cam.camp = 0;
+      cam.cuerpo = "lesionado"; cam.semanas_baja = 26; cam.firmada = null; cam.camp = 0;
       cam.sobre = "pillado";
       dicho.push("seis meses de sanción");
     }
@@ -4703,7 +4703,7 @@ async function guardaPelea() {
   cambios.firmada = null; cambios.camp = 0; cambios.pica = 0;
   cambios.prensa_hecha = false;
   // si sales muy justo, sales tocado
-  if (cambios.forma <= 32) cambios.estado = "tocado";
+  if (cambios.forma <= 32) cambios.cuerpo = "tocado";
 
   // ---- los patrocinadores cobran (o te dejan tirado)
   let dePatros = 0, rotos = [];
