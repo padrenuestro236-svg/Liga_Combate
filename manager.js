@@ -170,6 +170,52 @@ body.mgr{padding-bottom:74px}
   letter-spacing:.04em;color:var(--acc);white-space:nowrap}
 .mg-precio:active{opacity:.6}
 .mg-precio.pobre{color:var(--tx3);cursor:default;text-decoration:line-through;opacity:.65}
+/* El sello del KO: cae de golpe, como un cuño. */
+/* La semana que acabas de pasar: lo que has hecho y lo que ha movido. */
+.mg-sem{background:var(--card);border:1px solid var(--line);border-top:2px solid var(--acc);
+  padding:15px 14px 14px;margin-top:10px;animation:mgEntra .34s ease both}
+.mg-sem .k{font-size:10px;font-weight:700;letter-spacing:.2em;text-transform:uppercase;color:var(--acc)}
+.mg-sem .ti{font-family:'Barlow Condensed',sans-serif;font-size:31px;line-height:1;
+  text-transform:uppercase;letter-spacing:.04em;margin:5px 0 8px}
+.mg-sem p{font-size:13.5px;color:var(--tx2);line-height:1.45}
+/* Lo que ha subido, en grande: es el premio de la semana. */
+.mg-subida{display:flex;gap:8px;margin-top:13px;flex-wrap:wrap}
+.mg-subida .s{flex:1;min-width:92px;background:rgba(46,224,90,.1);
+  border:1px solid rgba(46,224,90,.3);padding:9px 10px;position:relative}
+.mg-subida.mala .s{background:rgba(239,106,99,.1);border-color:rgba(239,106,99,.3)}
+.mg-subida .s span{display:block;font-size:8.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--tx3)}
+.mg-subida .s b{display:block;font-family:'Barlow Condensed',sans-serif;font-size:33px;
+  line-height:1;color:var(--grn);margin-top:3px;transition:transform .2s}
+.mg-subida.mala .s b{color:var(--red)}
+.mg-subida .s b.ya{animation:mgLate .45s ease}
+.mg-subida .s i{position:absolute;right:9px;top:9px;font-style:normal;
+  font-family:'Barlow Condensed',sans-serif;font-size:17px;color:var(--grn)}
+.mg-subida.mala .s i{color:var(--red)}
+/* La puesta a punto, con la barra moviéndose de donde estaba a donde está. */
+.mg-punto{margin-top:13px}
+.mg-punto .t{display:flex;align-items:baseline;gap:8px;margin-bottom:6px}
+.mg-punto .t span{font-size:8.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--tx3);flex:1}
+.mg-punto .t b{font-family:'Barlow Condensed',sans-serif;font-size:23px;line-height:1}
+.mg-punto .t i{font-style:normal;font-family:'Barlow Condensed',sans-serif;font-size:17px}
+.mg-punto .t i.si{color:var(--grn)} .mg-punto .t i.no{color:var(--red)}
+.mg-punto .ba{height:9px;background:#1C232D;overflow:hidden;transform:skewX(var(--sk))}
+.mg-punto .ba u{display:block;height:100%;background:var(--acc)}
+.mg-punto.prep .ba u{background:var(--grn)}
+.mg-punto.prep .t b{color:var(--grn)}
+.mg-cuenta{margin-top:12px;text-align:center;font-family:'Barlow Condensed',sans-serif;
+  font-size:19px;letter-spacing:.1em;text-transform:uppercase;color:var(--amb)}
+.mg-sello{display:inline-block;margin-top:8px;padding:5px 14px;background:var(--grn);
+  color:#032B11;font-family:'Barlow Condensed',sans-serif;font-size:15px;font-weight:700;
+  letter-spacing:.14em;text-transform:uppercase;transform:skewX(var(--sk)) scale(2.4);
+  opacity:0;animation:mgSello .45s cubic-bezier(.2,1.4,.5,1) .25s forwards}
+@keyframes mgSello{to{transform:skewX(var(--sk)) scale(1);opacity:1}}
+.mgr-ver{position:relative;overflow:hidden}
+/* Cada cifra que cambia da un salto corto: se nota que ha pasado algo. */
+@keyframes mgLate{0%{transform:scale(1)}40%{transform:scale(1.22)}100%{transform:scale(1)}}
+.mg-cifras .cj.late b{animation:mgLate .5s ease}
+/* La semana entra deslizándose, no aparece de golpe. */
+@keyframes mgEntra{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:none}}
+.mg-ent{animation:mgEntra .34s ease both}
 /* Los deslizadores: carril oscuro y tirador del color de marca. El
    carril claro de serie cantaba mucho sobre el fondo casi negro. */
 body.mgr input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:6px;
@@ -1772,6 +1818,14 @@ async function pintaCarrera(c) {
       }).catch(() => { S.kosTotal = 0; S.peleasTotal = 0; S.ganadasTotal = 0; return []; }),
   ]);
   S.firmada = firmada;
+
+  // El suceso que tengas abierto. Esto faltaba: se guardaban en la base y
+  // no los leía nadie, así que no te pasaba nada en toda la carrera.
+  const { data: sucAb } = await sb.from("mgr_sucesos")
+    .select("*").eq("carrera_id", car.id).eq("estado", "abierto")
+    .order("creado", { ascending: false }).limit(1);
+  S.suceso = (sucAb || [])[0] || null;
+
   const { count: sinLeer } = await sb.from("mgr_mensajes")
     .select("id", { count: "exact", head: true })
     .eq("carrera_id", car.id).eq("leido", false);
@@ -1834,10 +1888,30 @@ async function pintaCarrera(c) {
     const fin = motivoDeRetiro(p, car);
     if (fin && !car.retirado) { await pantallaRetiro(p, car, gim, fin); return; }
 
+    // Lo que acaba de pasar, antes que nada: se ve, se lee, y sigues tú.
+    if (S.hecho) {
+      const r = S.hecho;
+      c.innerHTML = h + ficha + pintaSemanaHecha(p, car, r);
+      cableaSalir(); cableaPestanas(c);
+      animaSemana(r);
+      const sig = document.getElementById("mgSigue");
+      if (sig) sig.onclick = () => { S.hecho = null; pinta(); };
+      return;
+    }
+
+    // Si te ha pasado algo, eso manda: se contesta antes de seguir.
+    if (S.suceso) {
+      c.innerHTML = h + ficha +
+        (S.cumple ? pintaCumple(S.cumple, p) : "") +
+        pintaSuceso(S.suceso);
+      S.cumple = null;
+      cableaSalir(); cableaPestanas(c); cableaSucesoAqui(p, car);
+      return;
+    }
     c.innerHTML = h + ficha +
       (S.cumple ? pintaCumple(S.cumple, p) : "") +
       pintaCamp(p, car, firmada);
-    S.cumple = null;
+    S.cumple = null; S.subio = null; S.trabajado = null;
     cableaSalir(); cableaPestanas(c); cableaCamp(p, car, gim);
     return;
   }
@@ -2094,7 +2168,8 @@ function pintaEstado(p, car, gim, energia, ultimas) {
       const v_ = p[k] || 0;
       const pct = Math.max(0, Math.min(100,
         Math.round(100 * Number(car["prep_" + k] || 0) / precioPunto(v_))));
-      const cls = v_ >= 75 ? "si" : v_ >= 65 ? "amb" : "";
+      let cls = v_ >= 75 ? "si" : v_ >= 65 ? "amb" : "";
+      if (S.subio === k) cls += " late";   // el que acaba de subir, da un salto
       // la barrita de abajo es lo que llevas hacia el punto siguiente
       return caja(v_ + flechaDe(p, k), et, cls,
         '<u class="mg-prep"><i style="width:' + pct + '%"></i></u>');
@@ -2321,6 +2396,10 @@ async function pasaSemana(p, car, gim, k) {
   const partes = [];
   let forma = car.forma == null ? 100 : car.forma;
   const cam = {};
+  // Lo de antes, para poder enseñar qué ha cambiado y no dejarte con la
+  // sensación de que no ha pasado nada.
+  const antes = { forma, cuerpo: car.cuerpo || "entero", camp: car.camp || 0 };
+  for (const [a] of ATRIB) antes[a] = p[a] || 0;
 
   // --- lesionado: la semana se va en recuperarse y no hay más
   if (car.cuerpo === "lesionado") {
@@ -2382,6 +2461,11 @@ async function pasaSemana(p, car, gim, k) {
       const { data: subio } = await sb.rpc("mgr_cuaja", { p_carrera: car.id, p_at: at });
       const et = ATRIB_NOM[at] || at;
       cam.forma = Math.max(0, forma - Math.max(0, T.cuesta - (car.st_nutri ? 3 : 0)));
+      if (subio > 0) S.subio = at;      // para que la caja dé un salto al pintarse
+      // para poder enseñar el avance aunque todavía no haya subido punto
+      cam["prep_" + at] = subio > 0 ? 0 : Number(car["prep_" + at] || 0) + pr;
+      S.trabajado = { at, de: Number(car["prep_" + at] || 0),
+                      a: cam["prep_" + at], subio, tope: precioPunto(p[at] || 50) };
       partes.push(subio > 0
         ? T.et + ". " + et.charAt(0).toUpperCase() + et.slice(1) + " sube a " + ((p[at] || 50) + subio) + "."
         : T.et + " de " + et + ". +" + pr + " de preparación.");
@@ -2440,8 +2524,117 @@ async function pasaSemana(p, car, gim, k) {
     }
   }
   Object.assign(car, cam);
-  return { parte: partes.join(" "), cumple, aviso };
+  const despues = { forma: car.forma == null ? 100 : car.forma,
+                    cuerpo: car.cuerpo || "entero", camp: car.camp || 0 };
+  for (const [a] of ATRIB) despues[a] = p[a] || 0;
+  return { parte: partes.join(" "), cumple, aviso, antes, despues, trabajo: k };
 }
+
+// =====================================================================
+//  LO QUE HA PASADO ESTA SEMANA
+//  Entre elegir y la semana siguiente hace falta un momento. Si no, le
+//  das a entrenar, se recarga la pantalla y parece que no ha pasado nada.
+// =====================================================================
+function pintaSemanaHecha(p, car, r) {
+  const T = TRABAJOS[r.trabajo] || { et: "La semana" };
+  const dForma = r.despues.forma - r.antes.forma;
+  const subidos = ATRIB.filter(([a]) => r.despues[a] > r.antes[a]);
+  const bajados = ATRIB.filter(([a]) => r.despues[a] < r.antes[a]);
+  const roto = r.despues.cuerpo === "lesionado" && r.antes.cuerpo !== "lesionado";
+
+  let h = '<div class="mg-sem" id="mgSem">' +
+    '<div class="k">Semana ' + ((car.semana || 2) - 1) + '</div>' +
+    '<div class="ti">' + esc(T.et) + '</div>' +
+    '<p>' + esc(r.parte) + '</p>';
+
+  // lo que ha subido, en grande: es la recompensa de la semana
+  if (subidos.length) {
+    h += '<div class="mg-subida">' + subidos.map(([a, et]) =>
+      '<div class="s"><span>' + esc(et) + '</span>' +
+      '<b data-de="' + r.antes[a] + '" data-a="' + r.despues[a] + '">' + r.antes[a] + '</b>' +
+      '<i>+' + (r.despues[a] - r.antes[a]) + '</i></div>').join("") + '</div>';
+  }
+  if (bajados.length) {
+    h += '<div class="mg-subida mala">' + bajados.map(([a, et]) =>
+      '<div class="s"><span>' + esc(et) + '</span>' +
+      '<b data-de="' + r.antes[a] + '" data-a="' + r.despues[a] + '">' + r.antes[a] + '</b>' +
+      '<i>' + (r.despues[a] - r.antes[a]) + '</i></div>').join("") + '</div>';
+  }
+
+  // El avance hacia el punto siguiente. Esto es lo que faltaba: en las
+  // semanas que no sube nada, antes no se veía absolutamente nada.
+  const tr = S.trabajado;
+  if (tr && !subidos.length) {
+    const nom = (ATRIB.find(x => x[0] === tr.at) || [, tr.at])[1];
+    const p0 = Math.min(100, Math.round(100 * tr.de / tr.tope));
+    const p1 = Math.min(100, Math.round(100 * tr.a / tr.tope));
+    // Se enseñan los puntos de preparación de verdad, no el porcentaje:
+    // el tope que uso aquí para pintar la barra no tiene por qué ser
+    // exactamente el que usa el servidor, y mentir con un "+100" es peor
+    // que no decir nada.
+    h += '<div class="mg-punto prep"><div class="t"><span>' + esc(nom) + ' · hacia el punto siguiente</span>' +
+      '<b id="mgPrN">' + p0 + '%</b><i class="si">+' + Math.max(0, tr.a - tr.de) + ' prep</i></div>' +
+      '<div class="ba"><u id="mgPrB" style="width:' + p0 + '%" data-a="' + p1 + '"></u></div></div>';
+  }
+
+  // la puesta a punto, con la barra moviéndose de donde estaba a donde está
+  h += '<div class="mg-punto"><div class="t"><span>Puesta a punto</span>' +
+    '<b id="mgPt">' + r.antes.forma + '</b>' +
+    (dForma ? '<i class="' + (dForma > 0 ? "si" : "no") + '">' +
+      (dForma > 0 ? "+" : "") + dForma + '</i>' : '') + '</div>' +
+    '<div class="ba"><u id="mgPtB" style="width:' + r.antes.forma + '%"></u></div></div>';
+
+  if (roto) h += '<div class="mg-aviso" style="margin-top:10px">Se ha roto. ' +
+    car.semanas_baja + ' semanas fuera.</div>';
+  if (r.despues.camp > 0 && r.despues.camp < r.antes.camp) {
+    h += '<div class="mg-cuenta">' + r.despues.camp +
+      (r.despues.camp === 1 ? ' semana para la pelea' : ' semanas para la pelea') + '</div>';
+  }
+  return h + '<button class="mg-gordo" id="mgSigue">Siguiente semana</button></div>';
+}
+
+// Los números se mueven solos: ver el 54 convertirse en 55 es la mitad
+// de la gracia de haber entrenado.
+function animaSemana(r) {
+  document.querySelectorAll("#mgSem .mg-subida b").forEach(b => {
+    const de = Number(b.dataset.de), a = Number(b.dataset.a);
+    const t0 = performance.now(), dur = 700;
+    const paso = t => {
+      const k = Math.min(1, (t - t0) / dur);
+      b.textContent = Math.round(de + (a - de) * (1 - Math.pow(1 - k, 3)));
+      if (k < 1) requestAnimationFrame(paso); else b.classList.add("ya");
+    };
+    requestAnimationFrame(paso);
+  });
+  // la barra de preparación sube sola, igual que la de puesta a punto
+  const prB = document.getElementById("mgPrB"), prN = document.getElementById("mgPrN");
+  if (prB && prN) {
+    const de = parseFloat(prB.style.width) || 0, a = Number(prB.dataset.a) || 0;
+    const t0 = performance.now(), dur = 800;
+    const paso = t => {
+      const k = Math.min(1, (t - t0) / dur);
+      const v = de + (a - de) * (1 - Math.pow(1 - k, 3));
+      prB.style.width = v + "%"; prN.textContent = Math.round(v) + "%";
+      if (k < 1) requestAnimationFrame(paso);
+    };
+    setTimeout(() => requestAnimationFrame(paso), 200);
+  }
+
+  const pt = document.getElementById("mgPt"), ba = document.getElementById("mgPtB");
+  if (pt && ba && r) {
+    const de = r.antes.forma, a = r.despues.forma;
+    const t0 = performance.now(), dur = 750;
+    const paso = t => {
+      const k = Math.min(1, (t - t0) / dur);
+      const v = de + (a - de) * (1 - Math.pow(1 - k, 3));
+      pt.textContent = Math.round(v);
+      ba.style.width = Math.max(0, v) + "%";
+      if (k < 1) requestAnimationFrame(paso);
+    };
+    setTimeout(() => requestAnimationFrame(paso), 260);
+  }
+}
+
 
 // =====================================================================
 //  LA PANTALLA DEL CAMPAMENTO
@@ -2542,10 +2735,16 @@ function cableaCamp(p, car, gim) {
                 document.querySelectorAll("[data-sem]").forEach(x => x.disabled = false);
                 pinta(); return; }
 
-    S.aviso = (r.aviso ? r.aviso + " · " : "") + r.parte;
+    if (r.aviso) S.aviso = r.aviso;
     S.cumple = r.cumple;
     try { await quizaSuceso(car, p); } catch (e) {}
     await cargar();
+
+    // El momento entre lo que has decidido y la semana siguiente: aquí se
+    // ve subir el número. Sin esto parecía que no pasaba nada.
+    S.hecho = r;
+    pinta();
+    return;
 
     // La semana antes de pelear te ponen el micro delante
     if (car.camp === 1 && car.firmada && !car.prensa_hecha && car.cuerpo !== "lesionado") {
@@ -2580,7 +2779,6 @@ async function pantallaFirma(o, car, p) {
     '. Tienes ocho semanas para llegar como tengas que llegar.</p></div></div>' +
     '<button class="mg-gordo brilla" id="mgAlCamp">Empezar el campamento</button>';
   cableaSalir();
-  confetea("mgFir");
   $("#mgAlCamp").onclick = async () => { S.tab = "semana"; await cargar(); pinta(); };
 }
 
@@ -2657,7 +2855,9 @@ async function pantallaPrensa(o, car, p) {
     '</div></div>' +
     '<div class="mg-dos col" style="margin-top:4px">' + q.o.map(x =>
       '<button data-pr="' + x.k + '"><b>' + esc(x.et) + '</b>' +
-      (soplo && x.k === mejor.k ? '<span style="color:#6ddba4">La buena, según él.</span>' : '') +
+      // tampoco aquí: contestas lo que dirías, no lo que puntúa más
+      (soplo && x.k === mejor.k
+        ? '<span style="color:#6ddba4">Tu asesor te hace un gesto: esta.</span>' : '') +
       '</button>').join("") + '</div>';
   cableaSalir();
 
@@ -2724,6 +2924,31 @@ function cableaDejar(p, car) {
       await cargar(); pinta();
     })();
   };
+}
+
+
+// Contestar al suceso desde el inicio. Lo que ha salido se cuenta
+// DESPUÉS, en palabras: así eliges por lo que dice, no por el número.
+function cableaSucesoAqui(p, car) {
+  document.querySelectorAll("[data-suc]").forEach(b => b.onclick = async () => {
+    const fila = S.suceso; if (!fila) return;
+    const S_ = sucesoPor(fila.clave); if (!S_) return;
+    document.querySelectorAll("[data-suc]").forEach(x => x.disabled = true);
+    const i = Number(b.dataset.suc);
+    const dicho = await aplicaEfecto(S_.ops[i].ef || {}, car, p);
+    await sb.from("mgr_sucesos")
+      .update({ estado: "resuelto", elegida: i }).eq("id", fila.id);
+    await escribe(car.id,
+      S_.de === "entrenador" ? entrenadorDe(p)
+        : S_.de === "promotor" ? promotorDe(car).n
+        : S_.de === "marca" ? "Una marca" : "Tu semana",
+      S_.de === "nadie" ? "sistema" : S_.de,
+      S_.t, S_.ops[i].et + ". " + dicho);
+    S.suceso = null;
+    S.aviso = dicho || "Hecho.";
+    await cargar();
+    pinta();
+  });
 }
 
 // =====================================================================
@@ -3453,14 +3678,19 @@ function pintaDecide(F) {
 function pintaVeredicto(c) {
   const F = S.pelea, m = F.motor;
   const gana = m.fin.gana, gane = !!(gana && gana.nombre === F.mio.nombre);
-  c.innerHTML = '<div class="mgr-hero mgr-ver">' +
+  const porKO = gane && m.fin.metodo !== "Decision";
+  c.innerHTML = '<div class="mgr-hero mgr-ver" id="mgVer">' +
+    (gane ? '<div class="mg-rayos"></div>' : '') +
     '<h2 class="' + (gana ? (gane ? "g" : "l") : "") + '">' +
     (gana ? (gane ? "VICTORIA" : "DERROTA") : "EMPATE") + '</h2>' +
     '<p>' + m.fin.metodo + ' · asalto ' + m.fin.asalto + '</p>' +
+    (porKO ? '<div class="mg-sello">por la vía rápida</div>' : '') +
     '<div class="eur" id="mgPago">—</div>' +
     '<div class="mgr-nota" id="mgSube"></div></div>' +
-    '<button class="btn" id="mgFin">Seguir</button>';
+    '<button class="mg-gordo' + (gane ? ' brilla' : '') + '" id="mgFin">Seguir</button>';
   cableaSalir();
+  // La fiesta es aquí. Ganar por KO echa el doble.
+  if (gane) { confetea("mgVer"); if (porKO) setTimeout(() => confetea("mgVer"), 420); }
   pintaPago();
   $("#mgFin").onclick = async () => {
     clearTimeout(S.timer); S.pelea = null; S.tab = "peleas";
@@ -4447,7 +4677,10 @@ async function quizaSuceso(car, p) {
   const { data: abiertos } = await sb.from("mgr_sucesos")
     .select("clave").eq("carrera_id", car.id).eq("estado", "abierto");
   if ((abiertos || []).length) return;                 // de uno en uno
-  if (Math.random() > 0.34) return;                    // uno de cada tres días, más o menos
+  // En campamento pasa más: son las semanas que importan y las que, sin
+  // esto, eran todas iguales. Fuera de campamento, algo menos.
+  const cada = car.camp > 0 ? 0.55 : 0.4;
+  if (Math.random() > cada) return;
   const { data: vistos } = await sb.from("mgr_sucesos")
     .select("clave").eq("carrera_id", car.id).order("creado", { ascending: false }).limit(12);
   const S_ = sorteaSuceso(car, !!car.firmada, (vistos || []).map(x => x.clave), p);
@@ -4465,7 +4698,11 @@ function pintaSuceso(fila) {
     '<div class="ti">' + esc(S_.t) + '</div>' +
     '<div class="cuerpo">' + esc(S_.x) + '</div>' +
     S_.ops.map((o, i) => '<button class="mgr-opc" data-suc="' + i + '">' +
-      '<b>' + esc(o.et) + '</b><span>' + esc(o.d) + '</span>' + cromos(o.ef, o.av) +
+      '<b>' + esc(o.et) + '</b><span>' + esc(o.d) + '</span>' +
+      // Sin cromos a propósito: si te enseño lo que sube y lo que baja,
+      // dejas de leer y eliges el número más alto. El aviso sí se queda:
+      // eso no es la cuenta, es tu entrenador avisándote.
+      (o.av ? '<span class="mg-aviso">' + esc(o.av) + '</span>' : '') +
       '</button>').join("") +
     '</div>';
 }
