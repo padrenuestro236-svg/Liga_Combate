@@ -1929,10 +1929,16 @@ async function pintaCarrera(c) {
     // Firmar abre el campamento: ocho semanas hasta la fecha.
     car.firmada = o.id;
     car.camp = CAMP_SEMANAS;
-    try {
-      await sb.from("mgr_carreras")
-        .update({ firmada: o.id, camp: CAMP_SEMANAS }).eq("id", car.id);
-    } catch (e) {}
+    // Si esto no se guarda, el campamento no arranca y te quedas
+    // entrenando para una pelea que nunca llega. Antes fallaba callado.
+    const rf = await sb.from("mgr_carreras")
+      .update({ firmada: o.id, camp: CAMP_SEMANAS }).eq("id", car.id);
+    if (rf && rf.error) {
+      car.firmada = null; car.camp = 0;
+      S.aviso = "No se pudo firmar: a tu base de datos le faltan columnas. " +
+        "Pasa 30_nuevo.sql en Supabase (SQL Editor → pegar → Run) y vuelve a intentarlo.";
+      await cargar(); return pinta();
+    }
     await pantallaFirma(o, car, p);
   });
 }
@@ -2407,9 +2413,34 @@ async function pasaSemana(p, car, gim, k) {
     try { await corredCircuito({ ...car, semana: cam.semana }); } catch (e) {}
   }
 
-  await sb.from("mgr_carreras").update(cam).eq("id", car.id);
+  let r = await sb.from("mgr_carreras").update(cam).eq("id", car.id);
+
+  // Si la base no tiene alguna columna nueva, el update entero se cae y
+  // la semana no avanza: ni baja la puesta a punto, ni corre el
+  // campamento. Antes pasaba en silencio y parecía que el juego iba.
+  let aviso = null;
+  if (r && r.error) {
+    const CORE = ["semana", "forma", "estado", "semanas_baja", "camp", "firmada"];
+    const minimo = {};
+    for (const k of CORE) if (k in cam) minimo[k] = cam[k];
+    const r2 = await sb.from("mgr_carreras").update(minimo).eq("id", car.id);
+    if (r2 && r2.error) {
+      const faltan = {};
+      for (const k of Object.keys(minimo)) {
+        const una = await sb.from("mgr_carreras")
+          .update({ [k]: minimo[k] }).eq("id", car.id);
+        if (una && una.error) faltan[k] = true; else delete cam[k];
+      }
+      aviso = "Tu base de datos no tiene " + Object.keys(faltan).join(", ") +
+        ". Pasa 30_nuevo.sql en Supabase o la semana no avanza.";
+      for (const k of Object.keys(faltan)) delete cam[k];
+    } else {
+      for (const k of Object.keys(cam)) if (!(k in minimo)) delete cam[k];
+      aviso = "Guardado a medias: falta pasar 30_nuevo.sql en Supabase.";
+    }
+  }
   Object.assign(car, cam);
-  return { parte: partes.join(" "), cumple };
+  return { parte: partes.join(" "), cumple, aviso };
 }
 
 // =====================================================================
@@ -2511,7 +2542,7 @@ function cableaCamp(p, car, gim) {
                 document.querySelectorAll("[data-sem]").forEach(x => x.disabled = false);
                 pinta(); return; }
 
-    S.aviso = r.parte;
+    S.aviso = (r.aviso ? r.aviso + " · " : "") + r.parte;
     S.cumple = r.cumple;
     try { await quizaSuceso(car, p); } catch (e) {}
     await cargar();
@@ -3607,16 +3638,27 @@ function cableaBandeja(p, car, msgs) {
     await cargar(); pinta();
   };
 
+  // Dedicarle un rato a alguien cuesta tiempo y cuerpo: son horas que no
+  // entrenas. Sin coste se podía pulsar sin parar y tener a todo el mundo
+  // a 100 en tres clics, que era justo lo que pasaba.
+  const CUESTA_RATO = 12;
   c.querySelectorAll("[data-rel]").forEach(x => x.onclick = async () => {
-    c.querySelectorAll("button").forEach(y => y.disabled = true);
     const col = x.dataset.rel;
-    const queda = 1;   // hablar con la gente no cuesta puesta a punto
-    if (queda === -1) { S.aviso = "No te queda energía."; await cargar(); return pinta(); }
-    const v = Math.min(100, (car[col] == null ? 50 : car[col]) + 8 + Math.floor(Math.random() * 7));
-    await sb.from("mgr_carreras").update({ [col]: v }).eq("id", car.id);
-    S.aviso = col === "rel_entrenador"
+    const f = car.forma == null ? 100 : car.forma;
+    if (f < CUESTA_RATO + 10) {
+      S.aviso = "Así no estás ni para hablar. Descansa primero.";
+      return pinta();
+    }
+    c.querySelectorAll("button").forEach(y => y.disabled = true);
+    const v = Math.min(100, (car[col] == null ? 50 : car[col]) + 5 + Math.floor(Math.random() * 5));
+    const nf = Math.max(0, f - CUESTA_RATO);
+    const r = await sb.from("mgr_carreras")
+      .update({ [col]: v, forma: nf }).eq("id", car.id);
+    if (r && r.error) await sb.from("mgr_carreras").update({ [col]: v }).eq("id", car.id);
+    S.aviso = (col === "rel_entrenador"
       ? "Te has quedado a limpiar el gimnasio con él. Esas cosas se recuerdan."
-      : "Un café con el promotor. Ahora sabe quién eres.";
+      : "Un café con el promotor. Ahora sabe quién eres.") +
+      " Te ha costado " + CUESTA_RATO + " de puesta a punto.";
     await cargar(); pinta();
   });
 
