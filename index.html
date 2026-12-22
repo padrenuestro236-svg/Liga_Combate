@@ -12,7 +12,7 @@
 <meta name="apple-mobile-web-app-title" content="Liga Combate">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
 /* Plan: casa de apuestas ficticia, movil primero. Base carbon, acento lima acido, rojo para directo.
    Titulares condensados, numeros tabulares. Nav inferior + boleto flotante. */
@@ -35,6 +35,7 @@ button{cursor:pointer;border:none;background:none}
 </style>
 </head>
 <body>
+<div class="octoBg" aria-hidden="true"></div>
 
 <style>
 /* cabecera */
@@ -293,6 +294,25 @@ button{cursor:pointer;border:none;background:none}
 
 <nav class="nav"><div class="nav-in" id="nav"></div></nav>
 
+<style>
+/* ---- el octagono de fondo ----
+   Es un dibujo de 18 KB que viaja dentro de la app: no se descarga nada
+   de internet y funciona sin cobertura. El color de fondo pasa a <html>
+   para que el dibujo pueda ir por detras de todo. */
+html{background:var(--bg)}
+body{background:transparent}
+.octoBg{position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background:url("octagono.webp") center top/min(100%,860px) auto no-repeat, var(--bg)}
+.octoBg::after{content:"";position:absolute;inset:0;
+  background:linear-gradient(180deg,rgba(11,13,18,.10) 0%,rgba(11,13,18,.42) 55%,var(--bg) 100%)}
+
+/* ---- Anton en los rotulos grandes ----
+   Nombre de la liga, titulares, nombres de los peleadores y las cuotas.
+   Los numeros pequenos y las iniciales siguen en Barlow Condensed, que
+   a ese tamano se lee mejor. Anton solo tiene un grosor: el 400. */
+h1,h2,h3,.dsp,.logo b,.purse .v,.ft-nm,.ob .o,.res b,.lbTop b{
+  font-family:Anton,'Barlow Condensed',Inter,sans-serif;font-weight:400;letter-spacing:.3px}
+</style>
 <script type="module" src="app.js"></script>
 <script type="module" src="manager.js"></script>
 <script>
