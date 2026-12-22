@@ -1,0 +1,32 @@
+# =====================================================================
+#  El vigilante
+#
+#  Cada mañana comprueba que los robots han hecho su trabajo. Si todo va
+#  bien no dice nada. Si algo falla, el paso sale en rojo y GitHub te
+#  manda un correo.
+#
+#  El silencio es la buena noticia.
+# =====================================================================
+name: Vigilar que todo va solo
+
+on:
+  schedule:
+    - cron: "10 9 * * *"      # 10:10 hora de Madrid
+  workflow_dispatch:
+
+jobs:
+  vigilar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Pasar revista
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: node scripts/vigila.mjs
