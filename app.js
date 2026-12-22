@@ -902,17 +902,10 @@ function renderTab(){
 function renderHeader(){
   const hl=$("#hdLiga");
   hl.textContent=S.liga.nombre||"Liga Combate";
-  // El nombre lleva SIEMPRE a Mis ligas, tengas una liga o diez. Antes solo
-  // se podia con dos o mas y no habia manera de crear la segunda.
-  const lg=document.querySelector(".logo");
-  if(lg&&!lg.dataset.lob){
-    lg.dataset.lob="1"; lg.style.cursor="pointer"; lg.setAttribute("role","button");
-    lg.onclick=()=>irAlLobby();}
-  if(lg&&!lg.querySelector(".chv")){
-    const c=document.createElement("i"); c.className="chv"; c.textContent="\u25BE";
-    lg.appendChild(c);}
-  const cv=lg&&lg.querySelector(".chv"); if(cv)cv.style.display="";
-  // Invitar, al lado del saldo: es lo que se busca nada mas crear la liga.
+  // El nombre lleva SIEMPRE a Mis ligas, tengas una liga o diez.
+  const bt=document.getElementById("hdLigaBtn");
+  if(bt&&!bt.dataset.lob){ bt.dataset.lob="1"; bt.onclick=()=>irAlLobby(); }
+  // Invitar, al lado del nombre: es lo que se busca nada mas crear la liga.
   const tin=document.querySelector(".top-in");
   if(tin&&!document.getElementById("hdInv")){
     const b=document.createElement("button");
@@ -920,12 +913,18 @@ function renderHeader(){
     b.setAttribute("aria-label","Invitar a esta liga");
     b.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" '+
       'stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.4"/>'+
-      '<path d="M3.2 20a5.8 5.8 0 0 1 11.6 0"/><path d="M19 8v6M22 11h-6"/></svg>';
+      '<path d="M3.2 20a5.8 5.8 0 0 1 11.6 0"/><path d="M19 9v5M21.5 11.5h-5"/></svg>';
     b.onclick=hojaInvitar;
-    tin.insertBefore(b,tin.querySelector(".purse"));}
-  const me=yo(),mk=mesKey(new Date());
-  $("#hdSaldo").textContent=money(me?stats(me,mk).disp:(Number(S.liga.bancoInicial)||1000))+S.liga.moneda;
-  $("#hdMes").textContent=mesNom(mk);}
+    tin.appendChild(b);}
+  const t=document.getElementById("hdTira"); if(t)t.style.display="";
+  const iv=document.getElementById("hdInv"); if(iv)iv.style.display="";
+  const me=yo(), mk=mesKey(new Date());
+  // El mes solo pinta algo si la liga reinicia: si no, el saldo es de toda
+  // la temporada y poner "diciembre" despistaba.
+  const mensual=S.liga.reinicioMensual!==false;
+  $("#hdMes").textContent=(mensual?mesNom(mk)+" \u00B7 ":"")+"disponible";
+  $("#hdSaldo").textContent=
+    money(me?stats(me,mk).disp:(Number(S.liga.bancoInicial)||1000))+(S.liga.moneda||"\u20AC");}
 function renderAll(){renderHeader();renderNav();renderTab();renderSlip();}
 
 
@@ -969,7 +968,6 @@ function renderAll(){renderHeader();renderNav();renderTab();renderSlip();}
   .lbSalir{margin-top:28px}
   .codIn{text-align:center;font-family:ui-monospace,Menlo,monospace;
     font-size:26px;letter-spacing:.2em;text-transform:uppercase}
-  .logo .chv{font-style:normal;font-size:11px;margin-left:5px;color:var(--tx3,#616D7E);vertical-align:middle}
   .hdInv{width:34px;height:34px;flex:0 0 auto;border-radius:50%;padding:0;
     border:1px solid var(--line,#232A35);background:var(--card,#141920);
     color:var(--tx2,#8C97A7);display:grid;place-items:center;cursor:pointer}
@@ -1290,12 +1288,11 @@ function tarjetasCrearEntrar(){
     '<path d="M3 21a7 7 0 0 1 14 0"/><path d="M19 9v5M21.5 11.5h-5"/></svg></button>';}
 
 function pantallaLobby(msg){
-  const hl=$("#hdLiga"), hm=$("#hdMes"), hs=$("#hdSaldo");
-  if(hl)hl.textContent="Liga Combate";
-  if(hm)hm.textContent="Mis ligas";
-  if(hs)hs.textContent="";
-  const pu=document.querySelector(".purse"); if(pu)pu.style.display="none";
-  const cv=document.querySelector(".logo .chv"); if(cv)cv.style.display="none";
+  const hl=$("#hdLiga");
+  if(hl)hl.textContent="Mis ligas";
+  const t=document.getElementById("hdTira"); if(t)t.style.display="none";
+  const iv=document.getElementById("hdInv"); if(iv)iv.style.display="none";
+  const cv=document.querySelector(".ligaBtn .chv"); if(cv)cv.style.display="none";
   const hay=S.ligas.length;
   const g=gatePinta('<div class="lbWrap" style="padding-top:14px">'+
     (hay
@@ -1411,7 +1408,7 @@ async function entrarEn(id,msg){
   $("#gate").classList.add("hide");
   tapaLiga(false);
   $("#boot").classList.add("hide");
-  const pu=document.querySelector(".purse"); if(pu)pu.style.display="";
+  const cv=document.querySelector(".ligaBtn .chv"); if(cv)cv.style.display="";
   S.tab="peleas";
   if(msg)S.aviso=msg;
   await cargar();
