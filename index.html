@@ -312,6 +312,22 @@ body{background:transparent}
    a ese tamano se lee mejor. Anton solo tiene un grosor: el 400. */
 h1,h2,h3,.dsp,.logo b,.purse .v,.ft-nm,.ob .o,.res b,.lbTop b{
   font-family:Anton,'Barlow Condensed',Inter,sans-serif;font-weight:400;letter-spacing:.3px}
+
+/* ---- la cabecera no se desborda ----
+   Anton es mas ancha que la de antes, y ahora comparte sitio con el boton
+   de invitar y el del Manager. Con un nombre de liga largo se montaba todo
+   encima. Ahora el nombre se corta con puntos suspensivos y lo demas no se
+   mueve de su sitio. */
+.top-in{gap:8px}
+.logo{flex:1 1 auto;min-width:0}
+.logo>span:last-of-type{flex:1 1 auto;min-width:0;overflow:hidden}
+.logo b{display:block;max-width:100%;font-size:18px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.logo small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.logo .chv{flex:0 0 auto;font-style:normal;font-size:11px;
+  color:var(--tx3);margin-left:1px}
+.purse{flex:0 0 auto;white-space:nowrap}
+.hdInv,#mgrModo{flex:0 0 auto}
 </style>
 <script type="module" src="app.js"></script>
 <script type="module" src="manager.js"></script>
