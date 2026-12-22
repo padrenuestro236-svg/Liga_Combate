@@ -901,13 +901,17 @@ function renderTab(){
   else renderAyuda();}
 function renderHeader(){
   const hl=$("#hdLiga");
-  hl.innerHTML=esc(S.liga.nombre||"Liga Combate")+'<i class="chv">&#9662;</i>';
+  hl.textContent=S.liga.nombre||"Liga Combate";
   // El nombre lleva SIEMPRE a Mis ligas, tengas una liga o diez. Antes solo
   // se podia con dos o mas y no habia manera de crear la segunda.
   const lg=document.querySelector(".logo");
   if(lg&&!lg.dataset.lob){
     lg.dataset.lob="1"; lg.style.cursor="pointer"; lg.setAttribute("role","button");
     lg.onclick=()=>irAlLobby();}
+  if(lg&&!lg.querySelector(".chv")){
+    const c=document.createElement("i"); c.className="chv"; c.textContent="\u25BE";
+    lg.appendChild(c);}
+  const cv=lg&&lg.querySelector(".chv"); if(cv)cv.style.display="";
   // Invitar, al lado del saldo: es lo que se busca nada mas crear la liga.
   const tin=document.querySelector(".top-in");
   if(tin&&!document.getElementById("hdInv")){
@@ -1291,6 +1295,7 @@ function pantallaLobby(msg){
   if(hm)hm.textContent="Mis ligas";
   if(hs)hs.textContent="";
   const pu=document.querySelector(".purse"); if(pu)pu.style.display="none";
+  const cv=document.querySelector(".logo .chv"); if(cv)cv.style.display="none";
   const hay=S.ligas.length;
   const g=gatePinta('<div class="lbWrap" style="padding-top:14px">'+
     (hay
