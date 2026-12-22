@@ -49,7 +49,7 @@ function semNom(k){const l=new Date(k+"T00:00:00");if(isNaN(l))return k;
 /* ---------- estado ---------- */
 const S={uid:null,email:null,esAdmin:false,
   // Tus ligas y en cuál estás jugando. Antes la app era de una sola.
-  ligas:[],ligaId:null,canal:null,reloj:null,posAnt:null,
+  ligas:[],ligaId:null,canal:null,reloj:null,posAnt:null,mando:false,
   liga:{nombre:"Liga Combate",bancoInicial:1000,apuestaMax:250,moneda:"€",topeJornadaPct:25},
   eventos:[],jugadores:[],resumen:{},
   tab:"peleas",evFil:"prox",betFil:"pend",ligaFil:"mes",mesVista:mesKey(new Date()),
@@ -213,8 +213,12 @@ async function cargar(){
       new Promise((_,no)=>setTimeout(()=>no(new Error("tardó más de "+seg+"s")),seg*1000))]);
     // Todo lo de la liga en la que estás. Las veladas son comunes: todas
     // las ligas apuestan sobre los mismos combates de verdad.
+    // La cartelera, del archivo si está al día; si no, de la base.
+    const delArchivo=await pideCartelera();
     const [evs,jugs,aps,res]=await conPlazo(Promise.all([
-      sb.from("eventos").select("*, peleas(*)").order("fecha",{ascending:true}),
+      delArchivo
+        ? Promise.resolve({data:delArchivo,error:null})
+        : sb.from("eventos").select("*, peleas(*)").order("fecha",{ascending:true}),
       sb.from("miembros").select("*").eq("liga_id",S.ligaId),
       sb.from("apuestas").select("*, selecciones(*)").eq("liga_id",S.ligaId)
         .order("creada",{ascending:false}),
@@ -266,7 +270,14 @@ async function cargar(){
     if(!S.jugadores.some(j=>j.id===S.uid))S.jugadores.push({id:S.uid,apodo:"",alta:new Date().toISOString(),apuestas:[]});
 
     // Manda quien creó la liga, no un admin de toda la aplicación.
-    S.esAdmin=!!(L&&L.soy_admin);
+    // Dos cosas distintas que antes eran la misma, y eso era un agujero:
+    //  · esAdmin: quien lleva la cartelera para TODAS las ligas. Crea
+    //    eventos, mete resultados. Eso no puede tocarlo cualquiera que
+    //    se cree una liga, o te borra las peleas de todo el mundo.
+    //  · mando: quien creó esta liga. Manda en SU liga y en nada más.
+    S.mando=!!(L&&L.soy_admin);
+    try{ const adm=await sb.rpc("es_admin"); S.esAdmin=!!adm.data; }
+    catch(e){ S.esAdmin=false; }
   }catch(e){ console.error(e); S.fallo=e&&e.message||String(e); }
   S.cargando=false;
   // Mientras haya velada, la app se queda escuchando; cuando acaba, se apaga.
@@ -643,7 +654,7 @@ function renderLiga(){
 /* ---------- admin ---------- */
 function renderAdmin(){
   const box=$("#contAdmin");
-  if(!S.esAdmin){box.innerHTML='<div class="empty"><div class="big">'+ICOV.candado+'</div><div>Solo el organizador de la liga puede abrir el panel.</div>'+
+  if(!S.esAdmin){box.innerHTML='<div class="empty"><div class="big">'+ICOV.candado+'</div><div>Las veladas y los resultados los lleva quien organiza la aplicación, para que sean iguales en todas las ligas.</div>'+
     '<div style="font-size:12px;margin-top:6px">Las cuotas y los resultados solo los puede tocar él.</div></div>';return;}
   const evs=S.eventos.slice().sort((a,b)=>new Date(b.fecha)-new Date(a.fecha));
   let h='<div class="box"><h3>Nuevo evento</h3><div class="hint">Una velada: UFC, WOW, una cartelera de boxeo…</div>'+
@@ -816,7 +827,7 @@ function renderAyuda(){
    '<div class="bs"><button class="btn sec" id="apCopiar">Copiar</button>'+
    '<button class="btn sec" id="apCompartir">Compartir</button></div>'+
    '<div class="nt">Quien tenga este código entra en tu liga.</div></div>'+
-   (S.esAdmin?'<button class="btn sec" id="apPuerta" style="margin-bottom:10px">'+
+   (S.mando?'<button class="btn sec" id="apPuerta" style="margin-bottom:10px">'+
      (S.liga.abierta?"Cerrar la liga (que no entre nadie más)":"Abrir la liga")+'</button>':'')+
    (S.ligas.length>1?'<button class="btn sec" id="apCambiar" style="margin-bottom:10px">Cambiar de liga</button>':'')+
    '<button class="btn sec" id="apNueva" style="margin-bottom:14px">Crear o entrar en otra liga</button>'+
@@ -995,6 +1006,30 @@ function ajustesLeer(){
            cuota:Math.max(0,n("ajQ")), mes:c("ajMes"), combi:c("ajComb"), abiertas:c("ajAb") };}
 
 
+
+/* ---------- la cartelera, desde el archivo ----------
+   Las veladas y las peleas son iguales para todo el mundo, así que no
+   tiene sentido que doscientas mil personas se las pidan a la base de
+   datos. Un robot deja datos/cartelera.json en el repositorio y GitHub
+   lo sirve desde su red, que es gratis y está hecha para eso.
+   Si el archivo no está o se ha quedado viejo, se pide a Supabase como
+   siempre: nunca te quedas sin cartelera. */
+const CARTELERA_URL  = "datos/cartelera.json";
+const CARTELERA_VIEJA = 45*60*1000;    // 45 min sin actualizarse: no me fío
+
+async function pideCartelera(){
+  try{
+    const r=await fetch(CARTELERA_URL+"?t="+Math.floor(Date.now()/60000),{cache:"no-store"});
+    if(!r.ok)return null;
+    const j=await r.json();
+    if(!j||!Array.isArray(j.eventos))return null;
+    const edad=Date.now()-new Date(j.generado).getTime();
+    if(!(edad>=0)||edad>CARTELERA_VIEJA){
+      console.warn("cartelera.json viejo ("+Math.round(edad/60000)+" min): voy a la base");
+      return null;}
+    return j.eventos;
+  }catch(e){ return null; }}
+
 /* ---------- la velada en directo ----------
    Mientras hay veladas en curso, la clasificación se mueve sola: cuando
    el admin mete un resultado, Supabase avisa a todos los móviles. Las
@@ -1025,7 +1060,9 @@ function arranqueDirecto(){
 
   // 2) y una consulta cada 25s por si el aviso no llega (red mala, pestaña
   //    dormida, o que la publicación no esté activada en el servidor)
-  S.reloj=setInterval(()=>{ if(!document.hidden)pulso("reloj"); },25000);}
+  // Cada 60 s, y solo si estás mirando. El aviso de Supabase es el que
+  // hace que se vea al instante; esto es la red de seguridad.
+  S.reloj=setInterval(()=>{ if(!document.hidden)pulso("reloj"); },60000);}
 
 function pararDirecto(){
   if(S.reloj){clearInterval(S.reloj);S.reloj=null;}
@@ -1035,9 +1072,42 @@ let pulsando=false;
 async function pulso(){
   if(pulsando||S.cargando)return; pulsando=true;
   const antes=fotoPuestos();
-  try{ await cargar(); }catch(e){}
+  try{ await refrescaResultados(); }catch(e){}
   S.posAnt=antes;
   pulsando=false;}
+
+/* Durante la velada lo único que cambia son los resultados. Antes esto
+   se traía TODAS las apuestas de la liga cada 25 segundos: con mil
+   personas mirando eran 200 GB en una noche. Ahora pide solo las peleas
+   de las veladas en curso y recalcula aquí. */
+async function refrescaResultados(){
+  const ids=veladasVivas().map(ev=>ev.id);
+  if(!ids.length)return;
+  const {data,error}=await sb.from("peleas")
+    .select("id,evento_id,res_ganador,res_metodo,res_detalle,cuota_a,cuota_b,cuota_x,cierre")
+    .in("evento_id",ids);
+  if(error||!data)return;
+
+  let cambio=false;
+  for(const p of data){
+    const h=findFight(p.id); if(!h)continue;
+    const f=h.f;
+    const nuevo=p.res_ganador?{ganador:p.res_ganador,metodo:p.res_metodo,detalle:p.res_detalle}:null;
+    const antes=f.resultado?f.resultado.ganador:null;
+    if(antes!==(nuevo?nuevo.ganador:null)){f.resultado=nuevo;cambio=true;}
+    // las cuotas también se mueven hasta el cierre
+    const ca=p.cuota_a==null?null:Number(p.cuota_a), cb=p.cuota_b==null?null:Number(p.cuota_b);
+    if(f.cuotaA!==ca||f.cuotaB!==cb){f.cuotaA=ca;f.cuotaB=cb;
+      f.cuotaX=p.cuota_x==null?null:Number(p.cuota_x);cambio=true;}
+    if(p.cierre&&f.cierre!==p.cierre){f.cierre=p.cierre;cambio=true;}
+  }
+  // y lo que los demás tienen en juego, que es una consulta pequeña
+  try{
+    const {data:res}=await sb.rpc("resumen_liga",{p_liga:S.ligaId});
+    const m={}; for(const r of (res||[]))m[r.jugador_id]=r;
+    S.resumen=m;
+  }catch(e){}
+  if(cambio||true)renderAll();}
 
 // La tira de en directo: lo que acaba de pasar y cómo ha movido a cada uno.
 function pintaDirecto(){
