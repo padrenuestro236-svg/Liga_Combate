@@ -205,6 +205,9 @@ function dispMio(){
 
 /* ---------- carga de datos ---------- */
 async function cargar(){
+  // Sin liga elegida no hay nada que cargar: en el lobby esto petaba y,
+  // al enseñar el error, volvia a destapar la pantalla de la liga.
+  if(!S.ligaId)return;
   if(S.cargando)return; S.cargando=true;
   try{
     // Si una consulta se queda colgada, antes te dejaba los recuadros
@@ -1212,11 +1215,19 @@ async function cargarLigas(){
 function gatePinta(html){
   pararDirecto();
   $("#boot").classList.add("hide");
-  $("#app").classList.add("hide");
-  document.querySelector(".nav").classList.add("hide");
+  tapaLiga(true);
   const g=$("#gate"); g.classList.remove("hide"); g.innerHTML=html;
   window.scrollTo(0,0);
   return g;}
+
+/* Esconder la pantalla de la liga y su barra de abajo.
+   Va con estilo ademas de con la clase: el Modo Manager toca esa misma
+   clase por su cuenta y nos destapaba el lobby por debajo. */
+function tapaLiga(tapar){
+  for(const el of [$("#app"),document.querySelector(".nav")]){
+    if(!el)continue;
+    el.classList.toggle("hide",tapar);
+    el.style.display = tapar ? "none" : "";}}
 
 /* La barra de arriba de cada pantalla del lobby: flecha, título y ya. */
 function cabLobby(titulo,atras){
@@ -1393,8 +1404,8 @@ async function entrarEn(id,msg){
   try{ localStorage.setItem("lc_liga",id); }catch(e){}
   await sb.rpc("poner_liga",{p_liga:id});
   $("#gate").classList.add("hide");
-  document.querySelector(".nav").classList.remove("hide");
-  $("#app").classList.remove("hide");$("#boot").classList.add("hide");
+  tapaLiga(false);
+  $("#boot").classList.add("hide");
   const pu=document.querySelector(".purse"); if(pu)pu.style.display="";
   S.tab="peleas";
   if(msg)S.aviso=msg;
@@ -1409,8 +1420,7 @@ async function irAlLobby(){
 
 /* ---------- login ---------- */
 function pantallaLogin(msg){
-  $("#boot").classList.add("hide");$("#app").classList.add("hide");
-  document.querySelector(".nav").classList.add("hide");
+  $("#boot").classList.add("hide"); tapaLiga(true);
   const g=$("#gate");g.classList.remove("hide");
   g.innerHTML='<div style="padding:48px 4px 20px;text-align:center"><div class="big">'+ICOV.octo+'</div>'+
     '<h2 style="font-size:24px;margin:10px 0 6px">Liga Combate</h2>'+
@@ -1446,7 +1456,7 @@ async function init(){
   pantallaLobby();}
 
 sb.auth.onAuthStateChange((ev)=>{ if(ev==="SIGNED_IN"&&!S.uid)init(); });
-document.addEventListener("visibilitychange",()=>{if(!document.hidden&&S.uid)cargar()});
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&S.uid&&S.ligaId)cargar()});
 
 /* ---------- eventos del boleto ---------- */
 $("#sbGo").onclick=abrirSheet;
