@@ -1,5 +1,5 @@
 // Liga Combate — cache sencilla. Sube CACHE a v2, v3... cada vez que publiques cambios.
-const CACHE = "liga-v49";
+const CACHE = "liga-v50";
 const BASE = ["./", "./index.html", "./app.js", "./manager.js", "./motor.js",
               "./manifest.json", "./icon-192.png", "./icon-512.png", "./icon-180.png", "./octagono.webp"];
 
