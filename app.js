@@ -48,6 +48,8 @@ function semNom(k){const l=new Date(k+"T00:00:00");if(isNaN(l))return k;
 
 /* ---------- estado ---------- */
 const S={uid:null,email:null,esAdmin:false,
+  // Tus ligas y en cuál estás jugando. Antes la app era de una sola.
+  ligas:[],ligaId:null,canal:null,reloj:null,posAnt:null,
   liga:{nombre:"Liga Combate",bancoInicial:1000,apuestaMax:250,moneda:"€",topeJornadaPct:25},
   eventos:[],jugadores:[],resumen:{},
   tab:"peleas",evFil:"prox",betFil:"pend",ligaFil:"mes",mesVista:mesKey(new Date()),
@@ -154,7 +156,10 @@ function resolBet(b){
   return {estado,legs,retorno};}
 
 function betsDe(j){return (j&&j.apuestas)||[]}
+// Si la liga no se reinicia cada mes, el saldo es el de toda la
+// temporada: filtrar por mes dejaria a todo el mundo a 1000 el dia 1.
 function stats(j,mes){
+  if(mes&&S.liga&&S.liga.reinicioMensual===false)mes=null;
   let imp=0,ret=0,pendImp=0,nP=0,nG=0,nL=0;
   for(const b of betsDe(j)){
     if(mes&&b.mes!==mes)continue;
@@ -206,19 +211,30 @@ async function cargar(){
     // vacíos para siempre y parecía que estaba cargando. Ahora se rinde.
     const conPlazo=(p,seg=20)=>Promise.race([p,
       new Promise((_,no)=>setTimeout(()=>no(new Error("tardó más de "+seg+"s")),seg*1000))]);
-    const [cfg,evs,jugs,aps,res]=await conPlazo(Promise.all([
-      sb.from("config").select("*").maybeSingle(),
+    // Todo lo de la liga en la que estás. Las veladas son comunes: todas
+    // las ligas apuestan sobre los mismos combates de verdad.
+    const [evs,jugs,aps,res]=await conPlazo(Promise.all([
       sb.from("eventos").select("*, peleas(*)").order("fecha",{ascending:true}),
-      sb.from("jugadores").select("*"),
-      sb.from("apuestas").select("*, selecciones(*)").order("creada",{ascending:false}),
-      sb.rpc("resumen_jugadores")
+      sb.from("miembros").select("*").eq("liga_id",S.ligaId),
+      sb.from("apuestas").select("*, selecciones(*)").eq("liga_id",S.ligaId)
+        .order("creada",{ascending:false}),
+      sb.rpc("resumen_liga",{p_liga:S.ligaId})
     ]));
+    const cfg={data:null,error:null};
     // Una consulta puede volver con error sin reventar: hay que mirarlo.
-    for(const [et,r] of [["config",cfg],["eventos",evs],["jugadores",jugs],
+    for(const [et,r] of [["eventos",evs],["miembros",jugs],
                          ["apuestas",aps],["resumen",res]])
       if(r&&r.error)throw new Error(et+": "+(r.error.message||r.error.code||"error"));
-    if(cfg.data)S.liga={nombre:cfg.data.nombre,bancoInicial:Number(cfg.data.banco_inicial),
-      apuestaMax:Number(cfg.data.apuesta_max),moneda:cfg.data.moneda,topeJornadaPct:Number(cfg.data.tope_jornada_pct)};
+
+    // Los ajustes ya no son de la app entera: son de esta liga.
+    const L=S.ligas.find(x=>x.id===S.ligaId);
+    if(L)S.liga={nombre:L.nombre,bancoInicial:Number(L.banco_inicial),
+      apuestaMax:Number(L.apuesta_max),moneda:L.moneda||"€",
+      topeJornadaPct:Number(L.tope_jornada_pct),codigo:L.codigo,abierta:L.abierta,
+      reinicioMensual:L.reinicio_mensual!==false,
+      apuestasAbiertas:!!L.apuestas_abiertas,
+      combinadas:L.combinadas!==false,
+      cuotaMax:Number(L.cuota_max)||0};
 
     S.eventos=(evs.data||[]).map(e=>({
       id:e.id,nombre:e.nombre,promotora:e.promotora,disciplina:e.disciplina,fecha:e.fecha,lugar:e.lugar,
@@ -245,12 +261,17 @@ async function cargar(){
       (porJugador[a.jugador_id]=porJugador[a.jugador_id]||[]).push(
         {id:a.id,importe:Number(a.importe),mes:a.mes,semana:a.semana,ts:a.creada,sel});}
 
-    S.jugadores=(jugs.data||[]).map(j=>({id:j.id,apodo:j.apodo,alta:j.alta,apuestas:porJugador[j.id]||[]}));
+    S.jugadores=(jugs.data||[]).map(j=>({id:j.usuario_id,apodo:j.apodo,alta:j.alta,
+      apuestas:porJugador[j.usuario_id]||[]}));
     if(!S.jugadores.some(j=>j.id===S.uid))S.jugadores.push({id:S.uid,apodo:"",alta:new Date().toISOString(),apuestas:[]});
 
-    const adm=await sb.rpc("es_admin"); S.esAdmin=!!adm.data;
+    // Manda quien creó la liga, no un admin de toda la aplicación.
+    S.esAdmin=!!(L&&L.soy_admin);
   }catch(e){ console.error(e); S.fallo=e&&e.message||String(e); }
   S.cargando=false;
+  // Mientras haya velada, la app se queda escuchando; cuando acaba, se apaga.
+  try{ if(hayDirecto()&&!S.canal&&!S.reloj)arranqueDirecto();
+       else if(!hayDirecto())pararDirecto(); }catch(e){}
   try{ renderAll(); }catch(e){ console.error(e); S.fallo=S.fallo||("al pintar: "+(e&&e.message||e)); }
   if(S.fallo)avisaFallo(S.fallo);}
 
@@ -278,8 +299,17 @@ function toggleSel(ev,f,mer,pick){
   const i=S.slip.findIndex(s=>s.fid===f.id&&s.mercado===mer&&s.pick===pick);
   if(i>=0)S.slip.splice(i,1);
   else{
+    const cu=Number(cuotaDe(ev,f,mer,pick));
+    // Lo mismo que comprueba el servidor, pero avisando antes de que te
+    // lleves el chasco al confirmar.
+    const tope=Number(S.liga&&S.liga.cuotaMax)||0;
+    if(tope>0&&cu>tope)
+      return alertBox("En esta liga la cuota máxima es "+n2(tope).replace(".",",")+
+        ". Esa va a "+n2(cu).replace(".",",")+".");
+    if(S.liga&&S.liga.combinadas===false&&S.slip.length>=1&&!S.slip.some(s=>s.fid===f.id))
+      return alertBox("En esta liga solo se permiten apuestas simples. Quita la otra para poner esta.");
     S.slip=S.slip.filter(s=>s.fid!==f.id);
-    S.slip.push({fid:f.id,mercado:mer,pick,cuota:Number(cuotaDe(ev,f,mer,pick)),
+    S.slip.push({fid:f.id,mercado:mer,pick,cuota:cu,
       etq:etiqueta(f,mer,pick),sub:subtexto(ev,f)});}
   renderSlip();renderPeleas();}
 function slipCuota(){let c=1;for(const s of S.slip)c*=Number(s.cuota)||1;return c}
@@ -563,7 +593,9 @@ function renderLiga(){
   const seg=$("#segLiga"),fils=[["mes","Mes"],["gen","General"],["muro","Muro"]];
   seg.innerHTML=fils.map(f=>'<button data-f="'+f[0]+'" aria-pressed="'+(S.ligaFil===f[0])+'">'+f[1]+'</button>').join("");
   seg.querySelectorAll("button").forEach(b=>b.onclick=()=>{S.ligaFil=b.dataset.f;renderLiga()});
-  const box=$("#contLiga");let h="";
+  const box=$("#contLiga");
+  // Si hay velada en marcha, eso manda: va lo primero.
+  let h=pintaDirecto();
   if(S.ligaFil==="mes"){
     const ms=mesesActivos();
     h+='<div class="lg-h"><h2>Clasificación</h2><select id="selMes" style="padding:7px 10px;border-radius:9px;background:var(--card);border:1px solid var(--line)">'+
@@ -572,7 +604,11 @@ function renderLiga(){
     h+=r.length?'<div class="tbl">'+r.map((x,i)=>fila(x,i,x.s.saldo,x.s.benef,
         x.s.nG+"G · "+x.s.nL+"P"+(x.s.nP?" · "+x.s.nP+" en juego":""))).join("")+'</div>'
       :'<div class="empty"><div class="big">'+ICOV.ranking+'</div>Todavía no hay nadie.</div>';
-    h+='<div class="note">Cada mes todos volvéis a <b>'+money(S.liga.bancoInicial)+S.liga.moneda+'</b>. El acumulado histórico se guarda en <b>General</b>.</div>';
+    h+='<div class="note">'+(S.liga.reinicioMensual===false
+      ? 'Esta liga no se reinicia: el saldo es de toda la temporada, desde los <b>'+
+        money(S.liga.bancoInicial)+S.liga.moneda+'</b> del principio.'
+      : 'Cada mes todos volvéis a <b>'+money(S.liga.bancoInicial)+S.liga.moneda+
+        '</b>. El acumulado histórico se guarda en <b>General</b>.')+'</div>';
   }else if(S.ligaFil==="gen"){
     h+='<div class="lg-h"><h2>General histórica</h2></div>';
     const g=general();
@@ -691,10 +727,12 @@ function wireAdmin(){
     const {error}=await sb.from("eventos").delete().eq("id",b.dataset.de);
     if(error)return alertBox(error.message);await cargar();});
   const lg=$("#aLgGo"); if(lg)lg.onclick=async()=>{
-    const {error}=await sb.from("config").update({nombre:g("#aLgN")||"Liga Combate",
+    const {error}=await sb.from("ligas").update({nombre:g("#aLgN")||"Liga Combate",
       banco_inicial:parseFloat(g("#aLgB"))||1000,apuesta_max:parseFloat(g("#aLgM"))||0,
-      moneda:g("#aLgC")||"€",tope_jornada_pct:Math.max(0,Math.min(100,parseFloat(g("#aLgJ"))||0))}).eq("id",true);
-    if(error)return alertBox(error.message);ok("#aLgOk");await cargar();};}
+      moneda:g("#aLgC")||"€",tope_jornada_pct:Math.max(0,Math.min(100,parseFloat(g("#aLgJ"))||0))})
+      .eq("id",S.ligaId);
+    if(error)return alertBox(error.message);
+    ok("#aLgOk");await cargarLigas();await cargar();};}
 
 function editarCuotas(fid){
   const hit=findFight(fid); if(!hit)return;
@@ -772,17 +810,53 @@ function renderAyuda(){
    '<li><b>General:</b> meses ganados y, a igualdad, beneficio total.</li>'+
    '<li><b>Muro:</b> los boletos de cada uno. Los de los demás no se ven hasta que cierra el mercado.</li></ul></div>'+
    '<div class="hp"><h3>Tu perfil</h3>'+
-   '<div class="fld"><label>Tu apodo en la liga</label><input id="apN" maxlength="24" placeholder="Tu nombre de guerra"></div>'+
+   // El código es lo que se comparte: tiene que estar a mano y grande.
+   '<div class="lgCod"><div class="et">Código de '+esc(S.liga.nombre||"la liga")+'</div>'+
+   '<div class="cd" id="apCod">'+esc(S.liga.codigo||"—")+'</div>'+
+   '<div class="bs"><button class="btn sec" id="apCopiar">Copiar</button>'+
+   '<button class="btn sec" id="apCompartir">Compartir</button></div>'+
+   '<div class="nt">Quien tenga este código entra en tu liga.</div></div>'+
+   (S.esAdmin?'<button class="btn sec" id="apPuerta" style="margin-bottom:10px">'+
+     (S.liga.abierta?"Cerrar la liga (que no entre nadie más)":"Abrir la liga")+'</button>':'')+
+   (S.ligas.length>1?'<button class="btn sec" id="apCambiar" style="margin-bottom:10px">Cambiar de liga</button>':'')+
+   '<button class="btn sec" id="apNueva" style="margin-bottom:14px">Crear o entrar en otra liga</button>'+
+   '<div class="fld"><label>Tu apodo en esta liga</label><input id="apN" maxlength="24" placeholder="Tu nombre de guerra"></div>'+
    '<button class="btn sec" id="apGo">Guardar apodo</button><div class="ok hide" id="apOk">Guardado.</div>'+
    '<div style="font-size:12px;color:var(--tx3);margin-top:14px">Sesión: '+esc(S.email||"")+'</div>'+
    '<button class="btn sec" id="salir" style="margin-top:8px">Cerrar sesión</button></div>';
   const me=yo(),inp=$("#apN"); if(inp&&me&&me.apodo)inp.value=me.apodo;
   const b=$("#apGo"); if(b)b.onclick=async()=>{
     const v=String(inp.value||"").trim().slice(0,24);
-    const {error}=await sb.from("jugadores").update({apodo:v}).eq("id",S.uid);
+    const {error}=await sb.from("miembros").update({apodo:v})
+      .eq("liga_id",S.ligaId).eq("usuario_id",S.uid);
     if(error)return alertBox(error.message);
     const o=$("#apOk");o.classList.remove("hide");setTimeout(()=>o.classList.add("hide"),2000);
     await cargar();};
+  const cop=$("#apCopiar"); if(cop)cop.onclick=async()=>{
+    try{ await navigator.clipboard.writeText(S.liga.codigo||""); cop.textContent="Copiado"; }
+    catch(e){ cop.textContent="Cópialo a mano"; }
+    setTimeout(()=>{cop.textContent="Copiar"},1800);};
+
+  const com=$("#apCompartir"); if(com)com.onclick=async()=>{
+    const txt="Entra en mi liga de apuestas «"+(S.liga.nombre||"Liga Combate")+
+      "». Código: "+(S.liga.codigo||"")+"\n"+location.href.split("#")[0];
+    try{
+      if(navigator.share) await navigator.share({title:"Liga Combate",text:txt});
+      else { await navigator.clipboard.writeText(txt); com.textContent="Copiado"; }
+    }catch(e){}
+    setTimeout(()=>{com.textContent="Compartir"},1800);};
+
+  // Cerrarla deja fuera a los nuevos; los de dentro siguen jugando.
+  const pue=$("#apPuerta"); if(pue)pue.onclick=async()=>{
+    pue.disabled=true;
+    const {error}=await sb.from("ligas").update({abierta:!S.liga.abierta}).eq("id",S.ligaId);
+    pue.disabled=false;
+    if(error)return alertBox(error.message);
+    await cargarLigas(); await cargar();};
+
+  const cam=$("#apCambiar"); if(cam)cam.onclick=async()=>{await cargarLigas();irAlLobby()};
+  const nue=$("#apNueva");   if(nue)nue.onclick=async()=>{await cargarLigas();irAlLobby()};
+
   const sal=$("#salir"); if(sal)sal.onclick=async()=>{await sb.auth.signOut();location.reload()};}
 
 /* ---------- navegación ---------- */
@@ -796,7 +870,9 @@ function renderNav(){
   if(S.esAdmin)tabs.push(["admin","Admin"]);
   tabs.push(["ayuda","Cómo va"]);
   const me=yo(),np=me?stats(me,null).nP:0;
-  $("#nav").innerHTML=tabs.map(t=>'<button data-t="'+t[0]+'" aria-pressed="'+(S.tab===t[0])+'"><svg viewBox="0 0 24 24">'+ICO[t[0]]+'</svg>'+
+  const dir=hayDirecto();
+  $("#nav").innerHTML=tabs.map(t=>'<button data-t="'+t[0]+'" aria-pressed="'+(S.tab===t[0])+'"'+
+    (t[0]==="liga"&&dir?' class="vivo"':'')+'><svg viewBox="0 0 24 24">'+ICO[t[0]]+'</svg>'+
     (t[0]==="apuestas"&&np?'<span class="bdg">'+np+'</span>':'')+'<span>'+t[1]+'</span></button>').join("");
   $("#nav").querySelectorAll("button").forEach(b=>b.onclick=()=>{S.tab=b.dataset.t;renderNav();renderTab();window.scrollTo(0,0)});}
 function renderTab(){
@@ -807,11 +883,288 @@ function renderTab(){
   else if(S.tab==="admin")renderAdmin();
   else renderAyuda();}
 function renderHeader(){
-  $("#hdLiga").textContent=S.liga.nombre||"Liga Combate";
+  const hl=$("#hdLiga");
+  hl.textContent=S.liga.nombre||"Liga Combate";
+  // tocar el nombre lleva al lobby: es donde espera la gente encontrarlo
+  if(S.ligas.length>1&&!hl.dataset.lob){
+    hl.dataset.lob="1"; hl.style.cursor="pointer";
+    hl.onclick=async()=>{await cargarLigas();irAlLobby()};}
   const me=yo(),mk=mesKey(new Date());
   $("#hdSaldo").textContent=money(me?stats(me,mk).disp:(Number(S.liga.bancoInicial)||1000))+S.liga.moneda;
   $("#hdMes").textContent=mesNom(mk);}
 function renderAll(){renderHeader();renderNav();renderTab();renderSlip();}
+
+
+// El estilo del lobby va aquí para no tener que tocar también el index.html.
+(function(){
+  const st=document.createElement("style");
+  st.textContent=`
+  .lgRow{display:flex;align-items:center;gap:11px;width:100%;text-align:left;
+    background:var(--card,#141920);border:1px solid var(--line,#232A35);
+    border-left:3px solid var(--acc,#2F74D4);padding:12px 13px;margin-bottom:8px;
+    color:inherit;font:inherit;cursor:pointer;border-radius:10px}
+  .lgRow .av{width:38px;height:38px;border-radius:11px;flex:0 0 auto;display:flex;
+    align-items:center;justify-content:center;font-weight:800;font-size:14px;color:#07101f}
+  .lgRow .tx{flex:1;min-width:0}
+  .lgRow .tx b{display:block;font-size:15.5px}
+  .lgRow .tx span{display:block;font-size:12px;color:var(--tx2,#8C97A7);margin-top:2px}
+  .lgRow .cod{flex:0 0 auto;font-family:ui-monospace,Menlo,monospace;font-size:13px;
+    letter-spacing:.14em;color:var(--acc,#2F74D4)}
+  .lgCod{background:var(--card,#141920);border:1px solid var(--line,#232A35);
+    border-radius:12px;padding:14px;margin-bottom:12px;text-align:center}
+  .lgCod .et{font-size:9.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--tx3,#616D7E)}
+  .lgCod .cd{font-family:ui-monospace,Menlo,monospace;font-size:34px;font-weight:700;
+    letter-spacing:.24em;color:var(--acc,#2F74D4);margin:8px 0 4px;word-break:break-all}
+  .lgCod .bs{display:flex;gap:8px;margin-top:10px}
+  .lgCod .bs .btn{margin:0}
+  .lgCod .nt{font-size:11.5px;color:var(--tx3,#616D7E);margin-top:9px}
+  .fld .nt{font-size:11.5px;color:var(--tx3,#616D7E);margin-top:5px}
+  .ajChk{display:flex;gap:10px;align-items:flex-start;padding:11px 0;cursor:pointer}
+  .ajChk input{margin-top:3px;width:19px;height:19px;flex:0 0 auto;accent-color:var(--acc,#2F74D4)}
+  .ajChk span{flex:1;font-size:12.5px;color:var(--tx2,#8C97A7);line-height:1.45}
+  .ajChk span b{display:block;font-size:14px;color:var(--tx,#F0F3F7);margin-bottom:2px}
+  /* La velada en directo: la clasificación moviéndose combate a combate. */
+  .enDir{background:var(--card,#141920);border:1px solid var(--line,#232A35);
+    border-radius:13px;overflow:hidden;margin-bottom:14px}
+  .enDir .cab{display:flex;align-items:center;gap:8px;padding:11px 13px;
+    background:rgba(239,106,99,.1);border-bottom:1px solid var(--line,#232A35);
+    font-size:10px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:#ef6a63}
+  .enDir .cab b{flex:1;min-width:0;font-size:12.5px;font-weight:700;letter-spacing:0;
+    text-transform:none;color:var(--tx,#F0F3F7);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .enDir .cab .cnt{letter-spacing:.06em;color:var(--tx3,#616D7E)}
+  .enDir .cab .pt{width:8px;height:8px;border-radius:50%;background:#ef6a63;flex:0 0 auto;
+    animation:latePt 1.3s ease-in-out infinite}
+  @keyframes latePt{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.7)}}
+  .enDir .lst{padding:4px 0}
+  .enDir .f{display:flex;align-items:center;gap:9px;padding:8px 13px;transition:background .5s}
+  .enDir .f.yo{background:rgba(255,255,255,.04)}
+  .enDir .f .p{width:18px;text-align:right;font-size:12px;color:var(--tx3,#616D7E);flex:0 0 auto}
+  .enDir .f .mv{width:26px;font-size:11px;font-weight:800;color:var(--tx3,#616D7E);flex:0 0 auto}
+  .enDir .f.sube .mv{color:#2ee05a} .enDir .f.baja .mv{color:#ef6a63}
+  .enDir .f.sube{animation:flashUp 1.6s ease} .enDir .f.baja{animation:flashDn 1.6s ease}
+  @keyframes flashUp{0%{background:rgba(46,224,90,.22)}100%{background:transparent}}
+  @keyframes flashDn{0%{background:rgba(239,106,99,.2)}100%{background:transparent}}
+  .enDir .f .n{flex:1;min-width:0;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .enDir .f .s{font-size:13px;font-variant-numeric:tabular-nums;flex:0 0 auto}
+  .enDir .pie{padding:9px 13px;font-size:11.5px;color:var(--tx3,#616D7E);
+    border-top:1px solid var(--line,#232A35)}
+  /* el punto rojo en la pestaña Liga mientras hay velada */
+  .nav button.vivo::after{content:"";position:absolute;top:6px;right:calc(50% - 15px);
+    width:7px;height:7px;border-radius:50%;background:#ef6a63;animation:latePt 1.3s ease-in-out infinite}`;
+  document.head.appendChild(st);
+})();
+
+
+/* Los ajustes de una liga, en un solo sitio: se usan al crearla y para
+   cambiarlos después. Así no hay dos formularios que se desincronicen. */
+function ajustesHTML(L){
+  const v=(k,d)=>L&&L[k]!=null?L[k]:d;
+  const si=(k,d)=>(L&&L[k]!=null?L[k]:d)?" checked":"";
+  return ''+
+  '<div class="fld"><label>Con cuánto se empieza</label>'+
+  '<input id="ajB" type="number" min="1" step="50" value="'+v("banco_inicial",1000)+'"></div>'+
+
+  '<div class="fld"><label>Tope por jornada</label>'+
+  '<select id="ajT">'+
+    [["0","Sin límite: puede jugárselo todo"],["25","El 25% del saldo"],
+     ["33","El 33% del saldo"],["50","La mitad del saldo"],["75","El 75% del saldo"]]
+    .map(o=>'<option value="'+o[0]+'"'+(String(v("tope_jornada_pct",0))===o[0]?" selected":"")+'>'+o[1]+'</option>').join("")+
+  '</select><div class="nt">Cuánto puede apostar cada uno en una misma velada.</div></div>'+
+
+  '<div class="fld"><label>Apuesta máxima por boleto</label>'+
+  '<input id="ajM" type="number" min="0" step="10" value="'+v("apuesta_max",0)+'">'+
+  '<div class="nt">0 = sin máximo.</div></div>'+
+
+  '<div class="fld"><label>Cuota máxima</label>'+
+  '<input id="ajQ" type="number" min="0" step="0.5" value="'+v("cuota_max",0)+'">'+
+  '<div class="nt">0 = sin tope. Evita que alguien gane con una cuota disparatada.</div></div>'+
+
+  '<label class="ajChk"><input type="checkbox" id="ajMes"'+si("reinicio_mensual",true)+'>'+
+  '<span><b>Reiniciar cada mes</b>Todos vuelven al saldo inicial el día 1. Si lo quitas, el saldo dura toda la temporada.</span></label>'+
+
+  '<label class="ajChk"><input type="checkbox" id="ajComb"'+si("combinadas",true)+'>'+
+  '<span><b>Permitir combinadas</b>Si lo quitas, solo se puede apostar a una pelea por boleto.</span></label>'+
+
+  '<label class="ajChk"><input type="checkbox" id="ajAb"'+si("apuestas_abiertas",false)+'>'+
+  '<span><b>Boletos a la vista</b>Todos ven lo que ha apostado cada uno antes de que se resuelva. Da mucha chapa.</span></label>';}
+
+function ajustesLeer(){
+  const n=id=>parseFloat((document.getElementById(id)||{}).value)||0;
+  const c=id=>!!((document.getElementById(id)||{}).checked);
+  return { banco:Math.max(1,n("ajB")||1000), tope:n("ajT"), max:Math.max(0,n("ajM")),
+           cuota:Math.max(0,n("ajQ")), mes:c("ajMes"), combi:c("ajComb"), abiertas:c("ajAb") };}
+
+
+/* ---------- la velada en directo ----------
+   Mientras hay veladas en curso, la clasificación se mueve sola: cuando
+   el admin mete un resultado, Supabase avisa a todos los móviles. Las
+   apuestas simples se resuelven en esa pelea; las combinadas, al final. */
+
+function veladasVivas(){ return S.eventos.filter(ev=>evEstado(ev)==="curso"); }
+function hayDirecto(){ return veladasVivas().length>0; }
+
+// Dónde estaba cada uno antes del último resultado, para pintar la flecha.
+function fotoPuestos(){
+  const f={}; ranking(S.liga.reinicioMensual===false?null:mesKey(new Date()))
+    .forEach((x,i)=>{f[x.j.id]=i+1;});
+  return f;}
+
+function arranqueDirecto(){
+  pararDirecto();
+  if(!hayDirecto())return;
+  S.posAnt=fotoPuestos();
+
+  // 1) el aviso de Supabase: lo que hace que sea instantáneo
+  try{
+    S.canal=sb.channel("directo-"+S.ligaId)
+      .on("postgres_changes",{event:"*",schema:"public",table:"peleas"},()=>pulso("resultado"))
+      .on("postgres_changes",{event:"*",schema:"public",table:"apuestas",
+          filter:"liga_id=eq."+S.ligaId},()=>pulso("apuesta"))
+      .subscribe();
+  }catch(e){ console.warn("sin tiempo real:",e); }
+
+  // 2) y una consulta cada 25s por si el aviso no llega (red mala, pestaña
+  //    dormida, o que la publicación no esté activada en el servidor)
+  S.reloj=setInterval(()=>{ if(!document.hidden)pulso("reloj"); },25000);}
+
+function pararDirecto(){
+  if(S.reloj){clearInterval(S.reloj);S.reloj=null;}
+  if(S.canal){try{sb.removeChannel(S.canal);}catch(e){} S.canal=null;}}
+
+let pulsando=false;
+async function pulso(){
+  if(pulsando||S.cargando)return; pulsando=true;
+  const antes=fotoPuestos();
+  try{ await cargar(); }catch(e){}
+  S.posAnt=antes;
+  pulsando=false;}
+
+// La tira de en directo: lo que acaba de pasar y cómo ha movido a cada uno.
+function pintaDirecto(){
+  // ojo: 'vivas' ya es una función de arriba (las peleas no anuladas de
+  // una velada). Llamar igual a la lista la habría pisado.
+  const enCurso=veladasVivas();
+  if(!enCurso.length)return "";
+  const ev=enCurso[0];
+  const ps=vivas(ev)||[];
+  const hechas=ps.filter(f=>f.resultado).length;
+  const mes=S.liga.reinicioMensual===false?null:mesKey(new Date());
+  const tabla=ranking(mes);
+
+  return '<div class="enDir">'+
+    '<div class="cab"><span class="pt"></span>EN DIRECTO'+
+    '<b>'+esc(ev.nombre)+'</b>'+
+    '<span class="cnt">'+hechas+' de '+ps.length+'</span></div>'+
+    '<div class="lst">'+tabla.slice(0,8).map((x,i)=>{
+      const pos=i+1, ant=S.posAnt?S.posAnt[x.j.id]:null;
+      const d=(ant==null)?0:(ant-pos);
+      return '<div class="f'+(d>0?" sube":d<0?" baja":"")+(x.j.id===S.uid?" yo":"")+'">'+
+        '<span class="p">'+pos+'</span>'+
+        '<span class="mv">'+(d>0?"▲"+d:d<0?"▼"+(-d):"·")+'</span>'+
+        '<span class="n">'+esc(nombreDe(x.j))+(x.j.id===S.uid?" · tú":"")+'</span>'+
+        '<span class="s">'+money(x.s.saldo)+S.liga.moneda+'</span></div>';}).join("")+
+    '</div>'+
+    '<div class="pie">Las simples se resuelven pelea a pelea. Las combinadas, al final.</div>'+
+  '</div>';}
+
+/* ---------- el lobby: tus ligas ----------
+   Aquí aterriza todo el mundo. Si no estás en ninguna, creas la tuya o
+   entras con el código de un amigo. Si estás en varias, eliges. */
+async function cargarLigas(){
+  const {data,error}=await sb.rpc("mis_ligas");
+  if(error)throw new Error("ligas: "+(error.message||error.code));
+  S.ligas=data||[];
+  return S.ligas;}
+
+function pantallaLobby(msg){
+  // La cabecera de arriba es de la liga: en el lobby todavía no hay ninguna.
+  const hl=$("#hdLiga"), hm=$("#hdMes"), hs=$("#hdSaldo");
+  if(hl)hl.textContent="Liga Combate";
+  if(hm)hm.textContent="Elige liga";
+  if(hs)hs.textContent="";
+  $("#boot").classList.add("hide");
+  $("#app").classList.add("hide");
+  document.querySelector(".nav").classList.add("hide");
+  const g=$("#gate");g.classList.remove("hide");
+  const hay=S.ligas.length;
+  g.innerHTML='<div style="padding:22px 4px 14px;text-align:center">'+
+    '<div class="big" style="max-width:88px;margin:0 auto">'+(ICOV&&ICOV.octo||"")+'</div>'+
+    '<h2 style="font-size:23px;margin:10px 0 6px">'+(hay?"Tus ligas":"Liga Combate")+'</h2>'+
+    '<div style="font-size:13.5px;color:var(--tx2);max-width:340px;margin:0 auto 20px">'+
+    (hay?"Elige en cuál quieres jugar."
+        :"Crea tu liga y pásale el código a tus amigos. O entra en la de alguien.")+
+    '</div></div>'+
+    (hay?'<div class="tbl" style="max-width:420px;margin:0 auto 18px">'+
+      S.ligas.map(l=>'<button class="lgRow" data-ir="'+esc(l.id)+'">'+
+        '<div class="av" style="background:'+col(l.id)+'">'+esc(ini(l.nombre))+'</div>'+
+        '<div class="tx"><b>'+esc(l.nombre)+'</b>'+
+        '<span>'+l.cuantos+(l.cuantos===1?" jugador":" jugadores")+' · '+
+        l.apuestas+(l.apuestas===1?" boleto":" boletos")+
+        (l.soy_admin?" · la tuya":"")+(l.abierta?"":" · cerrada")+'</span></div>'+
+        '<div class="cod">'+esc(l.codigo)+'</div></button>').join("")+'</div>':'')+
+    '<div class="box" style="max-width:420px;margin:0 auto 12px">'+
+    '<div class="fld"><label>Crear una liga nueva</label>'+
+    '<input id="lbNom" maxlength="30" placeholder="Los del bar, La peña del jueves…"></div>'+
+    // Los ajustes van plegados: quien quiera jugar y ya, le da a crear.
+    '<button class="btn sec" id="lbMas" style="margin-bottom:10px">Ajustes de la liga</button>'+
+    '<div id="lbAj" class="hide">'+ajustesHTML({})+'</div>'+
+    '<button class="btn" id="lbCrear">Crear mi liga</button></div>'+
+    '<div class="box" style="max-width:420px;margin:0 auto">'+
+    '<div class="fld"><label>Entrar con un código</label>'+
+    '<input id="lbCod" maxlength="6" autocapitalize="characters" spellcheck="false" placeholder="ABC123"></div>'+
+    '<button class="btn sec" id="lbEntrar">Entrar</button></div>'+
+    '<div id="lbMsg" style="font-size:13px;margin:14px auto 0;color:var(--tx2);max-width:420px;text-align:center">'+
+      (msg?esc(msg):"")+'</div>'+
+    '<div style="text-align:center;margin-top:22px">'+
+    '<button class="btn sec" id="lbSalir" style="max-width:200px;margin:0 auto">Cerrar sesión</button></div>';
+
+  g.querySelectorAll("[data-ir]").forEach(b=>b.onclick=()=>entrarEn(b.dataset.ir));
+
+  const mas=$("#lbMas"); if(mas)mas.onclick=()=>{
+    const c=$("#lbAj"), ab=c.classList.toggle("hide");
+    mas.textContent=ab?"Ajustes de la liga":"Ocultar ajustes";};
+
+  $("#lbCrear").onclick=async()=>{
+    const nom=String($("#lbNom").value||"").trim();
+    if(!nom)return $("#lbMsg").textContent="Ponle un nombre a la liga.";
+    $("#lbCrear").disabled=true;$("#lbMsg").textContent="Creando…";
+    const a=ajustesLeer();
+    const {data,error}=await sb.rpc("crear_liga",{p_nombre:nom,p_apodo:null,
+      p_banco:a.banco,p_tope:a.tope,p_max:a.max,p_mes:a.mes,
+      p_abiertas:a.abiertas,p_combi:a.combi,p_cuota:a.cuota});
+    $("#lbCrear").disabled=false;
+    if(error)return $("#lbMsg").textContent=error.message||"No se pudo crear.";
+    const nueva=Array.isArray(data)?data[0]:data;
+    await cargarLigas();
+    entrarEn(nueva.id,"Liga creada. Tu código es "+nueva.codigo+" — pásaselo a tus amigos.");};
+
+  $("#lbEntrar").onclick=async()=>{
+    const cod=String($("#lbCod").value||"").trim().toUpperCase();
+    if(cod.length!==6)return $("#lbMsg").textContent="El código son 6 caracteres.";
+    $("#lbEntrar").disabled=true;$("#lbMsg").textContent="Entrando…";
+    const {data,error}=await sb.rpc("entrar_liga",{p_codigo:cod,p_apodo:null});
+    $("#lbEntrar").disabled=false;
+    if(error)return $("#lbMsg").textContent=error.message||"No se pudo entrar.";
+    const l=Array.isArray(data)?data[0]:data;
+    await cargarLigas();
+    entrarEn(l.id,"Ya estás en "+l.nombre+".");};
+
+  $("#lbSalir").onclick=async()=>{await sb.auth.signOut();location.reload()};}
+
+async function entrarEn(id,msg){
+  pararDirecto();
+  S.ligaId=id;
+  try{ localStorage.setItem("lc_liga",id); }catch(e){}
+  await sb.rpc("poner_liga",{p_liga:id});
+  $("#gate").classList.add("hide");
+  document.querySelector(".nav").classList.remove("hide");
+  $("#app").classList.remove("hide");$("#boot").classList.add("hide");
+  S.tab="peleas";
+  if(msg)S.aviso=msg;
+  await cargar();
+  if(msg)alertBox(msg);}
+
+function irAlLobby(){ pararDirecto(); S.ligaId=null; pantallaLobby(); }
 
 /* ---------- login ---------- */
 function pantallaLogin(msg){
@@ -839,10 +1192,17 @@ async function init(){
   const {data:{session}}=await sb.auth.getSession();
   if(!session){pantallaLogin();return;}
   S.uid=session.user.id;S.email=session.user.email;
-  $("#gate").classList.add("hide");
-  document.querySelector(".nav").classList.remove("hide");
-  $("#app").classList.remove("hide");$("#boot").classList.add("hide");
-  await cargar();}
+
+  // Lo primero: en qué ligas estás. Sin ninguna, al lobby a crear la tuya.
+  try{ await cargarLigas(); }
+  catch(e){ pantallaLogin("No se pudieron cargar tus ligas: "+(e.message||e)); return; }
+  if(!S.ligas.length){ pantallaLobby(); return; }
+
+  let guardada=null;
+  try{ guardada=localStorage.getItem("lc_liga"); }catch(e){}
+  const vale=S.ligas.some(l=>l.id===guardada);
+  if(S.ligas.length===1||vale) return entrarEn(vale?guardada:S.ligas[0].id);
+  pantallaLobby();}
 
 sb.auth.onAuthStateChange((ev)=>{ if(ev==="SIGNED_IN"&&!S.uid)init(); });
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&S.uid)cargar()});
@@ -852,7 +1212,10 @@ $("#sbGo").onclick=abrirSheet;
 $("#shBd").onclick=cerrarSheet;
 $("#shX").onclick=cerrarSheet;
 $("#shClear").onclick=()=>{S.slip=[];S.editando=null;renderSlip();renderPeleas();cerrarSheet()};
-$("#shTog").querySelectorAll("button").forEach(b=>b.onclick=()=>{S.slipModo=b.dataset.m;renderSlip()});
+$("#shTog").querySelectorAll("button").forEach(b=>b.onclick=()=>{
+  if(b.dataset.m==="combi"&&S.liga&&S.liga.combinadas===false)
+    return alertBox("En esta liga solo se permiten apuestas simples.");
+  S.slipModo=b.dataset.m;renderSlip();});
 $("#shStake").oninput=calcSheet;
 document.querySelectorAll(".quick button").forEach(b=>b.onclick=()=>{
   const q=b.dataset.q,inp=$("#shStake"),me=yo();
