@@ -1,0 +1,58 @@
+# =====================================================================
+#  Reparte la cartelera como archivo
+#
+#  Deja datos/cartelera.json en el repositorio para que los móviles lo
+#  lean de la red de GitHub en vez de pedírselo a Supabase. Con muchos
+#  usuarios, eso es la diferencia entre cientos de gigas al mes y cero.
+#
+#  Va cada 10 minutos: lo justo para que una cartelera nueva o un cambio
+#  de cuotas llegue pronto. Los resultados en directo NO dependen de
+#  esto: esos la app los sigue mirando en la base de datos, que es una
+#  consulta diminuta.
+# =====================================================================
+name: Repartir cartelera
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: cartelera
+  cancel-in-progress: false
+
+jobs:
+  repartir:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Leer Supabase y escribir el archivo
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+        run: node scripts/exporta.mjs
+
+      - name: Subirlo si ha cambiado
+        run: |
+          if [ -n "$(git status --porcelain datos/cartelera.json)" ]; then
+            git config user.name  "robot cartelera"
+            git config user.email "robot@liga-combate"
+            git add datos/cartelera.json
+            git commit -m "Cartelera al día"
+            # si alguien ha subido algo mientras tanto, se reintenta
+            for i in 1 2 3; do
+              git pull --rebase --autostash && git push && exit 0
+              sleep 5
+            done
+            exit 1
+          else
+            echo "Sin cambios."
+          fi
