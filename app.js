@@ -215,14 +215,15 @@ async function cargar(){
     // las ligas apuestan sobre los mismos combates de verdad.
     // La cartelera, del archivo si está al día; si no, de la base.
     const delArchivo=await pideCartelera();
-    const [evs,jugs,aps,res]=await conPlazo(Promise.all([
+    const [evs,jugs,aps,res,lig]=await conPlazo(Promise.all([
       delArchivo
         ? Promise.resolve({data:delArchivo,error:null})
         : sb.from("eventos").select("*, peleas(*)").order("fecha",{ascending:true}),
       sb.from("miembros").select("*").eq("liga_id",S.ligaId),
       sb.from("apuestas").select("*, selecciones(*)").eq("liga_id",S.ligaId)
         .order("creada",{ascending:false}),
-      sb.rpc("resumen_liga",{p_liga:S.ligaId})
+      sb.rpc("resumen_liga",{p_liga:S.ligaId}),
+      sb.from("ligas").select("*").eq("id",S.ligaId).maybeSingle()
     ]));
     const cfg={data:null,error:null};
     // Una consulta puede volver con error sin reventar: hay que mirarlo.
@@ -231,7 +232,9 @@ async function cargar(){
       if(r&&r.error)throw new Error(et+": "+(r.error.message||r.error.code||"error"));
 
     // Los ajustes ya no son de la app entera: son de esta liga.
-    const L=S.ligas.find(x=>x.id===S.ligaId);
+    // La fila de verdad de la liga: mis_ligas no trae los ajustes y antes
+    // se quedaban todos en el valor por defecto sin que se notara.
+    const L=(lig&&lig.data)||S.ligas.find(x=>x.id===S.ligaId);
     if(L)S.liga={nombre:L.nombre,bancoInicial:Number(L.banco_inicial),
       apuestaMax:Number(L.apuesta_max),moneda:L.moneda||"€",
       topeJornadaPct:Number(L.tope_jornada_pct),codigo:L.codigo,abierta:L.abierta,
@@ -895,11 +898,24 @@ function renderTab(){
   else renderAyuda();}
 function renderHeader(){
   const hl=$("#hdLiga");
-  hl.textContent=S.liga.nombre||"Liga Combate";
-  // tocar el nombre lleva al lobby: es donde espera la gente encontrarlo
-  if(S.ligas.length>1&&!hl.dataset.lob){
-    hl.dataset.lob="1"; hl.style.cursor="pointer";
-    hl.onclick=async()=>{await cargarLigas();irAlLobby()};}
+  hl.innerHTML=esc(S.liga.nombre||"Liga Combate")+'<i class="chv">&#9662;</i>';
+  // El nombre lleva SIEMPRE a Mis ligas, tengas una liga o diez. Antes solo
+  // se podia con dos o mas y no habia manera de crear la segunda.
+  const lg=document.querySelector(".logo");
+  if(lg&&!lg.dataset.lob){
+    lg.dataset.lob="1"; lg.style.cursor="pointer"; lg.setAttribute("role","button");
+    lg.onclick=()=>irAlLobby();}
+  // Invitar, al lado del saldo: es lo que se busca nada mas crear la liga.
+  const tin=document.querySelector(".top-in");
+  if(tin&&!document.getElementById("hdInv")){
+    const b=document.createElement("button");
+    b.id="hdInv"; b.className="hdInv"; b.type="button";
+    b.setAttribute("aria-label","Invitar a esta liga");
+    b.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" '+
+      'stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.4"/>'+
+      '<path d="M3.2 20a5.8 5.8 0 0 1 11.6 0"/><path d="M19 8v6M22 11h-6"/></svg>';
+    b.onclick=hojaInvitar;
+    tin.insertBefore(b,tin.querySelector(".purse"));}
   const me=yo(),mk=mesKey(new Date());
   $("#hdSaldo").textContent=money(me?stats(me,mk).disp:(Number(S.liga.bancoInicial)||1000))+S.liga.moneda;
   $("#hdMes").textContent=mesNom(mk);}
@@ -910,6 +926,47 @@ function renderAll(){renderHeader();renderNav();renderTab();renderSlip();}
 (function(){
   const st=document.createElement("style");
   st.textContent=`
+
+  /* --- Mis ligas --- */
+  .lbTop{display:flex;align-items:center;gap:8px;padding:14px 2px 8px}
+  .lbTop b{flex:1;min-width:0;text-align:center;font-family:Anton,'Barlow Condensed',Inter,sans-serif;
+    font-size:21px;text-transform:uppercase;letter-spacing:.5px;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .lbAtr{width:34px;height:34px;flex:0 0 auto;border-radius:50%;padding:0;
+    border:1px solid var(--line,#232A35);background:var(--card,#141920);
+    color:var(--tx,#F0F3F7);font-size:23px;line-height:1;display:grid;place-items:center;cursor:pointer}
+  .lbAtr.vacio{border:0;background:transparent;visibility:hidden}
+  .lbWrap{max-width:460px;margin:0 auto;padding:0 2px 40px}
+  .lbIntro{font-size:13.5px;color:var(--tx2,#8C97A7);line-height:1.5;margin:4px 0 16px}
+  .lbIntro b{color:var(--tx,#F0F3F7)}
+  .lbSec{display:flex;align-items:center;gap:10px;margin:12px 0 10px}
+  .lbSec span{flex:1;font-size:10px;font-weight:800;letter-spacing:.14em;
+    text-transform:uppercase;color:var(--tx3,#616D7E)}
+  .lbNew{flex:0 0 auto;background:var(--acc,#2F74D4);color:#fff;border:0;border-radius:8px;
+    padding:9px 16px;font-size:13.5px;font-weight:700;cursor:pointer}
+  .lbBig{display:flex;align-items:center;gap:12px;width:100%;text-align:left;
+    background:var(--card,#141920);border:1px solid var(--line,#232A35);
+    border-left:3px solid var(--acc,#2F74D4);border-radius:12px;padding:16px 15px;
+    margin-bottom:11px;color:inherit;font:inherit;cursor:pointer}
+  .lbBig .tx{flex:1;min-width:0}
+  .lbBig b{display:block;font-size:16px;line-height:1.3;margin-bottom:4px;font-weight:700}
+  .lbBig b i{font-style:normal;color:var(--acc,#2F74D4)}
+  .lbBig span{display:block;font-size:12.5px;color:var(--tx2,#8C97A7);line-height:1.45}
+  .lbBig svg{width:34px;height:34px;flex:0 0 auto;fill:none;stroke:var(--line,#232A35);
+    stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+  .lbNada{text-align:center;padding:12px 10px 18px}
+  .lbNada .big{max-width:84px;margin:0 auto 12px}
+  .lbNada h2{font-size:20px;margin:0 0 7px}
+  .lbNada p{font-size:13.5px;color:var(--tx2,#8C97A7);line-height:1.5;max-width:330px;margin:0 auto}
+  .lbMsg{font-size:13px;color:var(--tx2,#8C97A7);text-align:center;margin-top:14px;min-height:18px}
+  .lbSalir{margin-top:28px}
+  .codIn{text-align:center;font-family:ui-monospace,Menlo,monospace;
+    font-size:26px;letter-spacing:.2em;text-transform:uppercase}
+  .logo .chv{font-style:normal;font-size:11px;margin-left:5px;color:var(--tx3,#616D7E);vertical-align:middle}
+  .hdInv{width:34px;height:34px;flex:0 0 auto;border-radius:50%;padding:0;
+    border:1px solid var(--line,#232A35);background:var(--card,#141920);
+    color:var(--tx2,#8C97A7);display:grid;place-items:center;cursor:pointer}
+  .hdInv svg{width:18px;height:18px}
   .lgRow{display:flex;align-items:center;gap:11px;width:100%;text-align:left;
     background:var(--card,#141920);border:1px solid var(--line,#232A35);
     border-left:3px solid var(--acc,#2F74D4);padding:12px 13px;margin-bottom:8px;
@@ -1146,58 +1203,135 @@ async function cargarLigas(){
   S.ligas=data||[];
   return S.ligas;}
 
-function pantallaLobby(msg){
-  // La cabecera de arriba es de la liga: en el lobby todavía no hay ninguna.
-  const hl=$("#hdLiga"), hm=$("#hdMes"), hs=$("#hdSaldo");
-  if(hl)hl.textContent="Liga Combate";
-  if(hm)hm.textContent="Elige liga";
-  if(hs)hs.textContent="";
+/* ===================== MIS LIGAS =====================
+   Es el sitio al que vuelves siempre, tengas una liga o veinte. Antes
+   estaba escondido en un rincón de "Como va" y no lo encontraba nadie.
+   La forma esta copiada de los fantasy de fútbol, que es lo que la
+   gente ya sabe usar: tus ligas en una lista y un boton para crear. */
+
+function gatePinta(html){
+  pararDirecto();
   $("#boot").classList.add("hide");
   $("#app").classList.add("hide");
   document.querySelector(".nav").classList.add("hide");
-  const g=$("#gate");g.classList.remove("hide");
+  const g=$("#gate"); g.classList.remove("hide"); g.innerHTML=html;
+  window.scrollTo(0,0);
+  return g;}
+
+/* La barra de arriba de cada pantalla del lobby: flecha, título y ya. */
+function cabLobby(titulo,atras){
+  return '<div class="lbTop">'+
+    (atras?'<button class="lbAtr" id="lbBack" aria-label="Atrás">&#8249;</button>'
+          :'<span class="lbAtr vacio"></span>')+
+    '<b>'+esc(titulo)+'</b><span class="lbAtr vacio"></span></div>';}
+
+function copiar(t){
+  try{ navigator.clipboard.writeText(t); return true; }catch(e){}
+  try{ const i=document.createElement("textarea"); i.value=t;
+       i.style.cssText="position:fixed;opacity:0"; document.body.appendChild(i);
+       i.select(); document.execCommand("copy"); i.remove(); return true; }catch(e){ return false; }}
+
+function enlaceApp(){ return location.href.split("#")[0].split("?")[0]; }
+
+function textoInvita(cod,nom){
+  return 'Te invito a mi liga "'+nom+'" en Liga Combate.\n\n'+
+         'Entra aquí: '+enlaceApp()+'\nY mete el código: '+cod;}
+
+/* Compartir del movil si lo hay; si no, al portapapeles y listo. */
+async function compartir(cod,nom){
+  const txt=textoInvita(cod,nom);
+  if(navigator.share){ try{ await navigator.share({text:txt}); return "ok"; }catch(e){ return ""; } }
+  return copiar(txt)?"copiado":"";}
+
+/* El cuadro del codigo: se usa al crear la liga y al invitar desde dentro. */
+function cuadroCodigo(cod){
+  return '<div class="lgCod">'+
+    '<div class="et">Código de acceso</div>'+
+    '<div class="cd">'+esc(cod)+'</div>'+
+    '<div class="bs"><button class="btn sec" id="cdCopiar">Copiar</button>'+
+    '<button class="btn" id="cdCompartir">Compartir</button></div>'+
+    '<div class="nt" id="cdNota">Quien tenga este código puede entrar en la liga.</div></div>';}
+
+function cableaCodigo(cod,nom){
+  const nota=()=>document.getElementById("cdNota");
+  const cp=document.getElementById("cdCopiar");
+  const sh=document.getElementById("cdCompartir");
+  if(cp)cp.onclick=()=>{ const n=nota();
+    if(n)n.textContent=copiar(cod)?"Código copiado.":"No se pudo copiar: apúntalo a mano."; };
+  if(sh)sh.onclick=async()=>{ const r=await compartir(cod,nom), n=nota();
+    if(n&&r==="copiado")n.textContent="Invitación copiada: pégala en WhatsApp."; };}
+
+/* Las dos tarjetas grandes: crear o entrar. */
+function tarjetasCrearEntrar(){
+  return '<button class="lbBig" id="lbIrCrear">'+
+    '<div class="tx"><b><i>Crea</i> una liga con tus amigos</b>'+
+    '<span>Les pasas un código y compites contra ellos.</span></div>'+
+    '<svg viewBox="0 0 24 24"><path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M12 14v4"/><path d="M8 21h8"/>'+
+    '<path d="M19 4v5M21.5 6.5h-5"/></svg></button>'+
+    '<button class="lbBig" id="lbIrUnir">'+
+    '<div class="tx"><b><i>Únete</i> a la liga de un amigo</b>'+
+    '<span>Entra en su liga con el código que te ha pasado.</span></div>'+
+    '<svg viewBox="0 0 24 24"><circle cx="10" cy="8" r="4"/>'+
+    '<path d="M3 21a7 7 0 0 1 14 0"/><path d="M19 9v5M21.5 11.5h-5"/></svg></button>';}
+
+function pantallaLobby(msg){
+  const hl=$("#hdLiga"), hm=$("#hdMes"), hs=$("#hdSaldo");
+  if(hl)hl.textContent="Liga Combate";
+  if(hm)hm.textContent="Mis ligas";
+  if(hs)hs.textContent="";
+  const pu=document.querySelector(".purse"); if(pu)pu.style.display="none";
   const hay=S.ligas.length;
-  g.innerHTML='<div style="padding:22px 4px 14px;text-align:center">'+
-    '<div class="big" style="max-width:88px;margin:0 auto">'+(ICOV&&ICOV.octo||"")+'</div>'+
-    '<h2 style="font-size:23px;margin:10px 0 6px">'+(hay?"Tus ligas":"Liga Combate")+'</h2>'+
-    '<div style="font-size:13.5px;color:var(--tx2);max-width:340px;margin:0 auto 20px">'+
-    (hay?"Elige en cuál quieres jugar."
-        :"Crea tu liga y pásale el código a tus amigos. O entra en la de alguien.")+
-    '</div></div>'+
-    (hay?'<div class="tbl" style="max-width:420px;margin:0 auto 18px">'+
-      S.ligas.map(l=>'<button class="lgRow" data-ir="'+esc(l.id)+'">'+
-        '<div class="av" style="background:'+col(l.id)+'">'+esc(ini(l.nombre))+'</div>'+
-        '<div class="tx"><b>'+esc(l.nombre)+'</b>'+
-        '<span>'+l.cuantos+(l.cuantos===1?" jugador":" jugadores")+' · '+
-        l.apuestas+(l.apuestas===1?" boleto":" boletos")+
-        (l.soy_admin?" · la tuya":"")+(l.abierta?"":" · cerrada")+'</span></div>'+
-        '<div class="cod">'+esc(l.codigo)+'</div></button>').join("")+'</div>':'')+
-    '<div class="box" style="max-width:420px;margin:0 auto 12px">'+
-    '<div class="fld"><label>Crear una liga nueva</label>'+
-    '<input id="lbNom" maxlength="30" placeholder="Los del bar, La peña del jueves…"></div>'+
-    // Los ajustes van plegados: quien quiera jugar y ya, le da a crear.
-    '<button class="btn sec" id="lbMas" style="margin-bottom:10px">Ajustes de la liga</button>'+
-    '<div id="lbAj" class="hide">'+ajustesHTML({})+'</div>'+
-    '<button class="btn" id="lbCrear">Crear mi liga</button></div>'+
-    '<div class="box" style="max-width:420px;margin:0 auto">'+
-    '<div class="fld"><label>Entrar con un código</label>'+
-    '<input id="lbCod" maxlength="6" autocapitalize="characters" spellcheck="false" placeholder="ABC123"></div>'+
-    '<button class="btn sec" id="lbEntrar">Entrar</button></div>'+
-    '<div id="lbMsg" style="font-size:13px;margin:14px auto 0;color:var(--tx2);max-width:420px;text-align:center">'+
-      (msg?esc(msg):"")+'</div>'+
-    '<div style="text-align:center;margin-top:22px">'+
-    '<button class="btn sec" id="lbSalir" style="max-width:200px;margin:0 auto">Cerrar sesión</button></div>';
+  const g=gatePinta('<div class="lbWrap" style="padding-top:14px">'+
+    (hay
+      ? '<div class="lbSec"><span>Mis ligas</span>'+
+        '<button class="lbNew" id="lbIrCrear">Crear liga</button></div>'+
+        S.ligas.map(l=>'<button class="lgRow" data-ir="'+esc(l.id)+'">'+
+          '<div class="av" style="background:'+col(l.id)+'">'+esc(ini(l.nombre))+'</div>'+
+          '<div class="tx"><b>'+esc(l.nombre)+'</b><span>'+
+            l.cuantos+(l.cuantos===1?" jugador":" jugadores")+' &middot; '+
+            l.apuestas+(l.apuestas===1?" boleto":" boletos")+
+            (l.soy_admin?" &middot; la tuya":"")+(l.abierta?"":" &middot; cerrada")+
+          '</span></div><div class="cod">'+esc(l.codigo)+'</div></button>').join("")+
+        '<button class="btn sec" id="lbIrUnir" style="margin-top:14px">Unirme a otra liga con un código</button>'
+      : '<div class="lbNada"><div class="big">'+(ICOV&&ICOV.octo||"")+'</div>'+
+        '<h2>Aún no tienes ninguna liga</h2>'+
+        '<p>Crea la tuya y pásale el código a tus amigos, o entra en la de alguien que ya la tenga montada.</p>'+
+        '</div>'+tarjetasCrearEntrar())+
+    '<div id="lbMsg" class="lbMsg">'+(msg?esc(msg):"")+'</div>'+
+    '<button class="btn sec lbSalir" id="lbSalir">Cerrar sesión</button></div>');
 
   g.querySelectorAll("[data-ir]").forEach(b=>b.onclick=()=>entrarEn(b.dataset.ir));
+  const c=$("#lbIrCrear"); if(c)c.onclick=()=>pantallaCrearEntrar();
+  const u=$("#lbIrUnir");  if(u)u.onclick=()=>pantallaUnirse();
+  $("#lbSalir").onclick=async()=>{await sb.auth.signOut();location.reload()};}
 
-  const mas=$("#lbMas"); if(mas)mas.onclick=()=>{
-    const c=$("#lbAj"), ab=c.classList.toggle("hide");
-    mas.textContent=ab?"Ajustes de la liga":"Ocultar ajustes";};
+/* Crear otra o entrar en una: el bifurcador de Fantasy. */
+function pantallaCrearEntrar(){
+  gatePinta(cabLobby("Nueva liga",true)+'<div class="lbWrap">'+
+    tarjetasCrearEntrar()+'</div>');
+  $("#lbBack").onclick=()=>pantallaLobby();
+  $("#lbIrCrear").onclick=()=>pantallaNombre();
+  $("#lbIrUnir").onclick=()=>pantallaUnirse();}
 
+/* Crear: nombre arriba y los ajustes debajo, cada uno con su explicación. */
+function pantallaNombre(msg){
+  const volver=()=>S.ligas.length?pantallaCrearEntrar():pantallaLobby();
+  gatePinta(cabLobby("Tu nueva liga",true)+'<div class="lbWrap">'+
+    '<p class="lbIntro">Tú mandas en esta liga: eliges con cuánto dinero se empieza '+
+    'y qué se puede apostar. Los ajustes se pueden cambiar después desde la pestaña Liga.</p>'+
+    '<div class="box">'+
+    '<div class="fld"><label>Nombre de la liga</label>'+
+    '<input id="lbNom" maxlength="30" placeholder="Los del bar, La peña del jueves…">'+
+    '<div class="nt">Entre 3 y 30 caracteres.</div></div>'+
+    ajustesHTML({})+'</div>'+
+    '<button class="btn" id="lbCrear">Crear liga</button>'+
+    '<div id="lbMsg" class="lbMsg">'+(msg?esc(msg):"")+'</div></div>');
+  $("#lbBack").onclick=volver;
+  const inp=$("#lbNom"); if(inp)inp.focus();
   $("#lbCrear").onclick=async()=>{
     const nom=String($("#lbNom").value||"").trim();
-    if(!nom)return $("#lbMsg").textContent="Ponle un nombre a la liga.";
-    $("#lbCrear").disabled=true;$("#lbMsg").textContent="Creando…";
+    if(nom.length<3)return $("#lbMsg").textContent="El nombre tiene que tener al menos 3 letras.";
+    $("#lbCrear").disabled=true; $("#lbMsg").textContent="Creando…";
     const a=ajustesLeer();
     const {data,error}=await sb.rpc("crear_liga",{p_nombre:nom,p_apodo:null,
       p_banco:a.banco,p_tope:a.tope,p_max:a.max,p_mes:a.mes,
@@ -1205,21 +1339,53 @@ function pantallaLobby(msg){
     $("#lbCrear").disabled=false;
     if(error)return $("#lbMsg").textContent=error.message||"No se pudo crear.";
     const nueva=Array.isArray(data)?data[0]:data;
-    await cargarLigas();
-    entrarEn(nueva.id,"Liga creada. Tu código es "+nueva.codigo+" — pásaselo a tus amigos.");};
+    try{ await cargarLigas(); }catch(e){}
+    pantallaCodigo(nueva.id,nueva.nombre||nom,nueva.codigo);};}
 
+/* Recién creada: el código en grande para pasarlo ya. */
+function pantallaCodigo(id,nom,cod){
+  gatePinta(cabLobby("Invita a tus amigos",false)+'<div class="lbWrap">'+
+    '<p class="lbIntro"><b>'+esc(nom)+'</b> ya está montada. Pásales este código '+
+    'y que lo metan en "Unirme a una liga". Hasta que no entre alguien, estarás solo.</p>'+
+    cuadroCodigo(cod)+
+    '<button class="btn" id="lbVamos">Entrar en la liga</button></div>');
+  cableaCodigo(cod,nom);
+  $("#lbVamos").onclick=()=>entrarEn(id);}
+
+/* Entrar con un código. */
+function pantallaUnirse(msg){
+  const volver=()=>S.ligas.length?pantallaCrearEntrar():pantallaLobby();
+  gatePinta(cabLobby("Unirme a una liga",true)+'<div class="lbWrap">'+
+    '<p class="lbIntro">Mete el código de 6 caracteres que te ha pasado tu amigo. '+
+    'Lo tiene quien creó la liga, en el botón de invitar.</p>'+
+    '<div class="box"><div class="fld"><label>Código de acceso</label>'+
+    '<input id="lbCod" class="codIn" maxlength="6" autocapitalize="characters" '+
+    'autocorrect="off" spellcheck="false" placeholder="ABC123"></div>'+
+    '<button class="btn" id="lbEntrar">Entrar en la liga</button></div>'+
+    '<div id="lbMsg" class="lbMsg">'+(msg?esc(msg):"")+'</div></div>');
+  $("#lbBack").onclick=volver;
+  const inp=$("#lbCod");
+  inp.focus();
+  inp.oninput=()=>{inp.value=inp.value.toUpperCase().replace(/[^A-Z0-9]/g,"")};
   $("#lbEntrar").onclick=async()=>{
-    const cod=String($("#lbCod").value||"").trim().toUpperCase();
+    const cod=String(inp.value||"").trim().toUpperCase();
     if(cod.length!==6)return $("#lbMsg").textContent="El código son 6 caracteres.";
-    $("#lbEntrar").disabled=true;$("#lbMsg").textContent="Entrando…";
+    $("#lbEntrar").disabled=true; $("#lbMsg").textContent="Entrando…";
     const {data,error}=await sb.rpc("entrar_liga",{p_codigo:cod,p_apodo:null});
     $("#lbEntrar").disabled=false;
-    if(error)return $("#lbMsg").textContent=error.message||"No se pudo entrar.";
+    if(error)return $("#lbMsg").textContent=error.message||"No se pudo entrar. Revisa el código.";
     const l=Array.isArray(data)?data[0]:data;
-    await cargarLigas();
-    entrarEn(l.id,"Ya estás en "+l.nombre+".");};
+    try{ await cargarLigas(); }catch(e){}
+    entrarEn(l.id,"Ya estás en "+l.nombre+".");};}
 
-  $("#lbSalir").onclick=async()=>{await sb.auth.signOut();location.reload()};}
+/* Invitar desde dentro de la liga: el icono de la cabecera. */
+function hojaInvitar(){
+  const nom=S.liga.nombre||"mi liga", cod=S.liga.codigo||"";
+  if(!cod)return alertBox("Esta liga no tiene código de acceso.");
+  mini('<div style="font-size:14px;margin-bottom:12px">Pásales el código de <b>'+
+    esc(nom)+'</b> para que entren.</div>'+cuadroCodigo(cod)+
+    '<button class="btn sec" data-x="0">Cerrar</button>');
+  cableaCodigo(cod,nom);}
 
 async function entrarEn(id,msg){
   pararDirecto();
@@ -1229,12 +1395,17 @@ async function entrarEn(id,msg){
   $("#gate").classList.add("hide");
   document.querySelector(".nav").classList.remove("hide");
   $("#app").classList.remove("hide");$("#boot").classList.add("hide");
+  const pu=document.querySelector(".purse"); if(pu)pu.style.display="";
   S.tab="peleas";
   if(msg)S.aviso=msg;
   await cargar();
   if(msg)alertBox(msg);}
 
-function irAlLobby(){ pararDirecto(); S.ligaId=null; pantallaLobby(); }
+async function irAlLobby(){
+  pararDirecto(); S.ligaId=null;
+  pantallaLobby();
+  try{ await cargarLigas(); if(!S.ligaId)pantallaLobby(); }catch(e){}}
+
 
 /* ---------- login ---------- */
 function pantallaLogin(msg){
