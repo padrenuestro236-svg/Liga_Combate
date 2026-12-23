@@ -50,6 +50,7 @@ function semNom(k){const l=new Date(k+"T00:00:00");if(isNaN(l))return k;
 const S={uid:null,email:null,esAdmin:false,
   // Tus ligas y en cuál estás jugando. Antes la app era de una sola.
   ligas:[],ligaId:null,canal:null,reloj:null,posAnt:null,mando:false,
+  cartas:[], duelos:[],
   liga:{nombre:"Liga Combate",bancoInicial:1000,apuestaMax:250,moneda:"€",topeJornadaPct:25},
   eventos:[],jugadores:[],resumen:{},
   tab:"peleas",evFil:"prox",betFil:"pend",ligaFil:"mes",mesVista:mesKey(new Date()),
@@ -171,7 +172,10 @@ function stats(j,mes){
   const rs=S.resumen[j.id];
   if(rs&&j.id!==S.uid){pendImp=Number(rs.importe_pendiente)||0;nP=Number(rs.n_pendientes)||0;}
   const banco=Number(S.liga.bancoInicial)||1000;
-  return {saldo:banco+ret-imp,disp:banco+ret-imp-pendImp,benef:ret-imp,pendImp,nP,nG,nL};}
+  // los duelos ganados o perdidos si mueven dinero de verdad
+  const du=saldoDuelos(j.id,mes,null);
+  return {saldo:banco+ret-imp+du,disp:banco+ret-imp+du-pendImp,
+          benef:ret-imp+du,pendImp,nP,nG,nL};}
 function mesesActivos(){const m={};
   for(const j of S.jugadores) for(const b of betsDe(j)) if(b.mes)m[b.mes]=1;
   m[mesKey(new Date())]=1;return Object.keys(m).sort().reverse();}
@@ -218,7 +222,7 @@ async function cargar(){
     // las ligas apuestan sobre los mismos combates de verdad.
     // La cartelera, del archivo si está al día; si no, de la base.
     const delArchivo=await pideCartelera();
-    const [evs,jugs,aps,res,lig]=await conPlazo(Promise.all([
+    const [evs,jugs,aps,res,lig,crt,dls]=await conPlazo(Promise.all([
       delArchivo
         ? Promise.resolve({data:delArchivo,error:null})
         : sb.from("eventos").select("*, peleas(*)").order("fecha",{ascending:true}),
@@ -226,7 +230,9 @@ async function cargar(){
       sb.from("apuestas").select("*, selecciones(*)").eq("liga_id",S.ligaId)
         .order("creada",{ascending:false}),
       sb.rpc("resumen_liga",{p_liga:S.ligaId}),
-      sb.from("ligas").select("*").eq("id",S.ligaId).maybeSingle()
+      sb.from("ligas").select("*").eq("id",S.ligaId).maybeSingle(),
+      sb.rpc("cartas_de",{p_liga:S.ligaId}),
+      sb.rpc("duelos_de",{p_liga:S.ligaId})
     ]));
     const cfg={data:null,error:null};
     // Una consulta puede volver con error sin reventar: hay que mirarlo.
@@ -257,6 +263,11 @@ async function cargar(){
         cierre:p.cierre||null,titulo:p.titulo,fuente:p.fuente,
         resultado:p.res_ganador?{ganador:p.res_ganador,metodo:p.res_metodo,detalle:p.res_detalle}:null}))
     }));
+
+    // Las cartas y los duelos son opcionales: si todavia no has pasado el
+    // SQL nuevo, la app sigue funcionando sin ellos.
+    S.cartas=(crt&&!crt.error&&crt.data)||[];
+    S.duelos=(dls&&!dls.error&&dls.data)||[];
 
     S.resumen={};
     for(const r of (res.data||[]))S.resumen[r.jugador_id]=r;
@@ -290,7 +301,9 @@ async function cargar(){
   try{ if(hayDirecto()&&!S.canal&&!S.reloj)arranqueDirecto();
        else if(!hayDirecto())pararDirecto(); }catch(e){}
   try{ renderAll(); }catch(e){ console.error(e); S.fallo=S.fallo||("al pintar: "+(e&&e.message||e)); }
-  if(S.fallo)avisaFallo(S.fallo);}
+  if(S.fallo)avisaFallo(S.fallo);
+  // La primera vez que entras en una liga, te la enseñamos por encima.
+  try{ if(!S.fallo)arrancaTut(); }catch(e){}}
 
 // El error, en la pantalla y en cristiano. Que no haya que abrir la consola
 // del navegador en un móvil para saber qué ha pasado.
@@ -432,13 +445,18 @@ function renderPeleas(){
   const box=$("#listaPeleas"),me=yo();
   olvidaVeladas();
   let ban="";
+  ban+=pintaMiCarta()+pintaRetos()+pintaBloqueos();
   const falt=meFaltan();
   if(falt)ban+='<div class="falt"><b>Te faltan '+falt.n+(falt.n===1?" pelea":" peleas")+
     '</b> por apostar en '+esc(falt.ev.nombre)+'</div>';
   if(me&&pctJornada()){const sk=semKey(Date.now()),pr=presupuesto(me),ga=gastadoJornada(me,sk);
-    ban='<div class="note"><b>Jornada '+esc(semNom(sk))+'</b><br>Tope '+money(pr)+S.liga.moneda+' ('+pctJornada()+'% de tu patrimonio) · gastado '+money(ga)+S.liga.moneda+' · te quedan <b>'+money(Math.max(0,pr-ga))+S.liga.moneda+'</b></div>';}
+    ban+='<div class="note"><b>Jornada '+esc(semNom(sk))+'</b><br>Tope '+money(pr)+S.liga.moneda+' ('+pctJornada()+'% de tu patrimonio) · gastado '+money(ga)+S.liga.moneda+' · te quedan <b>'+money(Math.max(0,pr-ga))+S.liga.moneda+'</b></div>';}
+  const cablea=()=>{
+    const vc=$("#verCarta"); if(vc)vc.onclick=hojaCarta;
+    box.querySelectorAll("[data-si]").forEach(b=>b.onclick=()=>respondeReto(b.dataset.si,true));
+    box.querySelectorAll("[data-no]").forEach(b=>b.onclick=()=>respondeReto(b.dataset.no,false));};
   if(!evs.length){box.innerHTML=ban+'<div class="empty"><div class="big">'+ICOV.calendar+'</div><div>No hay eventos aquí.</div>'+
-    (S.esAdmin?'<div style="font-size:12px;margin-top:6px">Añádelos desde Admin.</div>':'')+'</div>';return;}
+    (S.esAdmin?'<div style="font-size:12px;margin-top:6px">Añádelos desde Admin.</div>':'')+'</div>';cablea();return;}
 
   let h=ban;
   for(const [iEv,ev] of evs.entries()){
@@ -513,7 +531,8 @@ function renderPeleas(){
       const ahora=S.evAbiertos[id]!==undefined?S.evAbiertos[id]:(i===0);
       S.evAbiertos[id]=!ahora;renderPeleas();};
     b.onclick=abre;
-    b.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();abre();}};});}
+    b.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();abre();}};});
+  cablea();}
 
 /* ---------- tarjeta de boleto ---------- */
 function cableaBoletos(box,volverADibujar){
@@ -527,6 +546,14 @@ function tarjetaApuesta(b,r,titulo,pref){
   // las simples se ven enteras; las combinadas vienen plegadas para que quepan
   const plegable=sels.length>1, abierto=!plegable||!!S.btAbiertos[clave];
   let h='<div class="bt"><div class="bt-h"><span class="t">'+titulo+'</span><span class="st '+st[0]+'">'+st[1]+'</span></div>';
+  // El medico: si una pelea se cae del cartel, esa parte no cuenta.
+  // Si se caen todas, te devolvemos lo que pusiste.
+  if(r.estado==="anulada")
+    h+='<div class="med">\u2695\ufe0f Se cay\u00f3 del cartel. Te devolvemos tus '+
+       money(b.importe)+S.liga.moneda+' enteros.</div>';
+  else if((r.legs||[]).some(e=>e==="anula"))
+    h+='<div class="med">\u2695\ufe0f Una pelea se cay\u00f3 del cartel: esa parte no cuenta '+
+       'y el boleto sigue vivo con el resto.</div>';
   if(plegable){
     const g=(r.legs||[]).filter(e=>e==="gana").length,pe=(r.legs||[]).filter(e=>e==="pierde").length;
     const res=r.estado==="pendiente"?(g?g+" de "+sels.length+" ya acertadas":sels.length+" selecciones")
@@ -610,6 +637,448 @@ function fila(x,i,saldo,benef,sub,meses){
     '<div class="who"><div class="n">'+esc(nm)+(me?' <span style="color:var(--tx3);font-size:11px">· tú</span>':'')+
     '</div><div class="s">'+esc(sub)+'</div></div><div class="amt">'+right+'</div></div>';}
 
+/* ===================== LAS CARTAS Y LOS DUELOS =====================
+   Las cartas se juegan por el cinturón: pueden costarte la noche, pero
+   NO tocan el dinero de nadie. Los duelos sí mueven dinero, porque son
+   una apuesta entre dos personas, no un poder.
+   El efecto se calcula aquí, no se guarda: si mañana cambiamos el 1,5
+   del finalizador, no hay nada que recalcular.                        */
+
+const CARTAS={
+  corte:{n:"El corte",i:"\u2702\uFE0F",c:"Ataque",pide:["rival"],
+    d:"A un rival, su resultado de la noche cuenta la mitad. Su dinero no se toca."},
+  atraco:{n:"El atraco",i:"\uD83E\uDD77",c:"Ataque",pide:["rival"],
+    d:"Apuestas por qui\u00e9n va a ganar la velada. Si aciertas, el cintur\u00f3n es tuyo en vez de suyo."},
+  bloqueo:{n:"El bloqueo",i:"\uD83D\uDD12",c:"Ataque",pide:["jugada"],
+    d:"Reservas una jugada: nadie m\u00e1s puede apostarla. Se publica al momento."},
+  guardia:{n:"La guardia",i:"\uD83D\uDEE1\uFE0F",c:"Defensa",pide:[],
+    d:"Esta velada ninguna carta te toca. Si te cortan o te atracan, rebota."},
+  chivato:{n:"El chivato",i:"\uD83D\uDD75\uFE0F",c:"Info",pide:["pelea"],
+    d:"Ves lo que ha apostado la liga en una pelea, con tiempo de copiar."},
+  prensa:{n:"Rueda de prensa",i:"\uD83C\uDFA4",c:"Social",pide:["rival","pelea"],
+    d:"El boleto de un rival en esa pelea se hace p\u00fablico. No se entera hasta que empieza."},
+  finalizador:{n:"El finalizador",i:"\uD83D\uDCA5",c:"De la casa",pide:["pelea"],
+    d:"Si esa pelea acaba antes de las tarjetas, tu resultado de la noche se multiplica por 1,5."},
+  doble:{n:"Doble o nada",i:"\uD83C\uDFB2",c:"Riesgo",pide:["boleto"],
+    d:"Uno de tus boletos cuenta el doble para la velada, gane o pierda."}};
+
+function cartasVelada(evId){
+  return (S.cartas||[]).filter(c=>c.evento_id===evId&&c.estado==="jugada");}
+function miCarta(){
+  return (S.cartas||[]).find(c=>c.mia&&c.estado==="mano")||null;}
+function eventoDe(evId){ return S.eventos.find(e=>e.id===evId)||null; }
+function nombrePorId(id){
+  const j=S.jugadores.find(x=>x.id===id); return j?nombreDe(j):"alguien";}
+
+/* Lo que se puede bloquear en una pelea: el ganador y los m\u00e9todos. */
+function opcionesDe(ev,f){
+  const o=[];
+  if(Number(f.cuotaA)>1)o.push(["ganador","A"]);
+  if(Number(f.cuotaX)>1)o.push(["ganador","X"]);
+  if(Number(f.cuotaB)>1)o.push(["ganador","B"]);
+  const mk=metodos(f,ev);
+  if(mk)for(const k of Object.keys(mk))o.push(["metodo",k]);
+  return o;}
+
+/* ---------- duelos ---------- */
+function resolDuelo(d){
+  const h=findFight(d.pelea_id); if(!h)return "sin";
+  const r=h.f.resultado; if(!r)return "pend";
+  if(r.ganador==="NC")return "nulo";
+  if(d.mercado==="ganador")return r.ganador===d.pick?"retador":"retado";
+  const p=String(d.pick).split("-");
+  if(r.ganador!==p[0])return "retado";
+  if(!r.metodo)return "nulo";
+  return r.metodo===p[1]?"retador":"retado";}
+
+function duelosAceptados(){ return (S.duelos||[]).filter(d=>d.estado==="aceptado"); }
+
+/* Lo que te han dado o quitado los duelos. Con mes o con velada, o todo. */
+function saldoDuelos(jid,mes,evId){
+  let t=0;
+  for(const d of duelosAceptados()){
+    if(d.retador_id!==jid&&d.retado_id!==jid)continue;
+    const h=findFight(d.pelea_id); if(!h)continue;
+    if(evId&&h.ev.id!==evId)continue;
+    if(mes&&mesKey(h.ev.fecha)!==mes)continue;
+    const r=resolDuelo(d); if(r!=="retador"&&r!=="retado")continue;
+    const gane=(r==="retador")===(d.retador_id===jid);
+    t+=gane?Number(d.importe)||0:-(Number(d.importe)||0);}
+  return t;}
+
+function misRetos(){
+  return (S.duelos||[]).filter(d=>d.estado==="abierto"&&d.retado_id===S.uid&&
+    (()=>{const h=findFight(d.pelea_id);return h&&!cerrada(h.ev,h.f);})());}
+
+/* ---------- la chapa de la carta que tienes en mano ---------- */
+function pintaMiCarta(){
+  const c=miCarta(); if(!c)return "";
+  const d=CARTAS[c.tipo]; if(!d)return "";
+  const ev=eventoDe(c.evento_id);
+  return '<button class="crt" id="verCarta"><span class="ci">'+d.i+'</span>'+
+    '<span class="ct"><b>'+esc(d.n)+'</b><span>Carta sin jugar'+
+    (ev?" para "+esc(ev.nombre):"")+' \u00b7 toca para verla</span></span>'+
+    '<span class="cf">&rsaquo;</span></button>';}
+
+/* ---------- lo que hay bloqueado ahora mismo ---------- */
+function pintaBloqueos(){
+  const bs=(S.cartas||[]).filter(c=>c.tipo==="bloqueo"&&c.estado==="jugada"&&c.pelea_id);
+  const vivos=bs.filter(c=>{const h=findFight(c.pelea_id);return h&&!cerrada(h.ev,h.f);});
+  if(!vivos.length)return "";
+  return '<div class="blq"><span class="bt">Bloqueado</span>'+vivos.map(c=>{
+    const h=findFight(c.pelea_id);
+    return '<div class="bl"><b>'+esc(etiqueta(h.f,c.mercado,c.pick))+'</b>'+
+      '<span>'+esc(h.f.a.nombre+" vs "+h.f.b.nombre)+' \u00b7 lo reserv\u00f3 '+
+      esc(nombrePorId(c.jugador_id))+'</span></div>';}).join("")+'</div>';}
+
+/* ---------- los retos que tienes pendientes de contestar ---------- */
+function pintaRetos(){
+  const rs=misRetos(); if(!rs.length)return "";
+  return rs.map(d=>{
+    const h=findFight(d.pelea_id);
+    return '<div class="reto"><div class="rt"><b>'+esc(nombrePorId(d.retador_id))+
+      ' te reta</b><span>'+money(d.importe)+esc(S.liga.moneda)+' a que '+
+      esc(h?etiqueta(h.f,d.mercado,d.pick):"...")+'</span></div>'+
+      '<div class="rb"><button class="si" data-si="'+esc(d.id)+'">Acepto</button>'+
+      '<button class="no" data-no="'+esc(d.id)+'">Paso</button></div></div>';}).join("");}
+
+/* ---------- las cartas que se destaparon en la \u00faltima velada ---------- */
+function pintaCartasVelada(ev){
+  if(!ev)return "";
+  const cs=cartasVelada(ev.id).filter(c=>c.tipo!=="bloqueo");
+  if(!cs.length)return "";
+  return '<div class="cvs"><div class="cvt">Cartas de '+esc(ev.nombre)+'</div>'+
+    cs.map(c=>{const d=CARTAS[c.tipo];if(!d)return "";
+      let q=esc(nombrePorId(c.jugador_id))+" jug\u00f3 "+esc(d.n);
+      if(c.objetivo_id)q+=" contra "+esc(nombrePorId(c.objetivo_id));
+      if(c.pelea_id){const h=findFight(c.pelea_id);
+        if(h)q+=" en "+esc(h.f.a.nombre+" vs "+h.f.b.nombre);}
+      return '<div class="cv"><span>'+d.i+'</span><div>'+q+'</div></div>';}).join("")+'</div>';}
+
+/* ---------- los duelos de la liga ---------- */
+function pintaDuelos(){
+  const ds=(S.duelos||[]).filter(d=>d.estado!=="rechazado");
+  if(!ds.length)return "";
+  ds.sort((a,b)=>new Date(b.creado)-new Date(a.creado));
+  return '<div class="duls"><div class="cvt">Retos</div>'+ds.slice(0,8).map(d=>{
+    const h=findFight(d.pelea_id);
+    const r=resolDuelo(d);
+    const mio=d.retador_id===S.uid||d.retado_id===S.uid;
+    const gano=(r==="retador")===(d.retador_id===S.uid);
+    let est,cls="";
+    if(d.estado==="abierto")est=d.retado_id===S.uid?"te toca contestar":"esperando respuesta";
+    else if(r==="pend")est="en juego";
+    else if(r==="nulo")est="anulado, no paga nadie";
+    else {const g=r==="retador"?d.retador_id:d.retado_id;
+      est="gan\u00f3 "+nombrePorId(g); cls=mio?(gano?" gana":" pierde"):"";}
+    return '<div class="dul'+cls+'"><div class="dt"><b>'+
+      esc(nombrePorId(d.retador_id))+' vs '+esc(nombrePorId(d.retado_id))+'</b>'+
+      '<span>'+money(d.importe)+esc(S.liga.moneda)+' \u00b7 '+
+      esc(h?etiqueta(h.f,d.mercado,d.pick):"pelea borrada")+' \u00b7 '+esc(est)+'</span></div>'+
+      (d.estado==="abierto"&&d.retado_id===S.uid
+        ? '<div class="rb"><button class="si" data-si="'+esc(d.id)+'">Acepto</button>'+
+          '<button class="no" data-no="'+esc(d.id)+'">Paso</button></div>' : "")+
+      '</div>';}).join("")+'</div>';}
+
+/* ---------- jugar la carta ---------- */
+function selHTML(id,et,ops,vacio){
+  if(!ops.length)return '<div class="fld"><label>'+esc(et)+'</label>'+
+    '<div class="nt">'+esc(vacio||"No hay nada que elegir.")+'</div></div>';
+  return '<div class="fld"><label>'+esc(et)+'</label><select id="'+id+'">'+
+    ops.map(o=>'<option value="'+esc(o[0])+'">'+esc(o[1])+'</option>').join("")+
+    '</select></div>';}
+
+function opsPelea(ev,fid){
+  const h=findFight(fid); if(!h)return [];
+  return opcionesDe(ev,h.f).map(([m,p])=>[m+"|"+p,etiqueta(h.f,m,p)]);}
+
+async function recargaCartas(){
+  try{
+    const [c,d]=await Promise.all([
+      sb.rpc("cartas_de",{p_liga:S.ligaId}),
+      sb.rpc("duelos_de",{p_liga:S.ligaId})]);
+    if(!c.error)S.cartas=c.data||[];
+    if(!d.error)S.duelos=d.data||[];
+  }catch(e){}}
+
+function hojaCarta(){
+  const c=miCarta(); if(!c)return;
+  const d=CARTAS[c.tipo]; if(!d)return;
+  const ev=eventoDe(c.evento_id);
+  const peleas=ev?vivas(ev).filter(f=>conMercado(f)&&!cerrada(ev,f)):[];
+  const rivales=S.jugadores.filter(j=>j.id!==S.uid);
+  const me=yo();
+  const mios=(me?betsDe(me):[]).filter(b=>{const v=veladaDeBoleto(b);return ev&&v&&v.id===ev.id;});
+  const opP=peleas.map(f=>[f.id,f.a.nombre+" vs "+f.b.nombre]);
+
+  let h='<div class="ckTop"><span class="ckI">'+d.i+'</span>'+
+        '<div><b>'+esc(d.n)+'</b><em>'+esc(d.c)+'</em></div></div>'+
+        '<p class="ckD">'+esc(d.d)+'</p>';
+  if(d.pide.includes("rival"))
+    h+=selHTML("ckRival","Contra qui\u00e9n",rivales.map(j=>[j.id,nombreDe(j)]),
+               "Est\u00e1s solo en la liga: invita a alguien primero.");
+  if(d.pide.includes("pelea")||d.pide.includes("jugada"))
+    h+=selHTML("ckPelea","En qu\u00e9 pelea",opP,"No queda ninguna pelea abierta.");
+  if(d.pide.includes("jugada"))
+    h+='<div id="ckOpsBox"></div>';
+  if(d.pide.includes("boleto"))
+    h+=selHTML("ckBol","Qu\u00e9 boleto",mios.map(b=>[b.id,
+        (b.sel.length>1?"Combinada de "+b.sel.length:(b.sel[0]?b.sel[0].etq:"boleto"))+
+        " \u00b7 "+money(b.importe)+S.liga.moneda]),
+        "No tienes boletos en esta velada todav\u00eda.");
+  h+='<div class="lbMsg" id="ckMsg"></div>'+
+     '<button class="btn" id="ckVa">Jugar la carta</button>'+
+     '<button class="btn sec" data-x="0" style="margin-top:8px">Ahora no</button>';
+  mini(h);
+
+  const pintaOps=()=>{
+    const box=document.getElementById("ckOpsBox"),ps=document.getElementById("ckPelea");
+    if(!box||!ps)return;
+    box.innerHTML=selHTML("ckOp","Qu\u00e9 jugada reservas",opsPelea(ev,ps.value));};
+  const ps=document.getElementById("ckPelea");
+  if(ps&&d.pide.includes("jugada")){ pintaOps(); ps.onchange=pintaOps; }
+
+  const bt=document.getElementById("ckVa");
+  bt.onclick=async()=>{
+    const msg=document.getElementById("ckMsg");
+    const v=id=>{const e=document.getElementById(id);return e?e.value:null;};
+    const args={p_carta:c.id,p_objetivo:null,p_pelea:null,p_mercado:null,p_pick:null,p_apuesta:null};
+    if(d.pide.includes("rival")){ args.p_objetivo=v("ckRival");
+      if(!args.p_objetivo)return msg.textContent="Elige a un rival."; }
+    if(d.pide.includes("pelea")||d.pide.includes("jugada")){ args.p_pelea=v("ckPelea");
+      if(!args.p_pelea)return msg.textContent="Elige una pelea."; }
+    if(d.pide.includes("jugada")){ const o=v("ckOp");
+      if(!o)return msg.textContent="Elige qu\u00e9 jugada reservas.";
+      const p=o.split("|"); args.p_mercado=p[0]; args.p_pick=p[1]; }
+    if(d.pide.includes("boleto")){ args.p_apuesta=v("ckBol");
+      if(!args.p_apuesta)return msg.textContent="Elige uno de tus boletos."; }
+    bt.disabled=true; msg.textContent="Jugando\u2026";
+    const {error}=await sb.rpc("jugar_carta",args);
+    bt.disabled=false;
+    if(error)return msg.textContent=error.message||"No se pudo jugar.";
+    await recargaCartas();
+    const sh=document.querySelector(".sheet.on"); if(sh)sh.classList.remove("on");
+    alertBox(d.n+" jugada."+(c.tipo==="bloqueo"?" Ya est\u00e1 publicado para toda la liga.":
+      c.tipo==="chivato"?" Mira la pelea: ya ves lo que ha puesto cada uno.":
+      " Se destapa cuando empiece la velada."));
+    renderAll();};}
+
+/* ---------- retar a alguien ---------- */
+function hojaRetar(){
+  const abiertas=[];
+  for(const ev of S.eventos){
+    if(evEstado(ev)==="fin")continue;
+    for(const f of vivas(ev)) if(conMercado(f)&&!cerrada(ev,f))
+      abiertas.push([f.id,f.a.nombre+" vs "+f.b.nombre]);}
+  const rivales=S.jugadores.filter(j=>j.id!==S.uid);
+  if(!abiertas.length)return alertBox("No hay ninguna pelea abierta para retar.");
+  if(!rivales.length)return alertBox("Est\u00e1s solo en la liga: invita a alguien primero.");
+  mini('<div style="font-size:14px;margin-bottom:12px"><b>Retar a un amigo</b><br>'+
+    '<span style="color:var(--tx2);font-size:12.5px">Si acierta, se lleva tu dinero. '+
+    'Si falla, se lo llevas t\u00fa. Tiene que aceptarlo antes de que cierre la pelea.</span></div>'+
+    selHTML("rtRival","A qui\u00e9n retas",rivales.map(j=>[j.id,nombreDe(j)]))+
+    selHTML("rtPelea","En qu\u00e9 pelea",abiertas)+
+    '<div id="rtOpsBox"></div>'+
+    '<div class="fld"><label>Cu\u00e1nto</label>'+
+    '<input id="rtImp" type="number" inputmode="decimal" min="1" step="1" value="50"></div>'+
+    '<div class="lbMsg" id="rtMsg"></div>'+
+    '<button class="btn" id="rtVa">Lanzar el reto</button>'+
+    '<button class="btn sec" data-x="0" style="margin-top:8px">Dejarlo</button>');
+  const pintaOps=()=>{
+    const box=document.getElementById("rtOpsBox"),ps=document.getElementById("rtPelea");
+    if(!box||!ps)return;
+    const h=findFight(ps.value);
+    box.innerHTML=selHTML("rtOp","Qu\u00e9 dices t\u00fa",h?opsPelea(h.ev,ps.value):[]);};
+  const ps=document.getElementById("rtPelea"); if(ps){pintaOps();ps.onchange=pintaOps;}
+  const bt=document.getElementById("rtVa");
+  bt.onclick=async()=>{
+    const msg=document.getElementById("rtMsg"),v=id=>{const e=document.getElementById(id);return e?e.value:null;};
+    const o=String(v("rtOp")||"").split("|");
+    if(o.length<2)return msg.textContent="Elige qu\u00e9 dices t\u00fa.";
+    const imp=Number(v("rtImp"));
+    if(!(imp>0))return msg.textContent="Pon una cantidad.";
+    bt.disabled=true; msg.textContent="Lanzando\u2026";
+    const {error}=await sb.rpc("retar",{p_liga:S.ligaId,p_pelea:v("rtPelea"),
+      p_retado:v("rtRival"),p_mercado:o[0],p_pick:o[1],p_importe:imp});
+    bt.disabled=false;
+    if(error)return msg.textContent=error.message||"No se pudo lanzar el reto.";
+    await recargaCartas();
+    const sh=document.querySelector(".sheet.on"); if(sh)sh.classList.remove("on");
+    alertBox("Reto lanzado. Ahora le toca a \u00e9l aceptarlo o pasar.");
+    renderAll();};}
+
+async function respondeReto(id,acepta){
+  const {error}=await sb.rpc("responder_duelo",{p_duelo:id,p_acepta:acepta});
+  if(error)return alertBox(error.message||"No se pudo responder.");
+  await recargaCartas();
+  alertBox(acepta?"Reto aceptado. A ver qu\u00e9 pasa.":"Reto rechazado.");
+  renderAll();}
+
+/* ---------- la caja de ideas y fallos ---------- */
+function hojaSugerir(){
+  mini('<div style="font-size:14px;margin-bottom:10px"><b>Cu\u00e9ntanos una idea o una duda</b><br>'+
+    '<span style="color:var(--tx2);font-size:12.5px">Si algo no va o se te ocurre algo, escr\u00edbelo aqu\u00ed.</span></div>'+
+    '<div class="fld"><textarea id="sgTx" rows="5" placeholder="Lo que sea\u2026"></textarea></div>'+
+    '<div class="lbMsg" id="sgMsg"></div>'+
+    '<button class="btn" id="sgVa">Enviar</button>'+
+    '<button class="btn sec" data-x="0" style="margin-top:8px">Cerrar</button>');
+  const bt=document.getElementById("sgVa");
+  bt.onclick=async()=>{
+    const tx=document.getElementById("sgTx"),msg=document.getElementById("sgMsg");
+    const t=String(tx.value||"").trim();
+    if(t.length<3)return msg.textContent="Escribe un poco m\u00e1s.";
+    bt.disabled=true; msg.textContent="Enviando\u2026";
+    const {error}=await sb.rpc("sugerir",{p_texto:t,p_liga:S.ligaId,p_version:CACHE_VER});
+    bt.disabled=false;
+    if(error)return msg.textContent=error.message||"No se pudo enviar.";
+    const sh=document.querySelector(".sheet.on"); if(sh)sh.classList.remove("on");
+    alertBox("Enviado. Gracias.");};}
+const CACHE_VER="v52";
+
+/* ===================== LOS AVISOS AL MÓVIL =====================
+   Para que te salte el aviso de que empieza la velada y aún no has
+   apostado, de que te han retado o de quién se llevó el cinturón.
+   En el iPhone solo funcionan si la app está añadida a la pantalla de
+   inicio: es cosa de Apple, no nuestra, y por eso se avisa antes.      */
+const VAPID_PUB = "BFVuvFWned4WCzSOcKxDHokVKxu8hxWXhDohOSpvHDdEYNIr_rDTALa9T6SDqUxQ6bmhH4Jvuvwb5UhfWEEVqCg";
+
+function b64aBytes(s){
+  const r=(s+"=".repeat((4-s.length%4)%4)).replace(/-/g,"+").replace(/_/g,"/");
+  const b=atob(r),u=new Uint8Array(b.length);
+  for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);
+  return u;}
+function bytesAb64(buf){
+  const u=new Uint8Array(buf); let s="";
+  for(let i=0;i<u.length;i++)s+=String.fromCharCode(u[i]);
+  return btoa(s).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");}
+
+const hayPush = () => !!(window.Notification && window.PushManager && navigator.serviceWorker);
+const esIOS   = () => /iphone|ipad|ipod/i.test(navigator.userAgent||"");
+const enPantallaInicio = () =>
+  window.matchMedia("(display-mode: standalone)").matches || navigator.standalone===true;
+
+/* Lo que hay que enseñar en el botón ahora mismo. */
+async function estadoAvisos(){
+  if(!hayPush())return {estado:"no-va", txt:"Este navegador no manda avisos"};
+  if(esIOS()&&!enPantallaInicio())
+    return {estado:"inicio", txt:"Añade la app a la pantalla de inicio para recibir avisos"};
+  if(Notification.permission==="denied")
+    return {estado:"bloqueado", txt:"Has bloqueado los avisos en los ajustes del navegador"};
+  try{
+    // Si el service worker no arranca (modo incógnito, navegador raro), no
+    // nos quedamos esperando para siempre: a los 3 segundos seguimos.
+    const reg=await Promise.race([navigator.serviceWorker.ready,
+      new Promise(r=>setTimeout(()=>r(null),3000))]);
+    if(!reg)return {estado:"no-va", txt:"Este navegador no manda avisos"};
+    const sub=await reg.pushManager.getSubscription();
+    if(sub)return {estado:"on", txt:"Avisos activados en este móvil", sub};
+  }catch(e){}
+  return {estado:"off", txt:"Avísame en este móvil"};}
+
+async function activaAvisos(){
+  const per=await Notification.requestPermission();
+  if(per!=="granted")return alertBox("No nos has dado permiso para avisarte.");
+  const reg=await navigator.serviceWorker.ready;
+  let sub=await reg.pushManager.getSubscription();
+  if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,
+    applicationServerKey:b64aBytes(VAPID_PUB)});
+  const k=sub.toJSON().keys||{};
+  const {error}=await sb.rpc("apunta_movil",{p_endpoint:sub.endpoint,
+    p_p256dh:k.p256dh,p_auth:k.auth,p_agente:(navigator.userAgent||"").slice(0,120)});
+  if(error)return alertBox(error.message);
+  await pintaAvisos();
+  alertBox("Listo. Te avisamos cuando haga falta.");}
+
+async function apagaAvisos(){
+  try{
+    const reg=await navigator.serviceWorker.ready;
+    const sub=await reg.pushManager.getSubscription();
+    if(sub){ await sb.rpc("quita_movil",{p_endpoint:sub.endpoint}); await sub.unsubscribe(); }
+  }catch(e){}
+  await pintaAvisos();}
+
+async function pintaAvisos(){
+  const caja=$("#avCaja"); if(!caja)return;
+  const e=await estadoAvisos();
+  const puede=e.estado==="off"||e.estado==="on";
+  caja.innerHTML='<div class="avT">'+esc(e.txt)+'</div>'+
+    (puede?'<button class="btn '+(e.estado==="on"?"sec":"")+'" id="avBt">'+
+      (e.estado==="on"?"Dejar de avisarme":"Activar los avisos")+'</button>':'')+
+    (e.estado==="inicio"?'<div class="avN">Compartir → Añadir a pantalla de inicio. '+
+      'Luego abres la app desde ahí y vuelves aquí.</div>':'')+
+    '<div class="avN">Te avisamos de tres cosas: que empieza una velada y aún no has '+
+    'apostado, que alguien te ha retado, y quién se llevó el cinturón de la noche. '+
+    'Nada más.</div>';
+  const b=$("#avBt");
+  if(b)b.onclick=()=>{ b.disabled=true;
+    (e.estado==="on"?apagaAvisos():activaAvisos()).catch(x=>alertBox(String(x&&x.message||x)))
+      .finally(()=>{b.disabled=false;}); };}
+
+/* ===================== EL TUTORIAL DE LA PRIMERA VEZ =====================
+   Se enseña encima de la pantalla de verdad, no en una pantalla de mentira:
+   así lo que ve es exactamente lo que se va a encontrar luego. Una vez visto,
+   no vuelve a salir (se guarda en el móvil, por liga).                      */
+const TUT_CLAVE = l => "lcTut:" + l;
+function tutVisto(){ try{ return !!localStorage.getItem(TUT_CLAVE(S.ligaId)); }catch(e){ return true; } }
+function marcaTut(){ try{ localStorage.setItem(TUT_CLAVE(S.ligaId),"1"); }catch(e){} }
+
+/* Cada paso: a qué apunta, qué pestaña hay que abrir y qué le cuenta. */
+function pasosTut(){
+  const p=[
+    {t:"liga", q:null,        ti:"Bienvenido a "+(S.liga.nombre||"la liga"),
+     d:"Dinero de mentira, picarse de verdad. Te enseño esto en diez segundos."},
+    {t:"peleas",q:"#hdTira",  ti:"Esto es lo que tienes",
+     d:"Empiezas con "+money(S.liga.bancoInicial)+S.liga.moneda+". No es dinero real: es tu marcador."},
+    {t:"peleas",q:".ob",      ti:"Así se apuesta",
+     d:"Tocas la cuota que quieras, pones cuánto y listo. Si tocas varias, se te hace una combinada."},
+    {t:"peleas",q:".crt",     ti:"Tu carta de la velada",
+     d:"Cada velada te toca una. O la juegas antes de que empiece la primera pelea, o se pierde."},
+    {t:"liga",  q:".cint",    ti:"El cinturón",
+     d:"Cada velada se lo lleva quien más dinero gane esa noche. Dos seguidas y es una defensa."},
+    {t:"liga",  q:'[data-t="liga"]', ti:"Y aquí se ve todo",
+     d:"La clasificación, las cartas que ha jugado cada uno y los retos. Ya está, a apostar."}];
+  return p;}
+
+let _tutI=0,_tutP=[];
+function arrancaTut(){
+  if(tutVisto()||!S.ligaId)return;
+  _tutP=pasosTut(); if(_tutP.length<2){marcaTut();return;}
+  _tutI=0; pintaTut();}
+
+/* Si un paso apunta a algo que esta liga todavía no tiene (no hay cartas,
+   no hay cinturón aún), nos lo saltamos en vez de enseñar un hueco vacío. */
+function tutSalta(){ _tutI++; if(_tutI>=_tutP.length)cierraTut(); else pintaTut(); }
+
+function cierraTut(){
+  marcaTut();
+  const o=$("#tutCapa"); if(o)o.remove();
+  document.body.classList.remove("tutOn");}
+
+function pintaTut(){
+  const p=_tutP[_tutI]; if(!p)return cierraTut();
+  if(p.t&&S.tab!==p.t){ S.tab=p.t; renderAll(); }
+  // esperamos a que la pestaña esté pintada para medir el hueco
+  setTimeout(()=>{
+    let o=$("#tutCapa");
+    if(!o){ o=document.createElement("div"); o.id="tutCapa"; o.className="tutCapa";
+      document.body.appendChild(o); document.body.classList.add("tutOn"); }
+    const el=p.q?document.querySelector(p.q):null;
+    if(p.q&&!el)return tutSalta();
+    let hueco="";
+    if(el){ el.scrollIntoView({block:"center",behavior:"instant"});
+      const r=el.getBoundingClientRect(),m=6;
+      hueco='<div class="tutHue" style="top:'+(r.top-m)+'px;left:'+(r.left-m)+'px;width:'+
+            (r.width+m*2)+'px;height:'+(r.height+m*2)+'px"></div>';}
+    const ult=_tutI===_tutP.length-1;
+    o.innerHTML=hueco+
+      '<div class="tutCaja">'+
+      '<b>'+esc(p.ti)+'</b><p>'+esc(p.d)+'</p>'+
+      '<div class="tutBt"><button class="btn" id="tutSig">'+(ult?"Entendido":"Siguiente")+'</button>'+
+      (ult?"":'<button class="btn sec" id="tutFin">Me lo salto</button>')+'</div></div>';
+    const sig=$("#tutSig"); if(sig)sig.onclick=()=>{ _tutI++; if(_tutI>=_tutP.length)cierraTut(); else pintaTut(); };
+    const fin=$("#tutFin"); if(fin)fin.onclick=cierraTut;
+  },60);}
+
 /* ===================== EL CINTURÓN, LAS VICTORIAS Y LAS RACHAS =====================
    Todo esto se saca de lo que la app ya tiene cargado. No hay tablas nuevas
    ni nada guardado: si mañana se corrige un resultado, se recalcula solo y
@@ -637,9 +1106,13 @@ function veladasFin(){
    ni suman ni restan, igual que en el resto de la app. */
 function cuentaVelada(ev){
   if(_cv[ev.id])return _cv[ev.id];
+  const cs=cartasVelada(ev.id);
+  const guardia=new Set(cs.filter(c=>c.tipo==="guardia").map(c=>c.jugador_id));
+  const dobles=new Set(cs.filter(c=>c.tipo==="doble"&&c.apuesta_id).map(c=>c.apuesta_id));
   const out={};
   for(const j of S.jugadores)
-    out[j.id]={j,benef:0,boletos:0,acertados:0,mejor:0,pend:false};
+    out[j.id]={j,benef:0,boletos:0,acertados:0,mejor:0,pend:false,
+               cortado:false,finaliza:false,doble:false};
   for(const j of S.jugadores){
     const o=out[j.id];
     for(const b of betsDe(j)){
@@ -647,9 +1120,24 @@ function cuentaVelada(ev){
       const r=resolBet(b),i=Number(b.importe)||0;
       if(r.estado==="pendiente"){o.pend=true;continue;}
       if(r.estado==="anulada")continue;
-      o.boletos++; o.benef+=r.retorno-i;
+      o.boletos++;
+      let d=r.retorno-i;
+      if(dobles.has(b.id)){d*=2;o.doble=true;}   // doble o nada
+      o.benef+=d;
       if(r.estado==="ganada"){ o.acertados++;
-        const c=i>0?r.retorno/i:0; if(c>o.mejor)o.mejor=c; }}}
+        const c=i>0?r.retorno/i:0; if(c>o.mejor)o.mejor=c; }}
+    // los duelos de esa noche tambien son dinero de esa noche
+    const du=saldoDuelos(j.id,null,ev.id);
+    if(du){ o.benef+=du; if(!o.boletos)o.boletos=1; }}
+  // y ahora lo que hacen las cartas. Como son multiplicaciones, da igual
+  // el orden en que se jueguen: siempre sale el mismo numero.
+  for(const c of cs){
+    if(c.tipo==="finalizador"&&c.pelea_id){
+      const h=findFight(c.pelea_id),o=out[c.jugador_id],r=h&&h.f.resultado;
+      if(o&&r&&r.ganador!=="NC"&&r.metodo&&r.metodo!=="DEC"){ o.benef*=1.5; o.finaliza=true; }}
+    if(c.tipo==="corte"&&c.objetivo_id){
+      const o=out[c.objetivo_id];
+      if(o&&!guardia.has(c.objetivo_id)){ o.benef/=2; o.cortado=true; }}}
   _cv[ev.id]=out; return out;}
 
 /* Quien gana la velada es quien más dinero hizo esa noche. Hay que haber
@@ -661,6 +1149,14 @@ function ganadorVelada(ev){
     if(!o.boletos)continue;
     if(!mej||o.benef>mej.benef||
        (o.benef===mej.benef&&new Date(o.j.alta)<new Date(mej.j.alta))) mej=o;}
+  if(!mej)return null;
+  // El atraco: si alguien aposto por el ganador, le quita el cinturon.
+  // La guardia del ganador lo impide.
+  const cs=cartasVelada(ev.id);
+  const guardia=new Set(cs.filter(x=>x.tipo==="guardia").map(x=>x.jugador_id));
+  const rob=cs.find(x=>x.tipo==="atraco"&&x.objetivo_id===mej.j.id&&
+                       !guardia.has(mej.j.id)&&c[x.jugador_id]);
+  if(rob)return Object.assign({},c[rob.jugador_id],{robado:mej.j});
   return mej;}
 
 /* El cinturón lo tiene quien ganó la última velada. Las defensas son las
@@ -792,7 +1288,12 @@ function renderLiga(){
     h+=r.length?'<div class="tbl">'+r.map((x,i)=>fila(x,i,x.s.saldo,x.s.benef,subFila(x))).join("")+'</div>'
       :'<div class="empty"><div class="big">'+ICOV.ranking+'</div>Todavía no hay nadie.</div>';
     h+=pintaHuecos();
-    h+='<button class="btn sec" id="misNums" style="margin-top:12px">Tus números</button>';
+    const vs=veladasFin();
+    h+=pintaCartasVelada(vs[vs.length-1]);
+    h+=pintaDuelos();
+    h+='<div class="dosb"><button class="btn sec" id="misNums">Tus números</button>'+
+       '<button class="btn sec" id="btRetar">Retar a alguien</button></div>';
+    h+='<button class="btn sec" id="btSug" style="margin-top:10px">Cu\u00e9ntanos una idea o un fallo</button>';
     h+='<div class="note">'+(S.liga.reinicioMensual===false
       ? 'Esta liga no se reinicia: el saldo es de toda la temporada, desde los <b>'+
         money(S.liga.bancoInicial)+S.liga.moneda+'</b> del principio.'
@@ -829,6 +1330,10 @@ function renderLiga(){
   cableaBoletos(box,renderLiga);
   box.querySelectorAll("[data-inv]").forEach(b=>b.onclick=hojaInvitar);
   const mn=$("#misNums"); if(mn)mn.onclick=()=>{const me=yo(); if(me)hojaFicha(me);};
+  const br=$("#btRetar"); if(br)br.onclick=hojaRetar;
+  const bs=$("#btSug");   if(bs)bs.onclick=hojaSugerir;
+  box.querySelectorAll("[data-si]").forEach(b=>b.onclick=()=>respondeReto(b.dataset.si,true));
+  box.querySelectorAll("[data-no]").forEach(b=>b.onclick=()=>respondeReto(b.dataset.no,false));
   const sm=$("#selMes");if(sm)sm.onchange=()=>{S.mesVista=sm.value;renderLiga();renderHeader();};}
 
 /* ---------- admin ---------- */
@@ -848,8 +1353,8 @@ function renderAdmin(){
   if(evs.length){
     h+='<div class="box"><h3>Añadir pelea</h3><div class="hint">Mete solo el ganador: los métodos se calculan solos. Puedes dejar las cuotas vacías y ponerlas luego.</div>'+
       '<div class="fld"><label>Evento</label><select id="aFtE">'+evs.map(e=>'<option value="'+esc(e.id)+'">'+esc(e.nombre)+'</option>').join("")+'</select></div>'+
-      '<div class="g2"><div class="fld"><label>Luchador A</label><input id="aFtA"></div><div class="fld"><label>Récord A</label><input id="aFtAR" placeholder="17-0"></div></div>'+
-      '<div class="g2"><div class="fld"><label>Luchador B</label><input id="aFtB"></div><div class="fld"><label>Récord B</label><input id="aFtBR" placeholder="20-4"></div></div>'+
+      '<div class="g2"><div class="fld"><label>Luchador A</label><input id="aFtA"></div><div class="fld"><label>Ranking A</label><input id="aFtAR" placeholder="#8"></div></div>'+
+      '<div class="g2"><div class="fld"><label>Luchador B</label><input id="aFtB"></div><div class="fld"><label>Ranking B</label><input id="aFtBR" placeholder="Campeón"></div></div>'+
       '<div class="fld"><label>Categoría</label><input id="aFtC" placeholder="Peso ligero"></div>'+
       '<div class="g3"><div class="fld"><label>Cuota A</label><input id="aFtCA" type="number" step="0.01" inputmode="decimal"></div>'+
       '<div class="fld"><label>Cuota B</label><input id="aFtCB" type="number" step="0.01" inputmode="decimal"></div>'+
@@ -1000,6 +1505,29 @@ function renderAyuda(){
    '<li><b>Mes:</b> ranking por saldo del mes. Al cambiar de mes, todos a cero.</li>'+
    '<li><b>General:</b> meses ganados y, a igualdad, beneficio total.</li>'+
    '<li><b>Muro:</b> los boletos de cada uno. Los de los demás no se ven hasta que cierra el mercado.</li></ul></div>'+
+   '<div class="hp"><h3>El cinturón</h3><ul>'+
+   '<li>Cada velada el cinturón se lo lleva <b>quien más dinero gane esa noche</b>.</li>'+
+   '<li>Si lo ganas dos veladas seguidas, la segunda cuenta como <b>defensa</b>.</li>'+
+   '<li>En la clasificación sigue mandando el dinero: el cinturón es la gloria, no el banco.</li>'+
+   '<li><b>Palo de la noche:</b> la cuota más alta que acertó alguien esa velada.</li>'+
+   '<li><b>Racha:</b> veladas seguidas acabando en verde.</li></ul></div>'+
+   '<div class="hp"><h3>Las cartas</h3>'+
+   '<p>Cada velada te toca <b>una carta al azar</b>. O la juegas antes de que empiece, o se pierde. '+
+   'Las cartas <b>no tocan tu dinero</b>: solo cuentan para el cinturón de esa noche.</p><ul>'+
+   Object.keys(CARTAS).map(k=>'<li>'+CARTAS[k].i+' <b>'+esc(CARTAS[k].n)+':</b> '+
+     esc(CARTAS[k].d)+'</li>').join("")+
+   '</ul><p>Se destapan todas cuando arranca la velada. El <b>bloqueo</b> es la excepción: '+
+   'se publica al momento, para que nadie apueste eso sin saberlo.</p></div>'+
+   '<div class="hp"><h3>Los duelos</h3><ul>'+
+   '<li>Retas a alguien por una jugada y una cantidad. Si acepta, el que acierte <b>se lleva ese dinero del otro</b>.</li>'+
+   '<li>Un reto sin contestar antes de que cierre el mercado se cae solo.</li>'+
+   '<li>Si la pelea se anula, no paga nadie.</li>'+
+   '<li>Esto sí mueve dinero de verdad, y cuenta para la clasificación.</li></ul></div>'+
+   '<div class="hp"><h3>El médico</h3>'+
+   '<p>Si una pelea <b>se cae del cartel</b> (lesión, peso, lo que sea), esa parte no cuenta: '+
+   'en una combinada el boleto sigue vivo con el resto, y si era simple '+
+   '<b>te devolvemos lo que pusiste</b>. Ninguna caída te deja a cero.</p></div>'+
+   '<div class="hp"><h3>Avisos</h3><div id="avCaja" class="avCaja"><div class="avT">Comprobando…</div></div></div>'+
    '<div class="hp"><h3>Tu perfil</h3>'+
    // El código es lo que se comparte: tiene que estar a mano y grande.
    '<div class="lgCod"><div class="et">Código de '+esc(S.liga.nombre||"la liga")+'</div>'+
@@ -1015,6 +1543,7 @@ function renderAyuda(){
    '<button class="btn sec" id="apGo">Guardar apodo</button><div class="ok hide" id="apOk">Guardado.</div>'+
    '<div style="font-size:12px;color:var(--tx3);margin-top:14px">Sesión: '+esc(S.email||"")+'</div>'+
    '<button class="btn sec" id="salir" style="margin-top:8px">Cerrar sesión</button></div>';
+  pintaAvisos().catch(()=>{});
   const me=yo(),inp=$("#apN"); if(inp&&me&&me.apodo)inp.value=me.apodo;
   const b=$("#apGo"); if(b)b.onclick=async()=>{
     const v=String(inp.value||"").trim().slice(0,24);
