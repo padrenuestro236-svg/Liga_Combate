@@ -430,7 +430,11 @@ function renderPeleas(){
   let evs=S.eventos.slice().sort((a,b)=>new Date(a.fecha)-new Date(b.fecha));
   evs=evs.filter(e=>{const st=evEstado(e);return S.evFil==="todos"?true:S.evFil==="fin"?st==="fin":st!=="fin"});
   const box=$("#listaPeleas"),me=yo();
+  olvidaVeladas();
   let ban="";
+  const falt=meFaltan();
+  if(falt)ban+='<div class="falt"><b>Te faltan '+falt.n+(falt.n===1?" pelea":" peleas")+
+    '</b> por apostar en '+esc(falt.ev.nombre)+'</div>';
   if(me&&pctJornada()){const sk=semKey(Date.now()),pr=presupuesto(me),ga=gastadoJornada(me,sk);
     ban='<div class="note"><b>Jornada '+esc(semNom(sk))+'</b><br>Tope '+money(pr)+S.liga.moneda+' ('+pctJornada()+'% de tu patrimonio) · gastado '+money(ga)+S.liga.moneda+' · te quedan <b>'+money(Math.max(0,pr-ga))+S.liga.moneda+'</b></div>';}
   if(!evs.length){box.innerHTML=ban+'<div class="empty"><div class="big">'+ICOV.calendar+'</div><div>No hay eventos aquí.</div>'+
@@ -606,21 +610,189 @@ function fila(x,i,saldo,benef,sub,meses){
     '<div class="who"><div class="n">'+esc(nm)+(me?' <span style="color:var(--tx3);font-size:11px">· tú</span>':'')+
     '</div><div class="s">'+esc(sub)+'</div></div><div class="amt">'+right+'</div></div>';}
 
+/* ===================== EL CINTURÓN, LAS VICTORIAS Y LAS RACHAS =====================
+   Todo esto se saca de lo que la app ya tiene cargado. No hay tablas nuevas
+   ni nada guardado: si mañana se corrige un resultado, se recalcula solo y
+   el cinturón cambia de dueño sin que nadie toque nada.                        */
+
+let _cv={};                      // cuentas por velada, para no recalcular
+function olvidaVeladas(){ _cv={}; }
+
+/* A qué velada pertenece un boleto: la del evento cuya pelea cierra la
+   última. Una combinada que mezcla dos veladas se decide en la segunda. */
+function veladaDeBoleto(b){
+  let ev=null,t=-1;
+  for(const s of (b.sel||[])){
+    const h=findFight(s.fid); if(!h)continue;
+    const d=new Date(cierreDe(h.ev,h.f)).getTime();
+    if(isFinite(d)&&d>t){t=d;ev=h.ev;}}
+  return ev;}
+
+/* Las veladas ya terminadas, de la más vieja a la más nueva. */
+function veladasFin(){
+  return S.eventos.filter(e=>evEstado(e)==="fin")
+    .slice().sort((a,b)=>new Date(a.fecha)-new Date(b.fecha));}
+
+/* Lo que ganó o perdió cada uno en una velada. Las anuladas (devoluciones)
+   ni suman ni restan, igual que en el resto de la app. */
+function cuentaVelada(ev){
+  if(_cv[ev.id])return _cv[ev.id];
+  const out={};
+  for(const j of S.jugadores)
+    out[j.id]={j,benef:0,boletos:0,acertados:0,mejor:0,pend:false};
+  for(const j of S.jugadores){
+    const o=out[j.id];
+    for(const b of betsDe(j)){
+      const v=veladaDeBoleto(b); if(!v||v.id!==ev.id)continue;
+      const r=resolBet(b),i=Number(b.importe)||0;
+      if(r.estado==="pendiente"){o.pend=true;continue;}
+      if(r.estado==="anulada")continue;
+      o.boletos++; o.benef+=r.retorno-i;
+      if(r.estado==="ganada"){ o.acertados++;
+        const c=i>0?r.retorno/i:0; if(c>o.mejor)o.mejor=c; }}}
+  _cv[ev.id]=out; return out;}
+
+/* Quien gana la velada es quien más dinero hizo esa noche. Hay que haber
+   jugado algo: el que no apuesta no gana por quedarse quieto. Empate, al
+   que lleva más tiempo en la liga. */
+function ganadorVelada(ev){
+  const c=cuentaVelada(ev); let mej=null;
+  for(const k in c){ const o=c[k];
+    if(!o.boletos)continue;
+    if(!mej||o.benef>mej.benef||
+       (o.benef===mej.benef&&new Date(o.j.alta)<new Date(mej.j.alta))) mej=o;}
+  return mej;}
+
+/* El cinturón lo tiene quien ganó la última velada. Las defensas son las
+   veladas seguidas que lleva sin que se lo quiten. */
+function cinturon(){
+  const vs=veladasFin(),victorias={},hist=[];
+  for(const ev of vs){
+    const g=ganadorVelada(ev); hist.push({ev,g});
+    if(g)victorias[g.j.id]=(victorias[g.j.id]||0)+1;}
+  let campeon=null,seguidas=0;
+  for(let i=hist.length-1;i>=0;i--){
+    const g=hist[i].g; if(!g)continue;
+    if(!campeon){campeon=g.j;seguidas=1;continue;}
+    if(g.j.id===campeon.id)seguidas++; else break;}
+  return {campeon,defensas:Math.max(0,seguidas-1),victorias,hist};}
+
+/* Veladas seguidas acabando en positivo, contando hacia atrás. */
+function rachaDe(jid){
+  const vs=veladasFin(); let n=0;
+  for(let i=vs.length-1;i>=0;i--){
+    const o=cuentaVelada(vs[i])[jid];
+    if(!o||!o.boletos||o.benef<=0)break;
+    n++;}
+  return n;}
+
+/* El palo de la noche: la cuota más alta que entró en esa velada. */
+function paloDeLaNoche(ev){
+  const c=cuentaVelada(ev); let mej=null;
+  for(const k in c){ const o=c[k];
+    if(o.mejor>1&&(!mej||o.mejor>mej.mejor))mej=o;}
+  return mej;}
+
+/* Tus números, para la ficha. */
+function fichaDe(j){
+  let boletos=0,acert=0,mejor=0;
+  for(const b of betsDe(j)){
+    const r=resolBet(b);
+    if(r.estado==="pendiente"||r.estado==="anulada")continue;
+    boletos++;
+    if(r.estado==="ganada"){ acert++;
+      const i=Number(b.importe)||0,c=i>0?r.retorno/i:0;
+      if(c>mejor)mejor=c;}}
+  const ci=cinturon();
+  return {boletos,acert,pct:boletos?Math.round(acert*100/boletos):0,mejor,
+          victorias:ci.victorias[j.id]||0,racha:rachaDe(j.id),
+          campeon:!!(ci.campeon&&ci.campeon.id===j.id)};}
+
+/* Peleas de la próxima velada en las que todavía no has puesto nada. */
+function meFaltan(){
+  const me=yo(); if(!me)return null;
+  const prox=S.eventos.filter(e=>evEstado(e)!=="fin")
+    .sort((a,b)=>new Date(a.fecha)-new Date(b.fecha))[0];
+  if(!prox)return null;
+  const mias=new Set();
+  for(const b of betsDe(me)) for(const s of (b.sel||[])) mias.add(s.fid);
+  const n=vivas(prox).filter(f=>conMercado(f)&&!cerrada(prox,f)&&!mias.has(f.id)).length;
+  return n>0?{ev:prox,n}:null;}
+
+const SVG_CINT='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" '+
+  'stroke-linecap="round" stroke-linejoin="round"><path d="M2 9h20v6H2z"/>'+
+  '<rect x="8.5" y="6.5" width="7" height="11" rx="1.6"/><circle cx="12" cy="12" r="2"/></svg>';
+
+/* La chapa del campeón, con el palo de la última velada debajo. */
+function pintaCinturon(){
+  const c=cinturon(); if(!c.campeon)return "";
+  const mio=c.campeon.id===S.uid;
+  const d=c.defensas;
+  const sub=d===0?"Campeón · sin defensas todavía"
+      :"Campeón · "+d+(d===1?" defensa":" defensas");
+  let h='<div class="cint'+(mio?" mio":"")+'"><div class="ci">'+SVG_CINT+'</div>'+
+    '<div class="ct"><b>'+esc(nombreDe(c.campeon))+(mio?" · tú":"")+'</b>'+
+    '<span>'+esc(sub)+'</span></div></div>';
+  const vs=veladasFin(), ult=vs[vs.length-1];
+  if(ult){ const p=paloDeLaNoche(ult);
+    if(p)h+='<div class="palo"><span>Palo de la noche</span><b>'+
+      esc(nombreDe(p.j))+'</b><em class="num">'+n2(p.mejor).replace(".",",")+'</em></div>';}
+  return h;}
+
+/* Los huecos que faltan para que la liga tenga gracia. */
+function pintaHuecos(){
+  const n=S.jugadores.length, faltan=Math.max(0,5-n);
+  if(!faltan)return "";
+  let h='<div class="tbl huecos">';
+  for(let i=0;i<Math.min(faltan,3);i++)
+    h+='<div class="rw hueco"><div class="pos">'+(n+i+1)+'</div>'+
+       '<div class="av"></div><div class="who"><div class="n">Jugador '+(n+i+1)+'</div>'+
+       '<div class="s">Esto se anima a partir de cinco</div></div>'+
+       '<button class="mas" data-inv="1" aria-label="Invitar">+</button></div>';
+  return h+'</div>';}
+
+/* La ficha de uno: se abre tocando "Tus números". */
+function hojaFicha(j){
+  const f=fichaDe(j);
+  mini('<div style="text-align:center;margin-bottom:14px">'+
+    '<div class="av" style="width:54px;height:54px;font-size:19px;margin:0 auto 9px;background:'+col(j.id)+'">'+
+    esc(ini(nombreDe(j)))+'</div><b style="font-size:17px">'+esc(nombreDe(j))+'</b>'+
+    (f.campeon?'<div style="font-size:11.5px;color:var(--acc);margin-top:3px">Campeón en activo</div>':'')+
+    '</div>'+
+    '<div class="nums">'+
+      '<div><b class="num">'+f.boletos+'</b><span>boletos</span></div>'+
+      '<div><b class="num">'+f.pct+'%</b><span>acertados</span></div>'+
+      '<div><b class="num">'+(f.mejor>1?n2(f.mejor).replace(".",","):"—")+'</b><span>mejor cuota</span></div>'+
+      '<div><b class="num">'+f.victorias+'</b><span>veladas ganadas</span></div>'+
+      '<div><b class="num">'+(f.racha||"—")+'</b><span>racha</span></div>'+
+    '</div><button class="btn sec" data-x="0" style="margin-top:14px">Cerrar</button>');}
+
+/* El renglón de debajo del nombre en la clasificación. */
+function subFila(x){
+  const ci=cinturon(), v=ci.victorias[x.j.id]||0, r=rachaDe(x.j.id);
+  let t=x.s.nG+"G \u00b7 "+x.s.nL+"P";
+  if(x.s.nP)t+=" \u00b7 "+x.s.nP+" en juego";
+  if(v)t+=" \u00b7 "+v+(v===1?" velada":" veladas");
+  if(r>1)t+=" \u00b7 racha "+r;
+  return t;}
+
 function renderLiga(){
   const seg=$("#segLiga"),fils=[["mes","Mes"],["gen","General"],["muro","Muro"]];
   seg.innerHTML=fils.map(f=>'<button data-f="'+f[0]+'" aria-pressed="'+(S.ligaFil===f[0])+'">'+f[1]+'</button>').join("");
   seg.querySelectorAll("button").forEach(b=>b.onclick=()=>{S.ligaFil=b.dataset.f;renderLiga()});
   const box=$("#contLiga");
   // Si hay velada en marcha, eso manda: va lo primero.
-  let h=pintaDirecto();
+  olvidaVeladas();
+  let h=pintaDirecto()+pintaCinturon();
   if(S.ligaFil==="mes"){
     const ms=mesesActivos();
     h+='<div class="lg-h"><h2>Clasificación</h2><select id="selMes" style="padding:7px 10px;border-radius:9px;background:var(--card);border:1px solid var(--line)">'+
        ms.map(m=>'<option value="'+m+'"'+(m===S.mesVista?" selected":"")+'>'+esc(mesNom(m))+'</option>').join("")+'</select></div>';
     const r=ranking(S.mesVista);
-    h+=r.length?'<div class="tbl">'+r.map((x,i)=>fila(x,i,x.s.saldo,x.s.benef,
-        x.s.nG+"G · "+x.s.nL+"P"+(x.s.nP?" · "+x.s.nP+" en juego":""))).join("")+'</div>'
+    h+=r.length?'<div class="tbl">'+r.map((x,i)=>fila(x,i,x.s.saldo,x.s.benef,subFila(x))).join("")+'</div>'
       :'<div class="empty"><div class="big">'+ICOV.ranking+'</div>Todavía no hay nadie.</div>';
+    h+=pintaHuecos();
+    h+='<button class="btn sec" id="misNums" style="margin-top:12px">Tus números</button>';
     h+='<div class="note">'+(S.liga.reinicioMensual===false
       ? 'Esta liga no se reinicia: el saldo es de toda la temporada, desde los <b>'+
         money(S.liga.bancoInicial)+S.liga.moneda+'</b> del principio.'
@@ -655,6 +827,8 @@ function renderLiga(){
         ((mio&&!destapada(x.b))?' · <span style="color:var(--amb)">solo lo ves tú</span>':""),"muro");}}
   box.innerHTML=h;
   cableaBoletos(box,renderLiga);
+  box.querySelectorAll("[data-inv]").forEach(b=>b.onclick=hojaInvitar);
+  const mn=$("#misNums"); if(mn)mn.onclick=()=>{const me=yo(); if(me)hojaFicha(me);};
   const sm=$("#selMes");if(sm)sm.onchange=()=>{S.mesVista=sm.value;renderLiga();renderHeader();};}
 
 /* ---------- admin ---------- */
