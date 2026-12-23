@@ -1,0 +1,45 @@
+# =====================================================================
+#  Los avisos al móvil
+#
+#  Cada cuarto de hora mira si hay algo que contar: que empieza una
+#  velada y alguien no ha apostado, que hay un reto sin contestar, o que
+#  una velada ya está resuelta. Lo que ya se mandó queda apuntado, así
+#  que a nadie le llega dos veces lo mismo.
+#
+#  Si no hay nada que decir, no manda nada y acaba en dos segundos.
+# =====================================================================
+name: Avisos
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+    inputs:
+      ensayo:
+        description: "Ensayo: mira a quién avisaría, pero no manda nada"
+        type: boolean
+        default: false
+
+concurrency:
+  group: avisos
+  cancel-in-progress: false
+
+jobs:
+  avisar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Repartir avisos
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          VAPID_PUBLIC: ${{ secrets.VAPID_PUBLIC }}
+          VAPID_PRIVATE: ${{ secrets.VAPID_PRIVATE }}
+          VAPID_SUBJECT: ${{ secrets.VAPID_SUBJECT }}
+          ENSAYO: ${{ inputs.ensayo && '1' || '0' }}
+        run: node scripts/avisa.mjs
