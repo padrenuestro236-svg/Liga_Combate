@@ -68,6 +68,21 @@ function pesoEn(txt) {
   return mejor;
 }
 
+// El puesto de cada uno en el ranking de su peso, tal y como lo pone la UFC:
+// "#8", o "C" si es el campeón. Si uno no está rankeado, viene vacío y lo
+// dejamos en null. Devuelve siempre [esquina roja, esquina azul].
+function rangos(bloque) {
+  const trozos = [...bloque.matchAll(/corner-rank[^>]*>([\s\S]{0,120}?)<\/div>/g)]
+    .map(m => limpia(m[1].replace(/<[^>]*>/g, " ")));
+  const leo = t => {
+    if (/^\s*C\s*$/i.test(t) || /champ/i.test(t)) return "Campeón";
+    const n = (t.match(/#?\s*(\d{1,2})/) || [])[1];
+    return n ? "#" + n : null;
+  };
+  if (trozos.length >= 2) return [leo(trozos[0]), leo(trozos[1])];
+  return [null, null];
+}
+
 function peleasUFC(html) {
   const out = [];
   const trozos = html.split('c-listing-fight__content');
@@ -79,8 +94,10 @@ function peleasUFC(html) {
     if (norm(nombres[0]) === norm(nombres[1])) { log(`  descarto pelea mal leída: ${nombres[0]} vs ${nombres[1]}`); continue; }
     const cls = limpia((b.match(/c-listing-fight__class-text[^>]*>([^<]*)</) || [])[1] || "");
     const peso = pesoEn(cls);
+    const rk = rangos(b);
     out.push({
       a: nombres[0], b: nombres[1],
+      aRank: rk[0] || null, bRank: rk[1] || null,
       categoria: peso ? PESO_ES[peso] + (/title/i.test(cls) ? " · título" : "") : cls,
       titulo: /title/i.test(cls),
       ganador: null, metodo: null
@@ -297,14 +314,28 @@ async function guardar(velada) {
       `le pondría el código ${velada.ext}`);
   }
 
-  const hay = await sb(`peleas?evento_id=eq.${ev.id}&select=id,a_nombre,b_nombre,ext_id,orden,ausencias,res_ganador`);
+  const hay = await sb(`peleas?evento_id=eq.${ev.id}&select=id,a_nombre,b_nombre,ext_id,orden,ausencias,res_ganador,a_record,b_record`);
 
   // ---------- 1. peleas nuevas ----------
-  let nuevas = 0;
+  let nuevas = 0, rangosAl = 0;
   for (const [n, p] of velada.peleas.entries()) {
-    if (hay.some(h => misma(p, h))) continue;
+    const ya = hay.find(h => misma(p, h));
+    if (ya) {
+      // Ya estaba: lo único que puede haber cambiado es el puesto en el
+      // ranking, que se mueve después de cada velada.
+      const cambio = {};
+      if ((p.aRank || null) !== (ya.a_record || null)) cambio.a_record = p.aRank || null;
+      if ((p.bRank || null) !== (ya.b_record || null)) cambio.b_record = p.bRank || null;
+      if (Object.keys(cambio).length) {
+        await escribe(`peleas?id=eq.${ya.id}`, { method: "PATCH", body: JSON.stringify(cambio) },
+          `actualizaría el ranking de ${p.a} vs ${p.b}`);
+        rangosAl++;
+      }
+      continue;
+    }
     await escribe("peleas", { method: "POST", body: JSON.stringify({
       evento_id: ev.id, a_nombre: p.a, b_nombre: p.b,
+      a_record: p.aRank || null, b_record: p.bRank || null,
       categoria: p.categoria || null, titulo: !!p.titulo,
       orden: velada.peleas.length - n, fuente: "casa",
       ext_id: `${velada.ext}#${norm(p.a).replace(/ /g, "-")}-${norm(p.b).replace(/ /g, "-")}` }) },
@@ -312,6 +343,10 @@ async function guardar(velada) {
     nuevas++;
   }
   log(`  peleas nuevas: ${nuevas} (ya estaban ${velada.peleas.length - nuevas})`);
+  if (rangosAl) log(`  rankings actualizados: ${rangosAl}`);
+  const sinRango = velada.peleas.filter(p => !p.aRank && !p.bRank).length;
+  if (sinRango === velada.peleas.length && velada.peleas.length)
+    log(`  ! ninguna pelea traía ranking: puede que la UFC haya cambiado la página`);
 
   // ---------- 2. peleas que se han caído del cartel ----------
   // Solo toco las que metió este robot. Las que has puesto tú a mano no
