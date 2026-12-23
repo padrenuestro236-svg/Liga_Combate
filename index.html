@@ -326,6 +326,123 @@ h1,h2,h3,.dsp,#hdLiga,.ft-nm,.ob .o,.res b,.lbTop b{
 .ligaBtn .chv{flex:0 0 auto;font-style:normal;font-size:12px;color:var(--tx3)}
 .hdInv,#mgrModo{flex:0 0 auto}
 
+
+
+
+
+/* ---- los avisos ---- */
+.avCaja{margin-top:2px}
+.avT{font-size:14px;color:var(--tx2);margin-bottom:10px;line-height:1.45}
+.avCaja .btn{margin-top:0}
+.avN{font-size:11.5px;color:var(--tx3);line-height:1.5;margin-top:10px}
+/* ---- el tutorial de la primera vez ---- */
+body.tutOn{overflow:hidden}
+.tutCapa{position:fixed;inset:0;z-index:300;background:rgba(0,0,0,.82)}
+.tutHue{position:fixed;border-radius:14px;box-shadow:0 0 0 9999px rgba(0,0,0,.82),
+  0 0 0 2px var(--acc);background:transparent;pointer-events:none;transition:all .18s ease}
+.tutCaja{position:absolute;left:14px;right:14px;bottom:18px;background:var(--card);
+  border:1px solid var(--line);border-radius:17px;padding:18px 18px 16px}
+.tutPt{font-size:9px;letter-spacing:1.4px;text-transform:uppercase;color:var(--tx3);margin-bottom:8px}
+.tutCaja b{display:block;font-size:19px;line-height:1.2}
+.tutCaja p{margin:7px 0 0;font-size:14px;line-height:1.5;color:var(--tx2)}
+.tutBt{display:flex;gap:8px;margin-top:15px}
+.tutBt .btn{flex:1 1 0;margin-top:0}
+/* ---- el médico ---- */
+.med{margin-top:8px;padding:8px 11px;border-radius:9px;background:var(--bg);
+  border:1px solid var(--line);font-size:12px;color:var(--tx2);line-height:1.45}
+/* ---- la carta que tienes en mano ---- */
+.crt{display:flex;align-items:center;gap:11px;width:100%;text-align:left;margin:0 0 10px;
+  padding:12px 14px;border-radius:13px;background:var(--card);border:1px solid var(--line);
+  border-left:3px solid var(--acc);color:inherit;font:inherit;cursor:pointer}
+.crt .ci{flex:0 0 auto;font-size:21px;line-height:1}
+.crt .ct{flex:1 1 auto;min-width:0}
+.crt .ct b{display:block;font-size:14.5px}
+.crt .ct span{display:block;font-size:11.5px;color:var(--tx3);margin-top:2px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.crt .cf{flex:0 0 auto;color:var(--tx3);font-size:20px}
+/* ---- lo que hay bloqueado ---- */
+.blq{margin:0 0 10px;padding:11px 14px;border-radius:12px;background:var(--card);
+  border:1px solid var(--line)}
+.blq .bt{display:block;font-size:9px;letter-spacing:1.3px;text-transform:uppercase;
+  color:var(--tx3);margin-bottom:7px}
+.blq .bl{padding:5px 0;border-top:1px solid var(--line)}
+.blq .bl:first-of-type{border-top:0}
+.blq .bl b{display:block;font-size:13px}
+.blq .bl span{display:block;font-size:11px;color:var(--tx3);margin-top:1px}
+/* ---- un reto esperando respuesta ---- */
+.reto{display:flex;align-items:center;gap:10px;margin:0 0 10px;padding:12px 14px;
+  border-radius:13px;background:var(--card);border:1px solid var(--acc)}
+.reto .rt{flex:1 1 auto;min-width:0}
+.reto .rt b{display:block;font-size:14px}
+.reto .rt span{display:block;font-size:11.5px;color:var(--tx3);margin-top:2px}
+.rb{flex:0 0 auto;display:flex;gap:6px}
+.rb button{border:0;border-radius:9px;padding:8px 11px;font-size:12px;font-weight:700;cursor:pointer}
+.rb .si{background:var(--acc);color:var(--bg)}
+.rb .no{background:var(--bg);color:var(--tx2);border:1px solid var(--line)}
+/* ---- cartas destapadas y retos de la liga ---- */
+.cvs,.duls{margin-top:14px;padding:12px 14px;border-radius:13px;background:var(--card);
+  border:1px solid var(--line)}
+.cvt{font-size:9px;letter-spacing:1.3px;text-transform:uppercase;color:var(--tx3);margin-bottom:8px}
+.cv{display:flex;align-items:flex-start;gap:9px;padding:5px 0;font-size:12.5px;line-height:1.4}
+.cv span{flex:0 0 auto;font-size:15px;line-height:1.2}
+.dul{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line)}
+.dul:first-of-type{border-top:0}
+.dul .dt{flex:1 1 auto;min-width:0}
+.dul .dt b{display:block;font-size:13px}
+.dul .dt span{display:block;font-size:11px;color:var(--tx3);margin-top:1px}
+.dul.gana .dt b{color:var(--acc)}
+.dul.pierde .dt b{color:var(--tx2)}
+.dosb{display:flex;gap:8px;margin-top:12px}
+.dosb .btn{margin-top:0}
+/* ---- la hoja de jugar una carta ---- */
+.ckTop{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+.ckI{font-size:30px;line-height:1}
+.ckTop b{display:block;font-size:17px}
+.ckTop em{display:block;font-style:normal;font-size:9.5px;letter-spacing:1.2px;
+  text-transform:uppercase;color:var(--tx3);margin-top:2px}
+.ckD{font-size:13px;color:var(--tx2);line-height:1.5;margin:0 0 14px}
+.fld textarea{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:10px;
+  color:var(--tx);padding:11px 12px;font:inherit;font-size:14px;resize:vertical}
+/* ---- el cinturón y lo que trae ---- */
+.cint{display:flex;align-items:center;gap:12px;margin:14px 0 0;padding:13px 15px;
+  background:var(--card);border:1px solid var(--line);border-left:3px solid var(--acc);
+  border-radius:13px}
+.cint.mio{border-color:var(--acc)}
+.cint .ci{width:34px;height:34px;flex:0 0 auto;display:grid;place-items:center;
+  border-radius:50%;background:var(--bg);color:var(--acc)}
+.cint .ci svg{width:21px;height:21px}
+.cint .ct{min-width:0;flex:1 1 auto}
+.cint .ct b{display:block;font-size:15.5px;line-height:1.2;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cint .ct span{display:block;font-size:10px;letter-spacing:.9px;text-transform:uppercase;
+  color:var(--tx3);margin-top:3px}
+.palo{display:flex;align-items:center;gap:9px;margin-top:7px;padding:10px 15px;
+  background:var(--card);border:1px solid var(--line);border-radius:13px}
+.palo span{flex:0 0 auto;font-size:9.5px;letter-spacing:1px;text-transform:uppercase;color:var(--tx3)}
+.palo b{flex:1 1 auto;min-width:0;font-size:13px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.palo em{flex:0 0 auto;font-style:normal;font-family:Anton,'Barlow Condensed',Inter,sans-serif;
+  font-weight:400;font-size:19px;color:var(--acc)}
+/* ---- los huecos que invitan ---- */
+.huecos{margin-top:8px;opacity:.72}
+.rw.hueco .av{background:transparent;border:1px dashed var(--line)}
+.rw.hueco .n{color:var(--tx3)}
+.rw.hueco .s{color:var(--tx3)}
+.rw.hueco .mas{width:30px;height:30px;flex:0 0 auto;margin-left:auto;border-radius:50%;
+  border:0;background:var(--acc);color:var(--bg);font-size:19px;line-height:1;
+  display:grid;place-items:center;cursor:pointer;padding:0}
+/* ---- cuántas peleas te faltan ---- */
+.falt{margin:0 0 10px;padding:11px 14px;border-radius:12px;background:var(--card);
+  border:1px solid var(--line);border-left:3px solid var(--acc);font-size:13px;color:var(--tx2)}
+.falt b{color:var(--tx)}
+/* ---- la ficha de cada uno ---- */
+.nums{display:grid;grid-template-columns:1fr 1fr 1fr;gap:7px}
+.nums>div{background:var(--bg);border:1px solid var(--line);border-radius:11px;
+  padding:11px 5px;text-align:center}
+.nums b{display:block;font-family:Anton,'Barlow Condensed',Inter,sans-serif;font-weight:400;
+  font-size:21px;line-height:1;color:var(--acc)}
+.nums span{display:block;font-size:9px;letter-spacing:.6px;text-transform:uppercase;
+  color:var(--tx3);margin-top:5px;line-height:1.3}
 /* ---- la tira del saldo ---- */
 .saldoTira{display:flex;align-items:center;gap:10px;margin:12px 0 2px;
   background:var(--card);border:1px solid var(--line);border-left:3px solid var(--acc);
