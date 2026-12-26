@@ -394,8 +394,18 @@ function calcSheet(){
   const iE=$("#shInfo");if(iE){iE.textContent=err?"":info;iE.classList.toggle("hide",!!err||!info);}
   $("#shGo").disabled=!!err;}
 
-function abrirSheet(){if(S.slip.length){$("#sheet").classList.add("on");renderSlip();}}
-function cerrarSheet(){$("#sheet").classList.remove("on")}
+function abrirSheet(){if(S.slip.length){const e=$("#sheet");e.classList.remove("yendo");e.classList.add("on");renderSlip();}}
+
+/* Cuánto dura la salida. Si el móvil tiene puesto "reducir movimiento",
+   no animamos nada y se cierra al instante. */
+const SIN_MOVIMIENTO = () => {
+  try{ return matchMedia("(prefers-reduced-motion: reduce)").matches; }catch(e){ return false; }};
+function cierraConGracia(el,luego){
+  if(!el)return luego&&luego();
+  if(SIN_MOVIMIENTO()){ el.classList.remove("on"); el.classList.remove("yendo"); return luego&&luego(); }
+  el.classList.add("yendo");
+  setTimeout(()=>{ el.classList.remove("on"); el.classList.remove("yendo"); if(luego)luego(); },240);}
+function cerrarSheet(){ cierraConGracia($("#sheet")); }
 
 async function confirmar(){
   const btn=$("#shGo");btn.disabled=true;btn.textContent="Guardando…";
@@ -427,7 +437,10 @@ function mini(html,cb){
   const d=document.createElement("div");d.className="sheet on";
   d.innerHTML='<div class="bd"></div><div class="pn"><div class="pn-in"><div class="grab"></div>'+html+'</div></div>';
   document.body.appendChild(d);
-  const close=v=>{d.remove();if(cb)cb(v)};
+  const close=v=>{
+    if(SIN_MOVIMIENTO()){ d.remove(); if(cb)cb(v); return; }
+    d.classList.add("yendo");
+    setTimeout(()=>{ d.remove(); if(cb)cb(v); },240);};
   d.querySelector(".bd").onclick=()=>close(false);
   d.querySelectorAll("[data-x]").forEach(b=>b.onclick=()=>close(b.dataset.x==="1"));}
 function alertBox(msg){mini('<div style="font-size:14px;margin-bottom:14px">'+esc(msg)+'</div><button class="btn" data-x="1">Vale</button>')}
@@ -857,11 +870,25 @@ function hojaCarta(){
     bt.disabled=false;
     if(error)return msg.textContent=error.message||"No se pudo jugar.";
     await recargaCartas();
-    const sh=document.querySelector(".sheet.on"); if(sh)sh.classList.remove("on");
-    alertBox(d.n+" jugada."+(c.tipo==="bloqueo"?" Ya est\u00e1 publicado para toda la liga.":
-      c.tipo==="chivato"?" Mira la pelea: ya ves lo que ha puesto cada uno.":
-      " Se destapa cuando empiece la velada."));
+    celebra(d.i, d.n+" jugada",
+      c.tipo==="bloqueo" ? "Ya est\u00e1 publicado para toda la liga: nadie puede repetir esa jugada." :
+      c.tipo==="chivato"  ? "Mira la pelea: ya ves lo que ha puesto cada uno." :
+                            "Nadie lo sabe todav\u00eda. Se destapa cuando empiece la velada.");
     renderAll();};}
+
+/* El premio: en vez de cerrar la hoja y soltar un aviso seco, la propia
+   hoja se transforma en la celebración. */
+function celebra(icono,titulo,texto){
+  const sh=document.querySelector(".sheet.on:not(.yendo)");
+  const dentro=sh&&sh.querySelector(".pn-in");
+  if(!dentro)return alertBox(titulo+". "+texto);
+  dentro.innerHTML='<div class="grab"></div>'+
+    '<div class="fiesta"><div class="anillo"><span class="fi">'+icono+'</span></div>'+
+    '<b>'+esc(titulo)+'</b><p>'+esc(texto)+'</p></div>'+
+    '<button class="btn" data-x="1" style="margin-top:18px">Listo</button>';
+  const cierra=()=>cierraConGracia(sh,()=>sh.remove());
+  const b=dentro.querySelector("[data-x]"); if(b)b.onclick=cierra;
+  const bd=sh.querySelector(".bd"); if(bd)bd.onclick=cierra;}
 
 /* ---------- retar a alguien ---------- */
 function hojaRetar(){
@@ -903,8 +930,9 @@ function hojaRetar(){
     bt.disabled=false;
     if(error)return msg.textContent=error.message||"No se pudo lanzar el reto.";
     await recargaCartas();
-    const sh=document.querySelector(".sheet.on"); if(sh)sh.classList.remove("on");
-    alertBox("Reto lanzado. Ahora le toca a \u00e9l aceptarlo o pasar.");
+    celebra("\u2694\ufe0f","Reto lanzado",
+      "Ahora le toca a \u00e9l: o lo acepta, o pasa. Si no contesta antes de que "+
+      "cierre el mercado, se cae solo.");
     renderAll();};}
 
 async function respondeReto(id,acepta){
@@ -931,9 +959,9 @@ function hojaSugerir(){
     const {error}=await sb.rpc("sugerir",{p_texto:t,p_liga:S.ligaId,p_version:CACHE_VER});
     bt.disabled=false;
     if(error)return msg.textContent=error.message||"No se pudo enviar.";
-    const sh=document.querySelector(".sheet.on"); if(sh)sh.classList.remove("on");
-    alertBox("Enviado. Gracias.");};}
-const CACHE_VER="v52";
+    celebra("\ud83d\udce8","Enviado",
+      "Gracias. Lo leo todo, aunque no conteste una por una.");};}
+const CACHE_VER="v54";
 
 /* ===================== LOS AVISOS AL MÓVIL =====================
    Para que te salte el aviso de que empieza la velada y aún no has
