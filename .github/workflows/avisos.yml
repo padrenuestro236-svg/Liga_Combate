@@ -1,18 +1,20 @@
 # =====================================================================
 #  Los avisos al móvil
 #
-#  Cada cuarto de hora mira si hay algo que contar: que empieza una
+#  Cada media hora mira si hay algo que contar: que empieza una
 #  velada y alguien no ha apostado, que hay un reto sin contestar, o que
 #  una velada ya está resuelta. Lo que ya se mandó queda apuntado, así
 #  que a nadie le llega dos veces lo mismo.
 #
-#  Si no hay nada que decir, no manda nada y acaba en dos segundos.
+#  Si no hay nada que decir, no manda nada y acaba en dos segundos. Y si
+#  algo le sale mal, lo apunta en el registro pero NO da el trabajo por
+#  fallido: asi no te llena el correo de "All jobs have failed".
 # =====================================================================
 name: Avisos
 
 on:
   schedule:
-    - cron: "*/15 * * * *"
+    - cron: "*/30 * * * *"
   workflow_dispatch:
     inputs:
       ensayo:
