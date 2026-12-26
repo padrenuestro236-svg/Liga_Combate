@@ -44,76 +44,103 @@ const escribe = async (ruta, opc) => {
 };
 
 const ahora = Date.now();
-const nombre = (m, id) => (m.find(x => x.usuario_id === id) || {}).apodo || "alguien";
+const nombre = (ms, id) => (ms.find(x => x.usuario_id === id) || {}).apodo || "alguien";
 
 // ---------------------------------------------------------------------
-//  El reparto: una cola de avisos, cada uno con su clave para no repetir.
+//  La cola de avisos. Cada uno lleva su clave para no repetirse nunca.
 // ---------------------------------------------------------------------
-const cola = [];           // {usuario, clave, titulo, cuerpo, tag}
+const cola = [];
 const pon = (usuario, clave, titulo, cuerpo, tag) =>
   cola.push({ usuario, clave, titulo, cuerpo, tag: tag || "liga" });
 
-// ---------------------------------------------------------------------
-//  1. Veladas que están a punto de empezar
-// ---------------------------------------------------------------------
-const desde = new Date(ahora - 3 * 864e5).toISOString();
-const hasta = new Date(ahora + 2 * 864e5).toISOString();
-const eventos = await pide(
-  `eventos?select=id,nombre,fecha,liga_id,peleas(id,res_ganador)&fecha=gte.${desde}&fecha=lte.${hasta}&order=fecha.asc`);
+// Si una parte falla, se apunta y se sigue con las demas: mas vale mandar
+// dos de los tres avisos que caerse entero y no mandar ninguno.
+const fallos = [];
+const intenta = async (que, fn) => {
+  try { await fn(); } catch (e) { fallos.push(que + ": " + String(e.message || e).slice(0, 160)); }
+};
 
-const ligas = [...new Set(eventos.map(e => e.liga_id).filter(Boolean))];
-const miembros = ligas.length
-  ? await pide(`miembros?select=liga_id,usuario_id,apodo&liga_id=in.(${ligas.join(",")})`) : [];
+// ---------------------------------------------------------------------
+//  Las veladas NO son de una liga: son comunes a todas. Asi que cargamos
+//  las ligas y sus miembros una vez, y luego cada velada se mira contra
+//  todas las ligas.
+// ---------------------------------------------------------------------
+let miembros = [], ligas = [], eventos = [];
+await intenta("cargar las ligas", async () => {
+  ligas = await pide("ligas?select=id,nombre");
+  if (ligas.length) miembros = await pide(`miembros?select=liga_id,usuario_id,apodo`);
+});
+await intenta("cargar las veladas", async () => {
+  const desde = new Date(ahora - 3 * 864e5).toISOString();
+  const hasta = new Date(ahora + 2 * 864e5).toISOString();
+  eventos = await pide(`eventos?select=id,nombre,fecha,peleas(id,res_ganador)` +
+                       `&fecha=gte.${desde}&fecha=lte.${hasta}&order=fecha.asc`);
+});
+log(`ligas: ${ligas.length} · miembros: ${miembros.length} · veladas en ventana: ${eventos.length}`);
 
+// ---------------------------------------------------------------------
+//  1. Empieza una velada y tu no has apostado
+// ---------------------------------------------------------------------
 for (const ev of eventos) {
   const faltan = (new Date(ev.fecha).getTime() - ahora) / 60000;
   if (faltan <= 0 || faltan > AVISO_MINUTOS) continue;
-  const suyos = miembros.filter(m => m.liga_id === ev.liga_id);
-  if (!suyos.length) continue;
-
   const ids = (ev.peleas || []).map(p => p.id);
-  if (!ids.length) continue;
-  const sels = await pide(
-    `selecciones?select=apuesta_id,pelea_id,apuestas(usuario_id)&pelea_id=in.(${ids.join(",")})`);
-  const conApuesta = new Set(sels.map(s => s.apuestas && s.apuestas.usuario_id).filter(Boolean));
-  const cartas = await pide(`cartas?select=jugador_id,estado&evento_id=eq.${ev.id}`).catch(() => []);
-  const enMano = new Set(cartas.filter(c => c.estado === "mano").map(c => c.jugador_id));
+  if (!ids.length || !miembros.length) continue;
 
-  for (const m of suyos) {
-    if (conApuesta.has(m.usuario_id)) continue;
-    const carta = enMano.has(m.usuario_id) ? " Y tienes carta sin jugar." : "";
-    pon(m.usuario_id, `cierra:${ev.id}:${m.usuario_id}`,
-        ev.nombre + " empieza ya",
-        `Cierra en ${Math.round(faltan)} min y no has apostado nada.${carta}`, "cierra:" + ev.id);
-  }
+  await intenta(`la velada ${ev.nombre}`, async () => {
+    // Quien ha apostado algo de esa velada, y en que liga.
+    const sels = await pide(`selecciones?select=pelea_id,apuestas!inner(jugador_id,liga_id)` +
+                            `&pelea_id=in.(${ids.join(",")})`);
+    const conApuesta = new Set(sels
+      .map(s => s.apuestas && (s.apuestas.liga_id + "|" + s.apuestas.jugador_id))
+      .filter(Boolean));
+    // Quien tiene todavia la carta en la mano, por si se le ha olvidado.
+    let enMano = new Set();
+    try {
+      const cs = await pide(`cartas?select=liga_id,jugador_id,estado&evento_id=eq.${ev.id}`);
+      enMano = new Set(cs.filter(c => c.estado === "mano").map(c => c.liga_id + "|" + c.jugador_id));
+    } catch (e) { /* si aun no esta el SQL de cartas, da igual */ }
+
+    for (const m of miembros) {
+      const yo = m.liga_id + "|" + m.usuario_id;
+      if (conApuesta.has(yo)) continue;
+      const carta = enMano.has(yo) ? " Y tienes carta sin jugar." : "";
+      pon(m.usuario_id, `cierra:${ev.id}:${m.liga_id}:${m.usuario_id}`,
+          ev.nombre + " empieza ya",
+          `Cierra en ${Math.round(faltan)} min y no has apostado nada.${carta}`,
+          "cierra:" + ev.id);
+    }
+  });
 }
 
 // ---------------------------------------------------------------------
 //  2. Retos sin contestar
 // ---------------------------------------------------------------------
-const duelos = await pide(
-  "duelos?select=id,retador_id,retado_id,importe,liga_id,estado&estado=eq.abierto").catch(() => []);
-for (const d of duelos) {
-  const suyos = miembros.filter(m => m.liga_id === d.liga_id);
-  pon(d.retado_id, `reto:${d.id}`, "Te han retado",
-      `${nombre(suyos, d.retador_id)} te reta por ${Number(d.importe).toFixed(0)}. Entra y contesta.`,
-      "reto");
-}
+await intenta("los retos", async () => {
+  const duelos = await pide("duelos?select=id,retador_id,retado_id,importe,liga_id&estado=eq.abierto");
+  for (const d of duelos) {
+    const suyos = miembros.filter(m => m.liga_id === d.liga_id);
+    pon(d.retado_id, `reto:${d.id}`, "Te han retado",
+        `${nombre(suyos, d.retador_id)} te reta por ${Number(d.importe).toFixed(0)}. Entra y contesta.`,
+        "reto");
+  }
+});
 
 // ---------------------------------------------------------------------
-//  3. El cinturón de una velada ya terminada
-//     Quién lo gana lo calcula la app, no esto: aquí solo avisamos de que
-//     la velada está resuelta y ya se puede mirar.
+//  3. Una velada ya resuelta: ya se sabe quien se lleva el cinturon
+//     (quien lo gana lo calcula la app; aqui solo avisamos)
 // ---------------------------------------------------------------------
 for (const ev of eventos) {
   const ps = ev.peleas || [];
   if (!ps.length || ps.some(p => !p.res_ganador)) continue;
   if (new Date(ev.fecha).getTime() > ahora) continue;
-  for (const m of miembros.filter(x => x.liga_id === ev.liga_id))
-    pon(m.usuario_id, `cinturon:${ev.id}:${m.usuario_id}`,
+  for (const m of miembros)
+    pon(m.usuario_id, `cinturon:${ev.id}:${m.liga_id}:${m.usuario_id}`,
         "Ya hay cinturón", `${ev.nombre} está resuelta. Entra a ver cómo quedó la noche.`,
         "cinturon:" + ev.id);
 }
+
+if (fallos.length) for (const f of fallos) log("  ! " + f);
 
 // ---------------------------------------------------------------------
 //  Quitar lo que ya se mandó y repartir lo que queda
@@ -161,4 +188,5 @@ for (const c of porMandar) {
     await escribe("avisos_enviados", { method: "POST", body: JSON.stringify({ clave: c.clave }) });
 }
 log(`enviados: ${bien} · móviles caducados: ${muertos} · fallos: ${mal}`);
-if (mal && !bien) process.exit(1);
+// A proposito no se devuelve error: un aviso que no sale no es una averia,
+// y cada fallo aqui te llenaba el correo de "All jobs have failed".
