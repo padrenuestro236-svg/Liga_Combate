@@ -15,7 +15,16 @@
 const SUPABASE_URL  = process.env.SUPABASE_URL;
 const SERVICE_KEY   = process.env.SUPABASE_SERVICE_KEY;
 const ODDS_KEY      = process.env.ODDS_API_KEY;
-const REGION        = process.env.ODDS_REGION || "eu";
+// Regiones de casas de apuestas que se consultan.
+// "eu" sola dejaba fuera a las casas americanas, que son justo las que
+// cotizan las preliminares de UFC con semanas de antelacion. Con "eu,us"
+// se cubren muchas mas peleas con cuota de verdad, y hace falta estimar
+// muchas menos.
+// OJO AL COSTE: The Odds API cobra un credito por region y mercado en
+// cada consulta. Con una region era 1 credito por pasada (~120 al mes);
+// con dos son 2 (~240 al mes). Si algun dia se agotan, el robot deja de
+// traer cuotas: mirar la linea "creditos restantes" de este registro.
+const REGION        = process.env.ODDS_REGION || "eu,us";
 const AUSENCIAS_MAX = Number(process.env.AUSENCIAS_MAX || 3);
 const PREFIJO       = "oddsapi:";
 const HUECO_HORAS   = 8;        // separación que parte una velada en dos
@@ -166,12 +175,21 @@ export function limpiaDuplicados(v) {
 }
 
 /* ---------------- The Odds API ---------------- */
+// Cuando los creditos de The Odds API bajen de aqui, el robot termina su
+// trabajo y DESPUES se pone en rojo a proposito, para que GitHub mande un
+// correo. Vale mas enterarse con margen que quedarse sin cuotas un dia 20
+// y no saber por que.
+const CREDITOS_MIN = Number(process.env.CREDITOS_MIN || 100);
+let creditos = null;
+
 async function odds(path, params = {}) {
   const u = new URL("https://api.the-odds-api.com/v4" + path);
   u.searchParams.set("apiKey", ODDS_KEY);
   for (const [k, v] of Object.entries(params)) u.searchParams.set(k, v);
   const r = await fetch(u);
   if (!r.ok) throw new Error(`Odds API ${path} → ${r.status} ${await r.text()}`);
+  const quedan = Number(r.headers.get("x-requests-remaining"));
+  if (Number.isFinite(quedan)) creditos = quedan;
   log(`  créditos restantes: ${r.headers.get("x-requests-remaining") ?? "?"}`);
   return r.json();
 }
@@ -387,6 +405,15 @@ export async function sincronizar() {
 
   log(`\nResumen: ${nuevasV} veladas, ${nuevasP} peleas nuevas, ${cambios} cuotas movidas, ` +
       `${anulados} anuladas, ${sospechosos} en observación.`);
+
+  if (creditos !== null && creditos < CREDITOS_MIN) {
+    log(`\n================ AVISO ================`);
+    log(`Quedan ${creditos} créditos en The Odds API (el aviso salta por debajo de ${CREDITOS_MIN}).`);
+    log(`Cuando lleguen a cero, las cuotas dejan de actualizarse hasta el día 1.`);
+    log(`Opciones: subir de plan, o bajar las pasadas, o quitar una región.`);
+    log(`El trabajo de esta pasada SÍ se ha hecho: esto se pone rojo solo para avisar.`);
+    process.exitCode = 1;
+  }
 }
 
 if (process.argv[1] && process.argv[1].endsWith("sync.mjs")) {
