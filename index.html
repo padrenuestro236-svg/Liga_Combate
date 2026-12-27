@@ -680,12 +680,6 @@ body.tutOn{overflow:hidden}
   background:linear-gradient(170deg,#161b25,#0b0e14) }
 .crt.tapada .ct b{ color:var(--acc) }
 .crt.tapada .cf{ font-size:19px }
-.crt .dorso{ flex:0 0 auto; width:34px; height:46px; border-radius:7px; position:relative;
-  background:linear-gradient(150deg,#1d2533,#0d1017);
-  border:1px solid #2f3a4a; display:flex; align-items:center; justify-content:center;
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.08) }
-.crt .dorso .oct{ width:19px; height:19px; background:var(--acc); opacity:.5;
-  clip-path:polygon(29% 0,71% 0,100% 29%,100% 71%,71% 100%,29% 100%,0 71%,0 29%) }
 /* el giro: media vuelta y la cara nueva entra por el otro lado */
 @keyframes mediaVuelta{ from{ transform:rotateY(0) } to{ transform:rotateY(90deg) } }
 @keyframes resto{ from{ transform:rotateY(-90deg) } to{ transform:rotateY(0) } }
@@ -698,6 +692,76 @@ body.tutOn{overflow:hidden}
   background:radial-gradient(90% 150% at 8% 50%, color-mix(in srgb, var(--c1,#fff) 55%, transparent), transparent 70%);
   animation:destello .9s ease both .2s }
 @keyframes destello{ from{ opacity:.95 } to{ opacity:0 } }
+
+/* =======================================================================
+   LAS VELADAS, COMO HOJAS DE CALENDARIO
+   El día grande manda. Lo demás son chapas pequeñas que se leen de reojo.
+   ======================================================================= */
+/* plegadas van pegadas unas a otras: es una lista, no secciones sueltas */
+.ev{ margin:0 0 8px }
+.ev-h{ display:flex; align-items:center; gap:13px; padding:12px 14px; cursor:pointer;
+  border-radius:14px; background:var(--card); border:1px solid var(--line);
+  margin-bottom:0;
+  transition:background .15s ease }
+.ev-h:active{ background:rgba(255,255,255,.03) }
+.ev .bar{ display:none }
+.cal{ flex:0 0 auto; width:50px; padding:7px 0 6px; border-radius:11px; text-align:center;
+  background:linear-gradient(170deg,#1a2130,#0e121a); border:1px solid var(--line);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.07) }
+.cal b{ display:block; font-family:'Anton',system-ui,sans-serif; font-weight:400;
+  font-size:23px; line-height:1; color:var(--tx) }
+.cal span{ display:block; font-size:8.5px; letter-spacing:1.4px; color:var(--acc); margin-top:3px }
+.cal em{ display:block; font-style:normal; font-size:9px; color:var(--tx3); margin-top:3px }
+.ev.vivo .cal{ border-color:var(--acc); box-shadow:0 0 0 1px rgba(197,255,61,.25) }
+.ev-h .cen{ flex:1 1 auto; min-width:0 }
+.ev-h h2{ font-size:15.5px; line-height:1.18; margin:0 0 7px;
+  display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden }
+.chips{ display:flex; flex-wrap:wrap; gap:5px }
+.chip{ font-size:9.5px; letter-spacing:.3px; padding:3px 7px; border-radius:6px;
+  background:var(--bg); border:1px solid var(--line); color:var(--tx2); white-space:nowrap }
+.chip.pro{ color:var(--tx); font-weight:700; letter-spacing:.8px }
+.chip.viva{ background:var(--acc); border-color:var(--acc); color:var(--bg); font-weight:700 }
+.chip.fin{ opacity:.55 }
+.chip.av{ color:var(--amb); border-color:color-mix(in srgb, var(--amb) 35%, transparent) }
+.chip.tenue{ color:var(--tx3) }
+.chev{ flex:0 0 auto; font-size:21px; color:var(--tx3); padding-left:4px;
+  transition:transform .2s ease }
+.chev.ab{ transform:rotate(90deg) }
+/* abierta: la cabecera se pega a sus peleas */
+.ev-h[aria-expanded="true"]{ border-bottom-left-radius:0; border-bottom-right-radius:0;
+  margin-bottom:8px }
+
+/* ---- la carta en mano: un octágono, no una barra ---- */
+.crt{ gap:13px; padding:12px 14px; border:1px solid var(--line); border-left:1px solid var(--line);
+  background:
+    radial-gradient(60% 130% at 0% 50%, color-mix(in srgb, var(--c1,#555) 20%, transparent), transparent 70%),
+    var(--card);
+  box-shadow:none }
+.crt::after{ display:none }
+.oct8{ flex:0 0 auto; width:52px; height:52px; position:relative;
+  display:flex; align-items:center; justify-content:center;
+  transform:rotate(-7deg); transition:transform .16s ease;
+  filter:drop-shadow(0 3px 10px color-mix(in srgb, var(--c1,#000) 45%, transparent)) }
+.oct8::before, .oct8::after{ content:""; position:absolute; inset:0;
+  clip-path:polygon(29% 0,71% 0,100% 29%,100% 71%,71% 100%,29% 100%,0 71%,0 29%) }
+.oct8::before{ background:linear-gradient(155deg,var(--c1,#666),var(--c2,#222)) }
+.oct8::after{ inset:1.6px;
+  background:
+    radial-gradient(85% 60% at 50% 0%, color-mix(in srgb, var(--c1,#666) 30%, transparent), transparent 70%),
+    linear-gradient(170deg,#141922,#0a0d12) }
+.oct8 .ic{ position:relative; z-index:1; font-size:21px; line-height:1;
+  filter:drop-shadow(0 0 8px color-mix(in srgb, var(--c1,#fff) 70%, transparent)) }
+.crt:active .oct8{ transform:rotate(-7deg) scale(.93) }
+.crt .ct b{ font-family:'Anton',system-ui,sans-serif; font-weight:400; font-size:17px;
+  letter-spacing:.3px; text-transform:uppercase; color:#fff }
+.crt .ct span{ color:var(--tx3); white-space:normal;
+  display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden }
+/* y boca abajo: el mismo octágono, pero en blanco */
+.crt.tapada{ background:var(--card) }
+.oct8.dorso::before{ background:linear-gradient(155deg,#3a4454,#1b212b) }
+.oct8.dorso::after{ background:repeating-linear-gradient(135deg,#131822 0 4px,#0d1118 4px 8px) }
+.oct8 .marca{ position:relative; z-index:1; width:19px; height:19px; background:var(--acc);
+  opacity:.55; clip-path:polygon(29% 0,71% 0,100% 29%,100% 71%,71% 100%,29% 100%,0 71%,0 29%) }
 /* ---- la bandera, al lado del nombre ---- */
 .bnd{ font-size:14px; line-height:1; vertical-align:-1px; filter:drop-shadow(0 1px 2px rgba(0,0,0,.5)) }
 
