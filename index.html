@@ -421,6 +421,7 @@ h1,h2,h3,.dsp,#hdLiga,.ft-nm,.ob .o,.res b,.lbTop b{
                       100% { opacity:1; transform:scale(1) } }
 .cint { animation: aterriza .5s cubic-bezier(.25,1.2,.4,1) both .08s }
 
+
 /* ---- los avisos ---- */
 .avCaja{margin-top:2px}
 .avT{font-size:14px;color:var(--tx2);margin-bottom:10px;line-height:1.45}
@@ -543,6 +544,122 @@ body.tutOn{overflow:hidden}
 .saldoTira b{flex:0 0 auto;font-family:Anton,'Barlow Condensed',Inter,sans-serif;
   font-weight:400;font-size:24px;line-height:1;color:var(--acc);
   font-variant-numeric:tabular-nums}
+
+/* =======================================================================
+   COLOR COMO LENGUAJE
+   Cada carta tiene el suyo, y las peleas van teñidas con la esquina roja
+   y la azul, que es como se nombran los rincones en el MMA. Se reconoce
+   todo de un vistazo, sin leer.
+   ======================================================================= */
+
+/* ---- la carta que tienes en mano, ahora parece una carta ---- */
+.crt{ color:#fff; position:relative; overflow:hidden;
+  border:1px solid transparent; border-left:3px solid var(--c1,#555);
+  background:
+    radial-gradient(70% 150% at 0% 50%, color-mix(in srgb, var(--c1,#555) 30%, transparent), transparent 72%),
+    linear-gradient(170deg,#151a24,#0b0e14);
+  box-shadow:0 6px 20px -12px var(--c1,#000) }
+.crt::after{ content:""; position:absolute; inset:0; pointer-events:none;
+  background:linear-gradient(100deg,transparent 55%, color-mix(in srgb, var(--c2,#222) 32%, transparent)) }
+.crt .ci{ font-size:25px;
+  filter:drop-shadow(0 0 10px color-mix(in srgb, var(--c1,#fff) 70%, transparent)) }
+.crt .ct b{ color:#fff; font-size:15px }
+.crt .ct span{ color:rgba(255,255,255,.8) }
+.crt .cf{ color:rgba(255,255,255,.75) }
+.crt{ animation:respira 2.6s ease-in-out 3 }
+
+/* ---- la baraja: octágonos, que es nuestra forma, no cuadraditos ----
+   Cuerpo oscuro como el foso, el canto encendido del color de la carta y
+   el icono iluminado desde dentro. Nada de caramelo: esto es una jaula. */
+.baraja{ display:grid; grid-template-columns:repeat(4,1fr); gap:9px; margin-top:14px }
+.bcar{ position:relative; border:0; padding:0; background:none; font:inherit;
+  cursor:pointer; aspect-ratio:.84; transition:transform .14s ease, filter .14s ease;
+  filter:drop-shadow(0 4px 12px color-mix(in srgb, var(--c1,#555) 30%, transparent)) }
+.bcar:active{ transform:scale(.94) }
+/* el canto: un octágono de color, con el cuerpo recortado justo encima */
+.bcar::before, .bcar .cuerpo{
+  position:absolute; inset:0; content:"";
+  clip-path:polygon(29% 0,71% 0,100% 29%,100% 71%,71% 100%,29% 100%,0 71%,0 29%) }
+.bcar::before{ background:linear-gradient(155deg,var(--c1,#666),var(--c2,#222)) }
+.bcar .cuerpo{ inset:1.6px;
+  background:
+    radial-gradient(85% 60% at 50% 0%, color-mix(in srgb, var(--c1,#666) 26%, transparent), transparent 70%),
+    linear-gradient(170deg,#141922,#0a0d12) }
+.bcar .dentro{ position:absolute; inset:0; display:flex; flex-direction:column;
+  align-items:center; justify-content:center; gap:4px; padding:4px 7px }
+.bcar .bi{ font-size:22px; line-height:1;
+  filter:drop-shadow(0 0 9px color-mix(in srgb, var(--c1,#fff) 75%, transparent)) }
+.bcar b{ font-family:'Anton',system-ui,sans-serif; font-weight:400; font-size:10px;
+  line-height:1.05; letter-spacing:.3px; text-transform:uppercase; color:#fff; text-align:center }
+.bcar em{ font-style:normal; font-size:6.5px; letter-spacing:.9px; text-transform:uppercase;
+  color:var(--c1,#888) }
+
+/* ---- la cabecera de la hoja, del color de su carta ---- */
+.ckTop{ padding:15px 16px; margin:0 0 12px; color:#fff; border-radius:13px;
+  border-left:3px solid var(--c1,#555);
+  background:
+    radial-gradient(70% 160% at 0% 50%, color-mix(in srgb, var(--c1,#555) 32%, transparent), transparent 72%),
+    linear-gradient(170deg,#151a24,#0b0e14) }
+.ckTop em{ color:var(--c1,#999) }
+.ckTop b{ color:#fff }
+.ckTop em{ color:rgba(255,255,255,.78) }
+
+/* ---- la ficha de color en las cartas destapadas ---- */
+.cvi{ display:inline-flex; align-items:center; justify-content:center;
+  width:28px; height:28px; font-size:13px; flex:0 0 auto;
+  clip-path:polygon(29% 0,71% 0,100% 29%,100% 71%,71% 100%,29% 100%,0 71%,0 29%);
+  background:linear-gradient(155deg, color-mix(in srgb, var(--c1,#444) 42%, #11151d), #0b0e14) }
+
+/* ---- las peleas: esquina roja a la izquierda, azul a la derecha ---- */
+.ft{ position:relative }
+.ft::before{ content:""; position:absolute; inset:0; border-radius:inherit; pointer-events:none;
+  background:linear-gradient(100deg,
+    rgba(226,62,66,.17) 0%, rgba(226,62,66,.05) 34%,
+    transparent 50%,
+    rgba(58,116,232,.05) 66%, rgba(58,116,232,.17) 100%) }
+.ft > *{ position:relative }
+.ft-nm{ text-shadow:0 1px 2px rgba(0,0,0,.35) }
+
+/* ---- la pelea de título, encendida como la del cartel ---- */
+.ttlft{ border-color:rgba(245,197,24,.5);
+  box-shadow:0 0 0 1px rgba(245,197,24,.2), 0 8px 26px -14px rgba(245,197,24,.9) }
+.ttlft::before{ background:linear-gradient(100deg,
+    rgba(226,62,66,.2) 0%, rgba(245,197,24,.09) 50%, rgba(58,116,232,.2) 100%) }
+.ttlft::after{ content:""; position:absolute; inset:0; border-radius:inherit; overflow:hidden;
+  pointer-events:none; opacity:.85;
+  background:
+    radial-gradient(2px 2px at 14% 76%, rgba(245,197,24,.9), transparent 60%),
+    radial-gradient(2px 2px at 71% 22%, rgba(245,197,24,.75), transparent 60%),
+    radial-gradient(1.5px 1.5px at 42% 88%, rgba(255,170,60,.8), transparent 60%),
+    radial-gradient(1.5px 1.5px at 88% 62%, rgba(245,197,24,.6), transparent 60%),
+    radial-gradient(2px 2px at 31% 36%, rgba(255,190,80,.5), transparent 60%);
+  animation:chispas 5.5s ease-in-out infinite }
+@keyframes chispas{
+  0%,100%{ transform:translateY(0); opacity:.5 }
+  50%    { transform:translateY(-7px); opacity:.95 } }
+
+/* ---- el cinturón, en oro ---- */
+.cint{ border-color:rgba(245,197,24,.42);
+  background:linear-gradient(135deg,rgba(245,197,24,.13),rgba(140,90,10,.07)),var(--card);
+  box-shadow:0 8px 24px -16px rgba(245,197,24,.8) }
+
+
+
+/* ---- las cuotas, cada una del color de su esquina ---- */
+.ob[data-pk="A"]{ background:linear-gradient(160deg,rgba(226,62,66,.17),rgba(226,62,66,.05));
+  border-color:rgba(226,62,66,.3) }
+.ob[data-pk="B"]{ background:linear-gradient(160deg,rgba(58,116,232,.17),rgba(58,116,232,.05));
+  border-color:rgba(58,116,232,.3) }
+.ob[data-pk="X"]{ background:linear-gradient(160deg,rgba(150,150,160,.14),rgba(150,150,160,.04));
+  border-color:rgba(160,160,170,.26) }
+.ob[data-pk="A"][aria-pressed="true"]{ background:linear-gradient(160deg,#e23e42,#9b1c22);
+  border-color:#ff7b7e; color:#fff }
+.ob[data-pk="B"][aria-pressed="true"]{ background:linear-gradient(160deg,#3a74e8,#1a3fa8);
+  border-color:#7ea8ff; color:#fff }
+.ob[aria-pressed="true"] .o,.ob[aria-pressed="true"] .k{ color:#fff }
+/* ---- la bandera, al lado del nombre ---- */
+.bnd{ font-size:14px; line-height:1; vertical-align:-1px; filter:drop-shadow(0 1px 2px rgba(0,0,0,.5)) }
+
 </style>
 <script type="module" src="app.js"></script>
 <script type="module" src="manager.js"></script>
