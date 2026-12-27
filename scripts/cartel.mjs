@@ -102,6 +102,82 @@ const PAISES = {
   "latvia":"LV","estonia":"EE","iceland":"IS","cyprus":"CY","malta":"MT"
 };
 
+/* La pagina de la velada NO trae el pais. La ficha de cada peleador si:
+   tiene "Place of Birth: Hidalgo Del Parral, Mex., Mexico", y el pais es
+   lo ultimo. Asi que vamos a la ficha, pero SOLO una vez por peleador en
+   toda la vida: una vez guardado, nunca se vuelve a mirar. */
+const paisDe = new Map();      // slug -> codigo, para no repetir en la misma vuelta
+let miradas = 0;
+const TOPE_FICHAS = Number(process.env.TOPE_FICHAS || 120);
+
+function codigoDe(texto) {
+  const x = limpia(String(texto || "")).toLowerCase();
+  if (!x) return null;
+  if (PAISES[x]) return PAISES[x];
+  // probamos de la ultima coma hacia atras, que es donde va el pais
+  const trozos = x.split(",").map(t => t.trim()).filter(Boolean).reverse();
+  for (const t of trozos) if (PAISES[t]) return PAISES[t];
+  for (const k in PAISES) if (x.includes(k)) return PAISES[k];
+  return null;
+}
+
+async function paisDeFicha(slug) {
+  if (!slug) return null;
+  if (paisDe.has(slug)) return paisDe.get(slug);
+  if (miradas >= TOPE_FICHAS) return null;      // mañana seguimos
+  miradas++;
+  const html = await bajar("https://www.ufc.com/athlete/" + slug);
+  await new Promise(r => setTimeout(r, 350));   // sin agobiar a la web
+  let cod = null;
+  if (html) {
+    // 1) el campo de la ficha
+    const m = /place of birth([\s\S]{0,260}?)(?:<\/div>\s*<\/div>|trains at|fighting style|status)/i.exec(html);
+    if (m) cod = codigoDe(m[1].replace(/<[^>]*>/g, " ").replace(/place of birth/i, ""));
+    // 2) si no, lo que dice la descripcion de la pagina
+    if (!cod) {
+      const d = /<meta[^>]+name="description"[^>]+content="([^"]{0,400})"/i.exec(html);
+      if (d) cod = gentilicio(d[1]);
+    }
+  }
+  paisDe.set(slug, cod);
+  log(`    ficha ${slug} → ${cod || "sin pais"}`);
+  return cod;
+}
+
+/* "is a Mexican professional mixed martial artist" → MX */
+const GENTILICIOS = {
+  mexican:"MX", american:"US", brazilian:"BR", russian:"RU", english:"GB", british:"GB",
+  scottish:"GB", welsh:"GB", irish:"IE", australian:"AU", canadian:"CA", spanish:"ES",
+  french:"FR", german:"DE", italian:"IT", dutch:"NL", belgian:"BE", swedish:"SE",
+  norwegian:"NO", danish:"DK", finnish:"FI", polish:"PL", czech:"CZ", austrian:"AT",
+  swiss:"CH", portuguese:"PT", ukrainian:"UA", belarusian:"BY", georgian:"GE",
+  armenian:"AM", azerbaijani:"AZ", kazakh:"KZ", uzbek:"UZ", kyrgyz:"KG", tajik:"TJ",
+  turkish:"TR", iranian:"IR", israeli:"IL", emirati:"AE", chinese:"CN", japanese:"JP",
+  korean:"KR", thai:"TH", filipino:"PH", indonesian:"ID", indian:"IN", vietnamese:"VN",
+  mongolian:"MN", argentine:"AR", argentinian:"AR", chilean:"CL", peruvian:"PE",
+  colombian:"CO", venezuelan:"VE", ecuadorian:"EC", uruguayan:"UY", bolivian:"BO",
+  cuban:"CU", dominican:"DO", jamaican:"JM", nigerian:"NG", cameroonian:"CM",
+  "south african":"ZA", ghanaian:"GH", kenyan:"KE", moroccan:"MA", algerian:"DZ",
+  tunisian:"TN", egyptian:"EG", senegalese:"SN", croatian:"HR", serbian:"RS",
+  bosnian:"BA", slovenian:"SI", albanian:"AL", bulgarian:"BG", romanian:"RO",
+  hungarian:"HU", greek:"GR", moldovan:"MD", lithuanian:"LT", latvian:"LV",
+  estonian:"EE", icelandic:"IS", "new zealander":"NZ", "kiwi":"NZ"
+};
+function gentilicio(texto) {
+  const x = String(texto || "").toLowerCase();
+  for (const g in GENTILICIOS) if (new RegExp("\\b" + g + "\\b").test(x)) return GENTILICIOS[g];
+  return null;
+}
+
+/* Los dos peleadores de un bloque, por el enlace a su ficha. Cada esquina
+   tiene dos enlaces (foto y nombre) al mismo sitio, de ahi el quitar repes. */
+function slugsDe(bloque) {
+  const vistos = [];
+  for (const m of bloque.matchAll(/ufc\.com\/athlete\/([a-z0-9-]+)/gi))
+    if (!vistos.includes(m[1])) vistos.push(m[1]);
+  return [vistos[0] || null, vistos[1] || null];
+}
+
 function paises(bloque) {
   const leo = t => {
     const x = limpia(String(t || "")).toLowerCase();
@@ -146,8 +222,6 @@ function rangos(bloque) {
   return [null, null];
 }
 
-let muestraBloque = "";
-
 function peleasUFC(html) {
   const out = [];
   const trozos = html.split('c-listing-fight__content');
@@ -159,12 +233,12 @@ function peleasUFC(html) {
     if (norm(nombres[0]) === norm(nombres[1])) { log(`  descarto pelea mal leída: ${nombres[0]} vs ${nombres[1]}`); continue; }
     const cls = limpia((b.match(/c-listing-fight__class-text[^>]*>([^<]*)</) || [])[1] || "");
     const peso = pesoEn(cls);
-    const rk = rangos(b), pa = paises(b);
-    if (!out.length) muestraBloque = b;
+    const rk = rangos(b), pa = paises(b), sl = slugsDe(b);
     out.push({
       a: nombres[0], b: nombres[1],
       aRank: rk[0] || null, bRank: rk[1] || null,
       aPais: pa[0] || null, bPais: pa[1] || null,
+      aSlug: sl[0] || null, bSlug: sl[1] || null,
       categoria: peso ? PESO_ES[peso] + (/title/i.test(cls) ? " · título" : "") : cls,
       titulo: /title/i.test(cls),
       ganador: null, metodo: null
@@ -393,10 +467,11 @@ async function guardar(velada) {
       const cambio = {};
       if ((p.aRank || null) !== (ya.a_record || null)) cambio.a_record = p.aRank || null;
       if ((p.bRank || null) !== (ya.b_record || null)) cambio.b_record = p.bRank || null;
-      // el pais solo se rellena, nunca se borra: si un dia la pagina deja
-      // de traerlo, nos quedamos con el que ya teniamos
-      if (p.aPais && p.aPais !== ya.a_pais) cambio.a_pais = p.aPais;
-      if (p.bPais && p.bPais !== ya.b_pais) cambio.b_pais = p.bPais;
+      // El pais se busca UNA sola vez por peleador: si ya lo tenemos
+      // guardado, ni se mira la ficha. Por eso esto no cuesta nada en
+      // las vueltas siguientes.
+      if (!ya.a_pais) { const c = p.aPais || await paisDeFicha(p.aSlug); if (c) cambio.a_pais = c; }
+      if (!ya.b_pais) { const c = p.bPais || await paisDeFicha(p.bSlug); if (c) cambio.b_pais = c; }
       if (Object.keys(cambio).length) {
         await escribe(`peleas?id=eq.${ya.id}`, { method: "PATCH", body: JSON.stringify(cambio) },
           `actualizaría el ranking de ${p.a} vs ${p.b}`);
@@ -407,24 +482,21 @@ async function guardar(velada) {
     await escribe("peleas", { method: "POST", body: JSON.stringify({
       evento_id: ev.id, a_nombre: p.a, b_nombre: p.b,
       a_record: p.aRank || null, b_record: p.bRank || null,
-      a_pais: p.aPais || null, b_pais: p.bPais || null,
+      a_pais: p.aPais || await paisDeFicha(p.aSlug) || null,
+      b_pais: p.bPais || await paisDeFicha(p.bSlug) || null,
       categoria: p.categoria || null, titulo: !!p.titulo,
       orden: velada.peleas.length - n, fuente: "casa",
       ext_id: `${velada.ext}#${norm(p.a).replace(/ /g, "-")}-${norm(p.b).replace(/ /g, "-")}` }) },
       `metería: ${p.a} vs ${p.b}`);
     nuevas++;
   }
-  velada.muestra = velada.muestra || muestraBloque;
   log(`  peleas nuevas: ${nuevas} (ya estaban ${velada.peleas.length - nuevas})`);
   if (rangosAl) log(`  rankings actualizados: ${rangosAl}`);
+  if (miradas) log(`  fichas de peleador miradas: ${miradas} (tope ${TOPE_FICHAS})`);
   const sinRango = velada.peleas.filter(p => !p.aRank && !p.bRank).length;
   if (sinRango === velada.peleas.length && velada.peleas.length)
     log(`  ! ninguna pelea traía ranking: puede que la UFC haya cambiado la página`);
-  const sinPais = velada.peleas.filter(p => !p.aPais && !p.bPais).length;
-  if (sinPais === velada.peleas.length && velada.peleas.length) {
-    log(`  ! ninguna pelea traía país. Pego aquí un trozo del HTML para verlo:`);
-    log("  >>> " + String(velada.muestra || "(no guardada)").slice(0, 1200).replace(/\s+/g, " "));
-  }
+ 
 
   // ---------- 2. peleas que se han caído del cartel ----------
   // Solo toco las que metió este robot. Las que has puesto tú a mano no
