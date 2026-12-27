@@ -59,12 +59,27 @@ const texto = JSON.stringify(salida);
 
 // Si no ha cambiado nada, no se toca: así no se hace un commit cada diez
 // minutos ensuciando el historial.
+//
+// Pero con una excepción: si el sello 'generado' se queda muy viejo, no
+// hay forma de distinguir "no ha cambiado nada" de "el robot está muerto".
+// Así que cada HORAS_LATIDO se reescribe igualmente, aunque los datos sean
+// idénticos. Es un commit al día, y a cambio el sello sirve de señal de
+// vida de verdad.
+const HORAS_LATIDO = Number(process.env.HORAS_LATIDO || 6);
 let igual = false;
 try {
   const viejo = JSON.parse(await readFile(SALIDA, "utf8"));
   const { generado: _a, ...restoViejo } = viejo;
   const { generado: _b, ...restoNuevo } = salida;
   igual = JSON.stringify(restoViejo) === JSON.stringify(restoNuevo);
+  if (igual) {
+    const horas = (Date.now() - new Date(viejo.generado).getTime()) / 36e5;
+    if (!(horas < HORAS_LATIDO)) {
+      igual = false;
+      console.log("Sin cambios, pero el sello lleva " + horas.toFixed(1) +
+                  " h: lo refresco para que se sepa que esto sigue vivo.");
+    }
+  }
 } catch (e) {}
 
 if (igual) {
