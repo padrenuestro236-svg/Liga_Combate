@@ -82,7 +82,7 @@ const PAISES = {
   "slovakia":"SK","austria":"AT","switzerland":"CH","portugal":"PT",
   "ukraine":"UA","belarus":"BY","georgia":"GE","armenia":"AM","azerbaijan":"AZ",
   "kazakhstan":"KZ","uzbekistan":"UZ","kyrgyzstan":"KG","tajikistan":"TJ",
-  "turkey":"TR","iran":"IR","iraq":"IQ","israel":"IL","jordan":"JO",
+  "turkey":"TR","turkiye":"TR","t\u00fcrkiye":"TR","iran":"IR","iraq":"IQ","israel":"IL","jordan":"JO",
   "united arab emirates":"AE","saudi arabia":"SA","bahrain":"BH","kuwait":"KW",
   "china":"CN","japan":"JP","south korea":"KR","korea":"KR","thailand":"TH",
   "philippines":"PH","indonesia":"ID","india":"IN","pakistan":"PK",
@@ -90,7 +90,9 @@ const PAISES = {
   "argentina":"AR","chile":"CL","peru":"PE","colombia":"CO","venezuela":"VE",
   "ecuador":"EC","uruguay":"UY","paraguay":"PY","bolivia":"BO","panama":"PA",
   "costa rica":"CR","cuba":"CU","dominican republic":"DO","puerto rico":"PR",
-  "jamaica":"JM","suriname":"SR","trinidad and tobago":"TT",
+  "jamaica":"JM","suriname":"SR","trinidad and tobago":"TT","guyana":"GY",
+  "el salvador":"SV","guatemala":"GT","honduras":"HN","nicaragua":"NI",
+  "haiti":"HT","bahamas":"BS","barbados":"BB",
   "nigeria":"NG","cameroon":"CM","south africa":"ZA","ghana":"GH","kenya":"KE",
   "morocco":"MA","algeria":"DZ","tunisia":"TN","egypt":"EG","angola":"AO",
   "congo":"CG","dr congo":"CD","senegal":"SN","ivory coast":"CI",
@@ -101,16 +103,32 @@ const PAISES = {
 };
 
 function paises(bloque) {
-  const trozos = [...bloque.matchAll(/country[^>]*>([\s\S]{0,160}?)<\/div>/gi)]
-    .map(m => limpia(m[1].replace(/<[^>]*>/g, " ")).toLowerCase())
-    .filter(t => t && t.length < 40);
   const leo = t => {
-    if (PAISES[t]) return PAISES[t];
-    for (const k in PAISES) if (t.includes(k)) return PAISES[k];
+    const x = limpia(String(t || "")).toLowerCase();
+    if (!x || x.length > 40) return null;
+    if (PAISES[x]) return PAISES[x];
+    for (const k in PAISES) if (x.includes(k)) return PAISES[k];
     return null;
   };
-  if (trozos.length >= 2) return [leo(trozos[0]), leo(trozos[1])];
-  return [null, null];
+  // 1) lo mas limpio: el alt de la banderita, "Mexico Flag"
+  let trozos = [...bloque.matchAll(/alt="([^"]{2,40}?)\s*flag"/gi)].map(m => m[1]);
+  // 2) si no, el texto que hay junto a la clase country
+  if (trozos.length < 2)
+    trozos = [...bloque.matchAll(/country[^>]*>([\s\S]{0,220}?)<\/div>/gi)]
+      .map(m => limpia(m[1].replace(/<[^>]*>/g, " ")));
+  // 3) y si tampoco, cualquier nombre de pais suelto en el bloque, en orden
+  if (trozos.length < 2) {
+    const vistos = [];
+    const texto = limpia(bloque.replace(/<[^>]*>/g, " ")).toLowerCase();
+    for (const k of Object.keys(PAISES)) {
+      let i = texto.indexOf(k);
+      while (i !== -1) { vistos.push([i, PAISES[k]]); i = texto.indexOf(k, i + k.length); }
+    }
+    vistos.sort((a, b) => a[0] - b[0]);
+    if (vistos.length >= 2) return [vistos[0][1], vistos[1][1]];
+    return [null, null];
+  }
+  return [leo(trozos[0]), leo(trozos[1])];
 }
 
 // El puesto de cada uno en el ranking de su peso, tal y como lo pone la UFC:
