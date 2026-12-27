@@ -188,6 +188,70 @@ function gentilicio(texto) {
   return null;
 }
 
+/* ---------------------------------------------------------------------
+   El WOW no publica el pais de nadie, ni tiene ficha por peleador. Asi
+   que para los suyos tiramos de Sherdog, que si lo marca con la etiqueta
+   estandar itemprop="nationality".
+
+   Con MUCHO cuidado: solo se acepta si el nombre de la ficha coincide
+   EXACTAMENTE con el nuestro (sin tildes y sin mayusculas). Si hay la
+   menor duda, se deja sin bandera. Mas vale ninguna que una falsa.
+   --------------------------------------------------------------------- */
+const paisSher = new Map();
+let miradasSher = 0;
+const TOPE_SHERDOG = Number(process.env.TOPE_SHERDOG || 40);
+
+const sinTildes = t => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+const llaveNombre = t => sinTildes(t).toLowerCase().replace(/[^a-z ]/g, " ")
+  .replace(/\b(jr|sr|ii|iii)\b/g, " ").split(/\s+/).filter(Boolean).join(" ");
+
+async function paisSherdog(nombre) {
+  const clave = llaveNombre(nombre);
+  if (!clave || clave.split(" ").length < 2) return null;   // un solo nombre: ni lo intento
+  if (paisSher.has(clave)) return paisSher.get(clave);
+  if (miradasSher >= TOPE_SHERDOG) return null;
+  miradasSher++;
+  let cod = null;
+  try {
+    const busca = await bajar("https://www.sherdog.com/stats/fightfinder?SearchTxt=" +
+      encodeURIComponent(sinTildes(nombre)));
+    if (busca) {
+      // de los resultados, el primero cuyo nombre sea exactamente el nuestro
+      let ficha = null;
+      for (const m of busca.matchAll(/href="(\/fighter\/[^"]+)"[^>]*>([^<]{2,60})</g)) {
+        if (llaveNombre(m[2]) === clave) { ficha = m[1]; break; }
+      }
+      if (!ficha) log(`    sherdog: no hay ninguno que se llame igual que ${nombre}`);
+      else {
+        await new Promise(r => setTimeout(r, 500));
+        const html = await bajar("https://www.sherdog.com" + ficha);
+        if (html) {
+          // 1) la etiqueta estandar
+          const n = /itemprop="nationality"[^>]*>([^<]{2,40})</i.exec(html);
+          if (n) cod = codigoDe(n[1]);
+          // 2) por si cambian la etiqueta: el nombre va antes de la palabra Country
+          if (!cod) {
+            const texto = limpia(html.replace(/<[^>]*>/g, " "));
+            const c = /([A-Za-z \u00c0-\u024f]{3,30})\s+[^]{0,60}?\bCountry\b/.exec(texto);
+            if (c) cod = codigoDe(c[1]);
+          }
+          // y comprobamos que la ficha es de quien creemos
+          const t = /<h1[^>]*>([\s\S]{0,120}?)<\/h1>/i.exec(html);
+          const suyo = t ? llaveNombre(t[1].replace(/<[^>]*>/g, " ")) : "";
+          if (suyo && suyo !== clave) {
+            log(`    sherdog: la ficha era de "${suyo}", no de "${clave}". Lo dejo.`);
+            cod = null;
+          }
+        }
+      }
+    }
+  } catch (e) { log(`    sherdog fallo con ${nombre}: ${String(e.message || e).slice(0, 80)}`); }
+  await new Promise(r => setTimeout(r, 500));
+  paisSher.set(clave, cod);
+  log(`    sherdog ${nombre} \u2192 ${cod || "sin pais"}`);
+  return cod;
+}
+
 /* Los dos peleadores de un bloque, por el enlace a su ficha. Cada esquina
    tiene dos enlaces (foto y nombre) al mismo sitio, de ahi el quitar repes. */
 function slugsDe(bloque) {
@@ -489,8 +553,8 @@ async function guardar(velada) {
       // El pais se busca UNA sola vez por peleador: si ya lo tenemos
       // guardado, ni se mira la ficha. Por eso esto no cuesta nada en
       // las vueltas siguientes.
-      if (!ya.a_pais) { const c = p.aPais || await paisDeFicha(p.aSlug); if (c) cambio.a_pais = c; }
-      if (!ya.b_pais) { const c = p.bPais || await paisDeFicha(p.bSlug); if (c) cambio.b_pais = c; }
+      if (!ya.a_pais) { const c = p.aPais || await paisDeFicha(p.aSlug) || await paisSherdog(p.a); if (c) cambio.a_pais = c; }
+      if (!ya.b_pais) { const c = p.bPais || await paisDeFicha(p.bSlug) || await paisSherdog(p.b); if (c) cambio.b_pais = c; }
       if (Object.keys(cambio).length) {
         await escribe(`peleas?id=eq.${ya.id}`, { method: "PATCH", body: JSON.stringify(cambio) },
           `actualizaría el ranking de ${p.a} vs ${p.b}`);
@@ -501,8 +565,8 @@ async function guardar(velada) {
     await escribe("peleas", { method: "POST", body: JSON.stringify({
       evento_id: ev.id, a_nombre: p.a, b_nombre: p.b,
       a_record: p.aRank || null, b_record: p.bRank || null,
-      a_pais: p.aPais || await paisDeFicha(p.aSlug) || null,
-      b_pais: p.bPais || await paisDeFicha(p.bSlug) || null,
+      a_pais: p.aPais || await paisDeFicha(p.aSlug) || await paisSherdog(p.a) || null,
+      b_pais: p.bPais || await paisDeFicha(p.bSlug) || await paisSherdog(p.b) || null,
       categoria: p.categoria || null, titulo: !!p.titulo,
       orden: velada.peleas.length - n, fuente: "casa",
       ext_id: `${velada.ext}#${norm(p.a).replace(/ /g, "-")}-${norm(p.b).replace(/ /g, "-")}` }) },
@@ -512,6 +576,7 @@ async function guardar(velada) {
   log(`  peleas nuevas: ${nuevas} (ya estaban ${velada.peleas.length - nuevas})`);
   if (rangosAl) log(`  rankings actualizados: ${rangosAl}`);
   if (miradas) log(`  fichas de peleador miradas: ${miradas} (tope ${TOPE_FICHAS})`);
+  if (miradasSher) log(`  consultas a Sherdog: ${miradasSher} (tope ${TOPE_SHERDOG})`);
   const sinRango = velada.peleas.filter(p => !p.aRank && !p.bRank).length;
   if (sinRango === velada.peleas.length && velada.peleas.length)
     log(`  ! ninguna pelea traía ranking: puede que la UFC haya cambiado la página`);
