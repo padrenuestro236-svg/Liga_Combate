@@ -513,7 +513,12 @@ async function escribe(ruta, opts, queHaria) {
 }
 
 async function guardar(velada) {
-  if (!velada || !velada.peleas.length) return;
+  // Una velada sin peleas SI se guarda, siempre que traiga fecha propia:
+  // asi aparece en la app en cuanto la promotora anuncia el dia, y se va
+  // llenando sola segun publica el cartel. Sin fecha no se crea (mas
+  // abajo), porque una velada sin dia no se puede ni colocar en el
+  // calendario ni exportar a la cartelera.
+  if (!velada) return;
   const evs = await sb(`eventos?select=id,nombre,promotora,fecha,ext_id`);
   let ev = evs.find(e => e.ext_id === velada.ext);
   if (!ev && velada.fecha) {
@@ -647,9 +652,14 @@ async function main() {
   for (const v of wows) if (v.fecha) (porFecha[v.fecha.toISOString().slice(0,10)] ||= []).push(v);
   for (const [dia, lista] of Object.entries(porFecha)) {
     if (lista.length < 2) continue;
-    const buena = lista.reduce((x, y) => (y.num > x.num ? y : x));
-    log(`\n  ${lista.length} veladas del WOW dicen la misma fecha (${dia}): me quedo solo con ${buena.nombre}`);
-    for (const v of lista) if (v !== buena) v.fecha = null;
+    // Antes me quedaba con la del numero mas alto, suponiendo que el cartel
+    // de "proximo evento" era suyo. Eso es adivinar: si el proximo es el 36,
+    // le estaba colgando su fecha al 37. Una fecha real en la velada que no
+    // es confunde igual que una inventada. Asi que si varias paginas dicen
+    // lo mismo, esa fecha no vale para ninguna: ya la pondran cuando la
+    // publiquen de verdad.
+    log(`\n  ${lista.length} veladas del WOW dicen la misma fecha (${dia}): no me fio de ninguna`);
+    for (const v of lista) v.fecha = null;
   }
   for (const v of wows) {
     if (v.fecha && v.fecha.getTime() < limite && v.fecha.getTime() > Date.now() - 2 * 864e5) todas.push(v);
