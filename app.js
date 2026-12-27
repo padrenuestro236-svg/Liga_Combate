@@ -255,7 +255,8 @@ async function cargar(){
     S.eventos=(evs.data||[]).map(e=>({
       id:e.id,nombre:e.nombre,promotora:e.promotora,disciplina:e.disciplina,fecha:e.fecha,lugar:e.lugar,
       peleas:(e.peleas||[]).sort((a,b)=>(a.orden-b.orden)).map(p=>({
-        id:p.id,a:{nombre:p.a_nombre,record:p.a_record},b:{nombre:p.b_nombre,record:p.b_record},
+        id:p.id,a:{nombre:p.a_nombre,record:p.a_record,pais:p.a_pais},
+              b:{nombre:p.b_nombre,record:p.b_record,pais:p.b_pais},
         categoria:p.categoria,
         cuotaA:p.cuota_a==null?null:Number(p.cuota_a),
         cuotaB:p.cuota_b==null?null:Number(p.cuota_b),
@@ -497,11 +498,15 @@ function renderPeleas(){
     if(!peleas.length)h+='<div class="note">Cartelera por confirmar.</div>';
     for(const f of peleas){
       const cer=cerrada(ev,f),mk=conMercado(f)?metodos(f,ev):null,open=!!S.abiertos[f.id],tres=Number(f.cuotaX)>1;
-      h+='<div class="ft"><div class="ft-top"><span class="ft-cat">'+esc(f.categoria||"")+'</span><span>'+
+      h+='<div class="ft'+(f.titulo?" ttlft":"")+'"><div class="ft-top"><span class="ft-cat">'+esc(f.categoria||"")+'</span><span>'+
          (f.titulo?'<span class="pill ttl">título</span> ':'')+
          (f.fuente==="estimada"?'<span class="pill est">cuota estimada</span>':'')+'</span></div>';
-      h+='<div class="ft-row"><div><div class="ft-nm">'+esc(f.a.nombre)+'</div>'+(f.a.record?'<div class="ft-rec">'+esc(f.a.record)+'</div>':'')+'</div>'+
-         '<div class="vs">VS</div><div><div class="ft-nm r">'+esc(f.b.nombre)+'</div>'+
+      const bA=bandera(f.a.pais),bB=bandera(f.b.pais);
+      h+='<div class="ft-row"><div><div class="ft-nm">'+
+         (bA?'<span class="bnd">'+bA+'</span> ':'')+esc(f.a.nombre)+'</div>'+
+         (f.a.record?'<div class="ft-rec">'+esc(f.a.record)+'</div>':'')+'</div>'+
+         '<div class="vs">VS</div><div><div class="ft-nm r">'+esc(f.b.nombre)+
+         (bB?' <span class="bnd">'+bB+'</span>':'')+'</div>'+
          (f.b.record?'<div class="ft-rec" style="text-align:right">'+esc(f.b.record)+'</div>':'')+'</div></div>';
       const ob=(mer,pick,cu,kk)=>{
         if(!(Number(cu)>1))return "";
@@ -658,21 +663,21 @@ function fila(x,i,saldo,benef,sub,meses){
    del finalizador, no hay nada que recalcular.                        */
 
 const CARTAS={
-  corte:{n:"El corte",i:"\u2702\uFE0F",c:"Ataque",pide:["rival"],
+  corte:{n:"El corte",i:"\u2702\uFE0F",c:"Ataque",col:["#f0545a","#9b1c22"],pide:["rival"],
     d:"A un rival, su resultado de la noche cuenta la mitad. Su dinero no se toca."},
-  atraco:{n:"El atraco",i:"\uD83E\uDD77",c:"Ataque",pide:["rival"],
+  atraco:{n:"El atraco",i:"\uD83E\uDD77",c:"Ataque",col:["#a07bff","#4c1d95"],pide:["rival"],
     d:"Apuestas por qui\u00e9n va a ganar la velada. Si aciertas, el cintur\u00f3n es tuyo en vez de suyo."},
-  bloqueo:{n:"El bloqueo",i:"\uD83D\uDD12",c:"Ataque",pide:["jugada"],
+  bloqueo:{n:"El bloqueo",i:"\uD83D\uDD12",c:"Ataque",col:["#ff9143","#b4480c"],pide:["jugada"],
     d:"Reservas una jugada: nadie m\u00e1s puede apostarla. Se publica al momento."},
-  guardia:{n:"La guardia",i:"\uD83D\uDEE1\uFE0F",c:"Defensa",pide:[],
+  guardia:{n:"La guardia",i:"\uD83D\uDEE1\uFE0F",c:"Defensa",col:["#4b94ff","#1a3fa8"],pide:[],
     d:"Esta velada ninguna carta te toca. Si te cortan o te atracan, rebota."},
-  chivato:{n:"El chivato",i:"\uD83D\uDD75\uFE0F",c:"Info",pide:["pelea"],
-    d:"Ves lo que ha apostado la liga en una pelea, con tiempo de copiar."},
-  prensa:{n:"Rueda de prensa",i:"\uD83C\uDFA4",c:"Social",pide:["rival","pelea"],
-    d:"El boleto de un rival en esa pelea se hace p\u00fablico. No se entera hasta que empieza."},
-  finalizador:{n:"El finalizador",i:"\uD83D\uDCA5",c:"De la casa",pide:["pelea"],
+  chivato:{n:"La esquina",i:"\uD83E\uDDE4",c:"Info",col:["#1fd1b4","#0b6157"],pide:["pelea"],
+    d:"Tu esquina te sopla lo que ha apostado la liga en una pelea, con tiempo de copiar."},
+  prensa:{n:"El careo",i:"\uD83D\uDC41\uFE0F",c:"Cara a cara",col:["#f5c518","#8a5c06"],pide:["rival","pelea"],
+    d:"Le aguantas la mirada a un rival: su boleto de esa pelea se hace p\u00fablico. No se entera hasta que empieza."},
+  finalizador:{n:"El finalizador",i:"\uD83D\uDCA5",c:"De la casa",col:["#ff5fa8","#8d1049"],pide:["pelea"],
     d:"Si esa pelea acaba antes de las tarjetas, tu resultado de la noche se multiplica por 1,5."},
-  doble:{n:"Doble o nada",i:"\uD83C\uDFB2",c:"Riesgo",pide:["boleto"],
+  doble:{n:"Doble o nada",i:"\uD83C\uDFB2",c:"Riesgo",col:["#3ddc73","#136b33"],pide:["boleto"],
     d:"Uno de tus boletos cuenta el doble para la velada, gane o pierda."}};
 
 function cartasVelada(evId){
@@ -728,10 +733,44 @@ function pintaMiCarta(){
   const c=miCarta(); if(!c)return "";
   const d=CARTAS[c.tipo]; if(!d)return "";
   const ev=eventoDe(c.evento_id);
-  return '<button class="crt" id="verCarta"><span class="ci">'+d.i+'</span>'+
+  return '<button class="crt" id="verCarta" style="'+estiloCarta(c.tipo)+'">'+
+    '<span class="ci">'+d.i+'</span>'+
     '<span class="ct"><b>'+esc(d.n)+'</b><span>Carta sin jugar'+
     (ev?" para "+esc(ev.nombre):"")+' \u00b7 toca para verla</span></span>'+
     '<span class="cf">&rsaquo;</span></button>';}
+
+/* La bandera sale del codigo de pais, sin imagenes: "ES" son las dos
+   letras convertidas a los simbolos regionales que el movil dibuja como
+   bandera. Si el codigo no vale, no se pinta nada y ya esta. */
+function bandera(cod){
+  const c=String(cod||"").trim().toUpperCase();
+  if(!/^[A-Z]{2}$/.test(c))return "";
+  return String.fromCodePoint(0x1F1E6+c.charCodeAt(0)-65,
+                              0x1F1E6+c.charCodeAt(1)-65);}
+
+/* El color propio de cada carta, para que se reconozca de un vistazo
+   sin leer el nombre. */
+function estiloCarta(tipo){
+  const d=CARTAS[tipo]; if(!d||!d.col)return "";
+  return "--c1:"+d.col[0]+";--c2:"+d.col[1];}
+
+/* La baraja entera, en rejilla. Se usa en Cómo va para que se vea de
+   golpe lo que hay, en vez de una lista de texto. */
+function rejillaCartas(){
+  return '<div class="baraja">'+Object.keys(CARTAS).map(k=>{
+    const d=CARTAS[k];
+    return '<button class="bcar" data-bc="'+k+'" style="'+estiloCarta(k)+'">'+
+      '<span class="cuerpo"></span><span class="dentro">'+
+      '<span class="bi">'+d.i+'</span><b>'+esc(d.n)+'</b>'+
+      '<em>'+esc(d.c)+'</em></span></button>';}).join("")+'</div>';}
+
+/* Tocas una carta de la rejilla y te cuenta qué hace. */
+function hojaQueHace(tipo){
+  const d=CARTAS[tipo]; if(!d)return;
+  mini('<div class="ckTop" style="'+estiloCarta(tipo)+'"><span class="ckI">'+d.i+'</span>'+
+    '<div><b>'+esc(d.n)+'</b><em>'+esc(d.c)+'</em></div></div>'+
+    '<p class="ckD">'+esc(d.d)+'</p>'+
+    '<button class="btn sec" data-x="0">Cerrar</button>');}
 
 /* ---------- lo que hay bloqueado ahora mismo ---------- */
 function pintaBloqueos(){
@@ -766,7 +805,8 @@ function pintaCartasVelada(ev){
       if(c.objetivo_id)q+=" contra "+esc(nombrePorId(c.objetivo_id));
       if(c.pelea_id){const h=findFight(c.pelea_id);
         if(h)q+=" en "+esc(h.f.a.nombre+" vs "+h.f.b.nombre);}
-      return '<div class="cv"><span>'+d.i+'</span><div>'+q+'</div></div>';}).join("")+'</div>';}
+      return '<div class="cv"><span class="cvi" style="'+estiloCarta(c.tipo)+'">'+d.i+
+        '</span><div>'+q+'</div></div>';}).join("")+'</div>';}
 
 /* ---------- los duelos de la liga ---------- */
 function pintaDuelos(){
@@ -824,7 +864,7 @@ function hojaCarta(){
   const mios=(me?betsDe(me):[]).filter(b=>{const v=veladaDeBoleto(b);return ev&&v&&v.id===ev.id;});
   const opP=peleas.map(f=>[f.id,f.a.nombre+" vs "+f.b.nombre]);
 
-  let h='<div class="ckTop"><span class="ckI">'+d.i+'</span>'+
+  let h='<div class="ckTop" style="'+estiloCarta(c.tipo)+'"><span class="ckI">'+d.i+'</span>'+
         '<div><b>'+esc(d.n)+'</b><em>'+esc(d.c)+'</em></div></div>'+
         '<p class="ckD">'+esc(d.d)+'</p>';
   if(d.pide.includes("rival"))
@@ -961,7 +1001,7 @@ function hojaSugerir(){
     if(error)return msg.textContent=error.message||"No se pudo enviar.";
     celebra("\ud83d\udce8","Enviado",
       "Gracias. Lo leo todo, aunque no conteste una por una.");};}
-const CACHE_VER="v54";
+const CACHE_VER="v55";
 
 /* ===================== LOS AVISOS AL MÓVIL =====================
    Para que te salte el aviso de que empieza la velada y aún no has
@@ -1382,7 +1422,7 @@ function renderAdmin(){
     h+='<div class="box"><h3>Añadir pelea</h3><div class="hint">Mete solo el ganador: los métodos se calculan solos. Puedes dejar las cuotas vacías y ponerlas luego.</div>'+
       '<div class="fld"><label>Evento</label><select id="aFtE">'+evs.map(e=>'<option value="'+esc(e.id)+'">'+esc(e.nombre)+'</option>').join("")+'</select></div>'+
       '<div class="g2"><div class="fld"><label>Luchador A</label><input id="aFtA"></div><div class="fld"><label>Ranking A</label><input id="aFtAR" placeholder="#8"></div></div>'+
-      '<div class="g2"><div class="fld"><label>Luchador B</label><input id="aFtB"></div><div class="fld"><label>Ranking B</label><input id="aFtBR" placeholder="Campeón"></div></div>'+
+      '<div class="g2"><div class="fld"><label>Luchador B</label><input id="aFtB"></div><div class="fld"><label>Ranking B</label><input id="aFtBR" placeholder="Campeón"><label>País A</label><input id="aFtAP" placeholder="BR" maxlength="2"><label>País B</label><input id="aFtBP" placeholder="ES" maxlength="2"></div></div>'+
       '<div class="fld"><label>Categoría</label><input id="aFtC" placeholder="Peso ligero"></div>'+
       '<div class="g3"><div class="fld"><label>Cuota A</label><input id="aFtCA" type="number" step="0.01" inputmode="decimal"></div>'+
       '<div class="fld"><label>Cuota B</label><input id="aFtCB" type="number" step="0.01" inputmode="decimal"></div>'+
@@ -1433,6 +1473,7 @@ function wireAdmin(){
     if((ca&&!(ca>1))||(cb&&!(cb>1)))return alertBox("Las cuotas tienen que ser mayores que 1.");
     if((ca>1)!==(cb>1))return alertBox("Pon las dos cuotas o ninguna.");
     const row={evento_id:eid,a_nombre:na,a_record:g("#aFtAR"),b_nombre:nb,b_record:g("#aFtBR"),
+      a_pais:(g("#aFtAP")||"").toUpperCase()||null,b_pais:(g("#aFtBP")||"").toUpperCase()||null,
       categoria:g("#aFtC"),cuota_a:ca>1?ca:null,cuota_b:cb>1?cb:null,titulo:!!g("#aFtT"),
       fuente:g("#aFtS")==="estimada"?"estimada":"casa"};
     if(cx>1)row.cuota_x=cx;
@@ -1541,10 +1582,9 @@ function renderAyuda(){
    '<li><b>Racha:</b> veladas seguidas acabando en verde.</li></ul></div>'+
    '<div class="hp"><h3>Las cartas</h3>'+
    '<p>Cada velada te toca <b>una carta al azar</b>. O la juegas antes de que empiece, o se pierde. '+
-   'Las cartas <b>no tocan tu dinero</b>: solo cuentan para el cinturón de esa noche.</p><ul>'+
-   Object.keys(CARTAS).map(k=>'<li>'+CARTAS[k].i+' <b>'+esc(CARTAS[k].n)+':</b> '+
-     esc(CARTAS[k].d)+'</li>').join("")+
-   '</ul><p>Se destapan todas cuando arranca la velada. El <b>bloqueo</b> es la excepción: '+
+   'Las cartas <b>no tocan tu dinero</b>: solo cuentan para el cinturón de esa noche. '+
+   'Toca una para ver qué hace.</p><ul>'+
+   '</ul>'+rejillaCartas()+'<p>Se destapan todas cuando arranca la velada. El <b>bloqueo</b> es la excepción: '+
    'se publica al momento, para que nadie apueste eso sin saberlo.</p></div>'+
    '<div class="hp"><h3>Los duelos</h3><ul>'+
    '<li>Retas a alguien por una jugada y una cantidad. Si acepta, el que acierte <b>se lleva ese dinero del otro</b>.</li>'+
@@ -1572,6 +1612,7 @@ function renderAyuda(){
    '<div style="font-size:12px;color:var(--tx3);margin-top:14px">Sesión: '+esc(S.email||"")+'</div>'+
    '<button class="btn sec" id="salir" style="margin-top:8px">Cerrar sesión</button></div>';
   pintaAvisos().catch(()=>{});
+  document.querySelectorAll("[data-bc]").forEach(b=>b.onclick=()=>hojaQueHace(b.dataset.bc));
   const me=yo(),inp=$("#apN"); if(inp&&me&&me.apodo)inp.value=me.apodo;
   const b=$("#apGo"); if(b)b.onclick=async()=>{
     const v=String(inp.value||"").trim().slice(0,24);
