@@ -461,11 +461,23 @@ function renderPeleas(){
   let ban="";
   ban+=pintaMiCarta()+pintaRetos()+pintaBloqueos();
   const falt=meFaltan();
-  if(falt)ban+='<div class="falt"><b>Te faltan '+falt.n+(falt.n===1?" pelea":" peleas")+
-    '</b> por apostar en '+esc(falt.ev.nombre)+'</div>';
+  if(falt){
+    const h=Math.round(falt.dias*24);
+    const cuando=h<1?"está empezando":h<24?("empieza en "+h+(h===1?" hora":" horas"))
+                    :("empieza en "+Math.round(falt.dias)+" días");
+    ban+='<div class="falt"><b>'+esc(falt.ev.nombre)+'</b> '+esc(cuando)+
+      ' y no has apostado nada.</div>';}
   if(me&&pctJornada()){const sk=semKey(Date.now()),pr=presupuesto(me),ga=gastadoJornada(me,sk);
     ban+='<div class="note"><b>Jornada '+esc(semNom(sk))+'</b><br>Tope '+money(pr)+S.liga.moneda+' ('+pctJornada()+'% de tu patrimonio) · gastado '+money(ga)+S.liga.moneda+' · te quedan <b>'+money(Math.max(0,pr-ga))+S.liga.moneda+'</b></div>';}
   const cablea=()=>{
+    const dv=$("#daleVuelta");
+    if(dv)dv.onclick=()=>{
+      const id=dv.dataset.cid;
+      if(SIN_MOVIMIENTO()){ marcaVista(id); renderPeleas(); return; }
+      // media vuelta, se cambia la cara por detrás, y acaba el giro
+      dv.classList.add("girando");
+      setTimeout(()=>{ marcaVista(id); renderPeleas();
+        const n=$("#verCarta"); if(n)n.classList.add("recien"); },330);};
     const vc=$("#verCarta"); if(vc)vc.onclick=hojaCarta;
     box.querySelectorAll("[data-si]").forEach(b=>b.onclick=()=>respondeReto(b.dataset.si,true));
     box.querySelectorAll("[data-no]").forEach(b=>b.onclick=()=>respondeReto(b.dataset.no,false));};
@@ -729,10 +741,23 @@ function misRetos(){
     (()=>{const h=findFight(d.pelea_id);return h&&!cerrada(h.ev,h.f);})());}
 
 /* ---------- la chapa de la carta que tienes en mano ---------- */
+/* ¿Ya le he dado la vuelta a esta carta? Se guarda en el móvil, por carta,
+   para que el momento de descubrirla pase una sola vez. */
+const vistaClave = id => "lcCarta:" + id;
+function cartaVista(id){ try{ return !!localStorage.getItem(vistaClave(id)); }catch(e){ return true; } }
+function marcaVista(id){ try{ localStorage.setItem(vistaClave(id),"1"); }catch(e){} }
+
 function pintaMiCarta(){
   const c=miCarta(); if(!c)return "";
   const d=CARTAS[c.tipo]; if(!d)return "";
   const ev=eventoDe(c.evento_id);
+  // Boca abajo hasta que la toques. Es su momento: no se le quita.
+  if(!cartaVista(c.id))
+    return '<button class="crt tapada" id="daleVuelta" data-cid="'+esc(c.id)+'">'+
+      '<span class="dorso"><span class="oct"></span></span>'+
+      '<span class="ct"><b>Te ha tocado una carta</b>'+
+      '<span>Para '+esc(ev?ev.nombre:"la próxima velada")+' \u00b7 tócala para darle la vuelta</span>'+
+      '</span><span class="cf">\u21bb</span></button>';
   return '<button class="crt" id="verCarta" style="'+estiloCarta(c.tipo)+'">'+
     '<span class="ci">'+d.i+'</span>'+
     '<span class="ct"><b>'+esc(d.n)+'</b><span>Carta sin jugar'+
@@ -867,9 +892,18 @@ function hojaCarta(){
   let h='<div class="ckTop" style="'+estiloCarta(c.tipo)+'"><span class="ckI">'+d.i+'</span>'+
         '<div><b>'+esc(d.n)+'</b><em>'+esc(d.c)+'</em></div></div>'+
         '<p class="ckD">'+esc(d.d)+'</p>';
+  // Al rival se le elige tocándole la cara, no en un desplegable: es a una
+  // persona a quien se la vas a jugar, no una opción de un formulario.
   if(d.pide.includes("rival"))
-    h+=selHTML("ckRival","Contra qui\u00e9n",rivales.map(j=>[j.id,nombreDe(j)]),
-               "Est\u00e1s solo en la liga: invita a alguien primero.");
+    h+= rivales.length
+      ? '<div class="fld"><label>Contra qui\u00e9n</label>'+
+        '<div class="caras" id="ckCaras">'+rivales.map((j,i)=>
+          '<button type="button" class="cara'+(i===0?" el":"")+'" data-r="'+esc(j.id)+'">'+
+          '<span class="av" style="background:'+col(j.id)+'">'+esc(ini(nombreDe(j)))+'</span>'+
+          '<span class="nm">'+esc(nombreDe(j))+'</span></button>').join("")+
+        '</div><input type="hidden" id="ckRival" value="'+esc(rivales[0].id)+'"></div>'
+      : '<div class="fld"><label>Contra qui\u00e9n</label>'+
+        '<div class="vacio">Est\u00e1s solo en la liga: invita a alguien primero.</div></div>';
   if(d.pide.includes("pelea")||d.pide.includes("jugada"))
     h+=selHTML("ckPelea","En qu\u00e9 pelea",opP,"No queda ninguna pelea abierta.");
   if(d.pide.includes("jugada"))
@@ -883,6 +917,12 @@ function hojaCarta(){
      '<button class="btn" id="ckVa">Jugar la carta</button>'+
      '<button class="btn sec" data-x="0" style="margin-top:8px">Ahora no</button>';
   mini(h);
+  // elegir cara
+  const caras=document.querySelectorAll("#ckCaras .cara");
+  caras.forEach(b=>b.onclick=()=>{
+    caras.forEach(x=>x.classList.remove("el"));
+    b.classList.add("el");
+    const hid=$("#ckRival"); if(hid)hid.value=b.dataset.r;});
 
   const pintaOps=()=>{
     const box=document.getElementById("ckOpsBox"),ps=document.getElementById("ckPelea");
@@ -1001,7 +1041,7 @@ function hojaSugerir(){
     if(error)return msg.textContent=error.message||"No se pudo enviar.";
     celebra("\ud83d\udce8","Enviado",
       "Gracias. Lo leo todo, aunque no conteste una por una.");};}
-const CACHE_VER="v55";
+const CACHE_VER="v56";
 
 /* ===================== LOS AVISOS AL MÓVIL =====================
    Para que te salte el aviso de que empieza la velada y aún no has
@@ -1273,15 +1313,21 @@ function fichaDe(j){
           campeon:!!(ci.campeon&&ci.campeon.id===j.id)};}
 
 /* Peleas de la próxima velada en las que todavía no has puesto nada. */
+/* Esto NO es para darte la tabarra con las peleas que te faltan: nadie
+   apuesta a las diez de un cartel. Solo salta si no has puesto NADA y la
+   velada está encima. Si ya has apostado algo, calladito. */
 function meFaltan(){
   const me=yo(); if(!me)return null;
   const prox=S.eventos.filter(e=>evEstado(e)!=="fin")
     .sort((a,b)=>new Date(a.fecha)-new Date(b.fecha))[0];
   if(!prox)return null;
-  const mias=new Set();
-  for(const b of betsDe(me)) for(const s of (b.sel||[])) mias.add(s.fid);
-  const n=vivas(prox).filter(f=>conMercado(f)&&!cerrada(prox,f)&&!mias.has(f.id)).length;
-  return n>0?{ev:prox,n}:null;}
+  const dias=(new Date(prox.fecha).getTime()-Date.now())/864e5;
+  if(dias>3)return null;                       // todavía queda mucho
+  const suyas=new Set(vivas(prox).map(f=>f.id));
+  for(const b of betsDe(me))
+    for(const x of (b.sel||[])) if(suyas.has(x.fid)) return null;   // ya ha apostado
+  const n=vivas(prox).filter(f=>conMercado(f)&&!cerrada(prox,f)).length;
+  return n>0?{ev:prox,n,dias}:null;}
 
 const SVG_CINT='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" '+
   'stroke-linecap="round" stroke-linejoin="round"><path d="M2 9h20v6H2z"/>'+
