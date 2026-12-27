@@ -12,6 +12,8 @@
 //  Qué NO hace todavía: resolver resultados. Eso va aparte.
 // =====================================================================
 
+import { writeFile } from "node:fs/promises";
+
 const SUPABASE_URL  = process.env.SUPABASE_URL;
 const SERVICE_KEY   = process.env.SUPABASE_SERVICE_KEY;
 const ODDS_KEY      = process.env.ODDS_API_KEY;
@@ -406,13 +408,13 @@ export async function sincronizar() {
   log(`\nResumen: ${nuevasV} veladas, ${nuevasP} peleas nuevas, ${cambios} cuotas movidas, ` +
       `${anulados} anuladas, ${sospechosos} en observación.`);
 
-  if (creditos !== null && creditos < CREDITOS_MIN) {
-    log(`\n================ AVISO ================`);
-    log(`Quedan ${creditos} créditos en The Odds API (el aviso salta por debajo de ${CREDITOS_MIN}).`);
-    log(`Cuando lleguen a cero, las cuotas dejan de actualizarse hasta el día 1.`);
-    log(`Opciones: subir de plan, o bajar las pasadas, o quitar una región.`);
-    log(`El trabajo de esta pasada SÍ se ha hecho: esto se pone rojo solo para avisar.`);
-    process.exitCode = 1;
+  // El aviso de creditos bajos NO se da aqui: si este paso se pusiera rojo,
+  // GitHub se saltaria el paso siguiente (el relleno de cuotas estimadas),
+  // justo cuando mas falta hace. Se deja el numero apuntado y lo avisa
+  // estima.mjs, que va el ultimo y ya no tiene a nadie detras.
+  if (creditos !== null) {
+    try { await writeFile("creditos.txt", String(creditos)); } catch (e) {}
+    if (creditos < CREDITOS_MIN) log(`\nOjo: quedan ${creditos} créditos en The Odds API.`);
   }
 }
 
