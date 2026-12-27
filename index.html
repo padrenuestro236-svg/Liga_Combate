@@ -659,6 +659,21 @@ body.tutOn{overflow:hidden}
 .ob[aria-pressed="true"] .o,.ob[aria-pressed="true"] .k{ color:#fff }
 
 
+
+/* ---- elegir pelea en una lista, no en un desplegable ---- */
+.lsp{ display:flex; flex-direction:column; gap:6px; max-height:230px; overflow-y:auto; padding:1px }
+.pel{ display:flex; align-items:center; gap:8px; width:100%; text-align:left;
+  padding:10px 11px; border-radius:11px; font:inherit; cursor:pointer;
+  background:var(--bg); border:1px solid var(--line); color:var(--tx2);
+  transition:border-color .14s ease, background .14s ease, transform .1s ease }
+.pel .lado{ flex:1 1 0; min-width:0; display:flex; align-items:center; gap:5px }
+.pel .lado.d{ justify-content:flex-end; text-align:right }
+.pel b{ font-size:12.5px; font-weight:700; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.pel .ve{ flex:0 0 auto; font-size:9px; letter-spacing:1px; color:var(--tx3) }
+.pel .bnd{ font-size:12px; font-style:normal; flex:0 0 auto }
+.pel:active{ transform:scale(.985) }
+.pel.el{ border-color:var(--acc); background:color-mix(in srgb, var(--acc) 9%, var(--bg)); color:var(--tx) }
+.pel.el b{ color:var(--tx) }
 /* ---- elegir rival tocándole la cara ---- */
 .caras{ display:flex; gap:8px; overflow-x:auto; padding:2px 0 4px; -webkit-overflow-scrolling:touch }
 .caras::-webkit-scrollbar{ display:none }
