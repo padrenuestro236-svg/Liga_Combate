@@ -30,9 +30,19 @@ const URL_SB = process.env.SUPABASE_URL;
 const KEY_SB = process.env.SUPABASE_SERVICE_KEY;
 const SECO   = process.env.DRY_RUN === "1";
 
-// Cuántos días por delante miramos. Más de 15 no tiene sentido: las
-// carteleras cambian y The Odds API aún puede llegar antes que nosotros.
-const DIAS   = Number(process.env.DIAS_ESTIMA || 12);
+// Cuántos días por delante miramos. POCOS, y a proposito.
+//
+// Las casas abren el combate estelar con semanas de antelacion, pero las
+// preliminares no las cotizan hasta la semana de la velada. Si estimamos
+// con un mes por delante, rellenamos de cuotas inventadas una cartelera
+// que la casa aun va a cotizar, y como cada apuesta se queda con la cuota
+// del momento en que se hizo, el que apostara pronto se llevaria una
+// ventaja regalada: cuota inventada de 2.50 donde la casa abrira a 1.40.
+//
+// Asi que esperamos hasta el final: a 4 dias, lo que siga sin cuota es
+// que no la va a tener nunca (el WOW, alguna preliminar de relleno). El
+// vigilante exige cuotas a 3 dias, o sea que queda un dia de margen.
+const DIAS   = Number(process.env.DIAS_ESTIMA || 4);
 // El margen de la casa. 0.06 = 6%, que es lo normal en una casa real.
 const MARGEN = Number(process.env.MARGEN || 0.06);
 // Tope de consultas a Sherdog por pasada, para no abusar de su web.
