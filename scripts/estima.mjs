@@ -48,6 +48,12 @@ const MARGEN = Number(process.env.MARGEN || 0.06);
 // Tope de consultas a Sherdog por pasada, para no abusar de su web.
 const TOPE_SHERDOG = Number(process.env.TOPE_SHERDOG || 30);
 
+// Por debajo de estos creditos restantes en The Odds API, este robot se
+// pone en rojo al terminar para que GitHub mande un correo con margen.
+const CREDITOS_MIN = Number(process.env.CREDITOS_MIN || 100);
+
+import { readFile } from "node:fs/promises";
+
 if (!URL_SB || !KEY_SB) { console.error("Faltan credenciales de Supabase"); process.exit(1); }
 
 const log = (...a) => console.log(...a);
@@ -227,6 +233,22 @@ else {
       puestas++;
     }
   }
+
+  // El aviso de creditos de The Odds API. Lo da este robot y no sync.mjs
+  // porque este va el ultimo: si se pone rojo, no deja a nadie sin hacer
+  // su trabajo, y GitHub manda el correo igual.
+  try {
+    const quedan = Number(await readFile("creditos.txt", "utf8"));
+    if (Number.isFinite(quedan) && quedan < CREDITOS_MIN) {
+      log(`\n================ AVISO ================`);
+      log(`Quedan ${quedan} créditos en The Odds API (el aviso salta por debajo de ${CREDITOS_MIN}).`);
+      log(`Cuando lleguen a cero, las cuotas de las casas dejan de actualizarse`);
+      log(`hasta el dia 1, y casi todo pasaria a ser cuota estimada.`);
+      log(`Opciones: subir de plan, bajar las pasadas, o quitar la region "us".`);
+      log(`Todo el trabajo de esta pasada SI se ha hecho: esto es solo el aviso.`);
+      process.exitCode = 1;
+    }
+  } catch (e) {}
 
   log(`\nResumen: ${puestas} peleas con cuota nueva` +
       (SECO ? ` (${saltadas} se habrían puesto)` : "") +
