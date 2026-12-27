@@ -146,6 +146,8 @@ function rangos(bloque) {
   return [null, null];
 }
 
+let muestraBloque = "";
+
 function peleasUFC(html) {
   const out = [];
   const trozos = html.split('c-listing-fight__content');
@@ -158,6 +160,7 @@ function peleasUFC(html) {
     const cls = limpia((b.match(/c-listing-fight__class-text[^>]*>([^<]*)</) || [])[1] || "");
     const peso = pesoEn(cls);
     const rk = rangos(b), pa = paises(b);
+    if (!out.length) muestraBloque = b;
     out.push({
       a: nombres[0], b: nombres[1],
       aRank: rk[0] || null, bRank: rk[1] || null,
@@ -411,11 +414,17 @@ async function guardar(velada) {
       `metería: ${p.a} vs ${p.b}`);
     nuevas++;
   }
+  velada.muestra = velada.muestra || muestraBloque;
   log(`  peleas nuevas: ${nuevas} (ya estaban ${velada.peleas.length - nuevas})`);
   if (rangosAl) log(`  rankings actualizados: ${rangosAl}`);
   const sinRango = velada.peleas.filter(p => !p.aRank && !p.bRank).length;
   if (sinRango === velada.peleas.length && velada.peleas.length)
     log(`  ! ninguna pelea traía ranking: puede que la UFC haya cambiado la página`);
+  const sinPais = velada.peleas.filter(p => !p.aPais && !p.bPais).length;
+  if (sinPais === velada.peleas.length && velada.peleas.length) {
+    log(`  ! ninguna pelea traía país. Pego aquí un trozo del HTML para verlo:`);
+    log("  >>> " + String(velada.muestra || "(no guardada)").slice(0, 1200).replace(/\s+/g, " "));
+  }
 
   // ---------- 2. peleas que se han caído del cartel ----------
   // Solo toco las que metió este robot. Las que has puesto tú a mano no
