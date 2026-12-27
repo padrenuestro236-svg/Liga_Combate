@@ -24,6 +24,9 @@ const DIAS_SIN_VELADAS   = Number(process.env.DIAS_SIN_VELADAS   || 21);
 const DIAS_EXIGIR_CUOTAS = Number(process.env.DIAS_EXIGIR_CUOTAS || 3);
 const PCT_CUOTAS_MIN     = Number(process.env.PCT_CUOTAS_MIN     || 70);
 const HORAS_RESOLVER     = Number(process.env.HORAS_RESOLVER     || 36);
+// Margen antes de dar por muerto al robot de carteleras. Tiene que ser
+// bastante mayor que el HORAS_LATIDO de exporta.mjs (6), o salta en falso.
+const HORAS_CARTELERA    = Number(process.env.HORAS_CARTELERA    || 14);
 
 if (!SUPABASE_URL || !SERVICE_KEY) { console.error("Faltan credenciales"); process.exit(1); }
 
@@ -87,9 +90,15 @@ try {
   if (!r.ok) fallos.push("datos/cartelera.json no se puede leer (" + r.status + ").");
   else {
     const j = await r.json();
-    const min = Math.round((ahora - new Date(j.generado).getTime()) / 60000);
-    if (min > 30) fallos.push("datos/cartelera.json lleva " + min + " min sin refrescarse.");
-    else console.log("Cartelera fresca: " + min + " min, " + j.veladas + " veladas.");
+    // Ojo con el umbral: el exportador NO reescribe el archivo si los datos
+    // son iguales, solo refresca el sello cada HORAS_LATIDO (6 por defecto).
+    // Asi que un archivo de hace tres horas es completamente normal; lo raro
+    // es que pase de un dia entero sin tocarse.
+    const horas = (ahora - new Date(j.generado).getTime()) / 36e5;
+    if (horas > HORAS_CARTELERA)
+      fallos.push("datos/cartelera.json lleva " + horas.toFixed(1) +
+                  " h sin refrescarse. El robot de carteleras no esta corriendo.");
+    else console.log("Cartelera fresca: " + horas.toFixed(1) + " h, " + j.veladas + " veladas.");
   }
 } catch (e) { avisos.push("No pude comprobar el archivo: " + e.message); }
 
