@@ -18,6 +18,12 @@
 //   · tocar una cuota que ya existe (las de The Odds API mandan);
 //   · tocar peleas ya resueltas, anuladas o de veladas pasadas;
 //   · tocar nada si se ejecuta en seco (DRY_RUN=1).
+//
+//  La pelea queda marcada con fuente "estimada", que es lo que hace que
+//  la app le ponga al lado la etiqueta "cuota estimada". El jugador ve
+//  en todo momento cual es de casa de apuestas y cual nos la inventamos
+//  nosotros. En cuanto llegue la cuota de verdad, sync.mjs la pisa y le
+//  quita la etiqueta.
 // =====================================================================
 
 const URL_SB = process.env.SUPABASE_URL;
@@ -207,7 +213,7 @@ else {
       log(`  ${p.a_nombre} vs ${p.b_nombre} → ${ca} / ${cb}   (por ${de})`);
       if (SECO) { saltadas++; continue; }
       await sb(`peleas?id=eq.${p.id}`, { method: "PATCH",
-        body: JSON.stringify({ cuota_a: ca, cuota_b: cb }) });
+        body: JSON.stringify({ cuota_a: ca, cuota_b: cb, fuente: "estimada" }) });
       puestas++;
     }
   }

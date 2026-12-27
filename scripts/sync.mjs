@@ -255,7 +255,7 @@ export async function sincronizar() {
 
   // 3. estado actual en la base de datos
   const eventosDb = await db("/eventos?select=id,nombre,ext_id,fecha,nombre_manual");
-  const peleasDb  = await db("/peleas?select=id,ext_id,evento_id,a_nombre,b_nombre,cuota_a,cuota_b,cuota_x,res_ganador,ausencias");
+  const peleasDb  = await db("/peleas?select=id,ext_id,evento_id,a_nombre,b_nombre,cuota_a,cuota_b,cuota_x,res_ganador,ausencias,fuente");
   const porExtEv  = new Map(eventosDb.filter(e => e.ext_id).map(e => [e.ext_id, e]));
   const porExtPe  = new Map(peleasDb.filter(p => p.ext_id).map(p => [p.ext_id, p]));
   const porEvId   = new Map(eventosDb.map(e => [e.id, e]));
@@ -345,6 +345,9 @@ export async function sincronizar() {
       if (nuevaB && movida(nuevaB, p.cuota_b)) parche.cuota_b = nuevaB;
       if (b.cuotaX && movida(b.cuotaX, p.cuota_x)) parche.cuota_x = b.cuotaX;
       if (Number(p.ausencias) > 0) parche.ausencias = 0;
+      // Si la cuota la habiamos estimado nosotros y ahora llega la de
+      // verdad, deja de ser estimada: fuera la etiqueta.
+      if ((parche.cuota_a || parche.cuota_b) && p.fuente === "estimada") parche.fuente = "casa";
       if (Object.keys(parche).length) {
         if (!SECO) await db(`/peleas?id=eq.${p.id}`, { method: "PATCH", body: parche });
         Object.assign(p, parche);
