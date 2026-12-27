@@ -27,6 +27,8 @@ const HORAS_RESOLVER     = Number(process.env.HORAS_RESOLVER     || 36);
 // Margen antes de dar por muerto al robot de carteleras. Tiene que ser
 // bastante mayor que el HORAS_LATIDO de exporta.mjs (6), o salta en falso.
 const HORAS_CARTELERA    = Number(process.env.HORAS_CARTELERA    || 14);
+// Dias a los que una velada todavia sin cartel pasa de aviso a fallo.
+const DIAS_CARTEL_VACIO  = Number(process.env.DIAS_CARTEL_VACIO  || 1);
 
 if (!SUPABASE_URL || !SERVICE_KEY) { console.error("Faltan credenciales"); process.exit(1); }
 
@@ -61,7 +63,18 @@ if (!futuras.length) {
 for (const ev of futuras) {
   const faltan = Math.round((new Date(ev.fecha).getTime() - ahora) / 864e5);
   const ps = (ev.peleas || []).filter(p => p.res_ganador !== "NC");
-  if (!ps.length) { fallos.push(linea(ev, "velada SIN PELEAS")); continue; }
+  // Una velada sin NINGUNA pelea casi siempre es que la promotora aun no
+  // ha publicado el cartel (el WOW tarda semanas). Eso no es una averia:
+  // la velada esta ahi a proposito, para ver como se va llenando. Solo es
+  // un fallo de verdad si la velada es ya manana y sigue vacia, porque
+  // entonces si que se ha roto algo.
+  if (!ps.length) {
+    if (faltan <= DIAS_CARTEL_VACIO)
+      fallos.push(linea(ev, "en " + faltan + " dias y SIN NINGUNA PELEA."));
+    else
+      avisos.push(linea(ev, "sin cartel publicado todavia (en " + faltan + " dias)."));
+    continue;
+  }
   const con = ps.filter(p => Number(p.cuota_a) > 1 && Number(p.cuota_b) > 1).length;
   const pct = Math.round(100 * con / ps.length);
   if (faltan <= DIAS_EXIGIR_CUOTAS && pct < PCT_CUOTAS_MIN)
