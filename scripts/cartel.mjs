@@ -68,6 +68,51 @@ function pesoEn(txt) {
   return mejor;
 }
 
+// El pais de cada esquina. La UFC lo pone con el nombre en ingles junto a
+// la banderita; nosotros guardamos solo el codigo de dos letras y la app
+// dibuja la bandera sola. Lo que no reconozcamos se queda en null: una
+// bandera de menos no rompe nada.
+const PAISES = {
+  "united states":"US","usa":"US","brazil":"BR","russia":"RU","mexico":"MX",
+  "england":"GB","united kingdom":"GB","scotland":"GB","wales":"GB",
+  "northern ireland":"GB","ireland":"IE","australia":"AU","new zealand":"NZ",
+  "canada":"CA","spain":"ES","france":"FR","germany":"DE","italy":"IT",
+  "netherlands":"NL","belgium":"BE","sweden":"SE","norway":"NO","denmark":"DK",
+  "finland":"FI","poland":"PL","czechia":"CZ","czech republic":"CZ",
+  "slovakia":"SK","austria":"AT","switzerland":"CH","portugal":"PT",
+  "ukraine":"UA","belarus":"BY","georgia":"GE","armenia":"AM","azerbaijan":"AZ",
+  "kazakhstan":"KZ","uzbekistan":"UZ","kyrgyzstan":"KG","tajikistan":"TJ",
+  "turkey":"TR","iran":"IR","iraq":"IQ","israel":"IL","jordan":"JO",
+  "united arab emirates":"AE","saudi arabia":"SA","bahrain":"BH","kuwait":"KW",
+  "china":"CN","japan":"JP","south korea":"KR","korea":"KR","thailand":"TH",
+  "philippines":"PH","indonesia":"ID","india":"IN","pakistan":"PK",
+  "vietnam":"VN","singapore":"SG","malaysia":"MY","mongolia":"MN",
+  "argentina":"AR","chile":"CL","peru":"PE","colombia":"CO","venezuela":"VE",
+  "ecuador":"EC","uruguay":"UY","paraguay":"PY","bolivia":"BO","panama":"PA",
+  "costa rica":"CR","cuba":"CU","dominican republic":"DO","puerto rico":"PR",
+  "jamaica":"JM","suriname":"SR","trinidad and tobago":"TT",
+  "nigeria":"NG","cameroon":"CM","south africa":"ZA","ghana":"GH","kenya":"KE",
+  "morocco":"MA","algeria":"DZ","tunisia":"TN","egypt":"EG","angola":"AO",
+  "congo":"CG","dr congo":"CD","senegal":"SN","ivory coast":"CI",
+  "croatia":"HR","serbia":"RS","bosnia and herzegovina":"BA","montenegro":"ME",
+  "slovenia":"SI","north macedonia":"MK","albania":"AL","bulgaria":"BG",
+  "romania":"RO","hungary":"HU","greece":"GR","moldova":"MD","lithuania":"LT",
+  "latvia":"LV","estonia":"EE","iceland":"IS","cyprus":"CY","malta":"MT"
+};
+
+function paises(bloque) {
+  const trozos = [...bloque.matchAll(/country[^>]*>([\s\S]{0,160}?)<\/div>/gi)]
+    .map(m => limpia(m[1].replace(/<[^>]*>/g, " ")).toLowerCase())
+    .filter(t => t && t.length < 40);
+  const leo = t => {
+    if (PAISES[t]) return PAISES[t];
+    for (const k in PAISES) if (t.includes(k)) return PAISES[k];
+    return null;
+  };
+  if (trozos.length >= 2) return [leo(trozos[0]), leo(trozos[1])];
+  return [null, null];
+}
+
 // El puesto de cada uno en el ranking de su peso, tal y como lo pone la UFC:
 // "#8", o "C" si es el campeón. Si uno no está rankeado, viene vacío y lo
 // dejamos en null. Devuelve siempre [esquina roja, esquina azul].
@@ -94,10 +139,11 @@ function peleasUFC(html) {
     if (norm(nombres[0]) === norm(nombres[1])) { log(`  descarto pelea mal leída: ${nombres[0]} vs ${nombres[1]}`); continue; }
     const cls = limpia((b.match(/c-listing-fight__class-text[^>]*>([^<]*)</) || [])[1] || "");
     const peso = pesoEn(cls);
-    const rk = rangos(b);
+    const rk = rangos(b), pa = paises(b);
     out.push({
       a: nombres[0], b: nombres[1],
       aRank: rk[0] || null, bRank: rk[1] || null,
+      aPais: pa[0] || null, bPais: pa[1] || null,
       categoria: peso ? PESO_ES[peso] + (/title/i.test(cls) ? " · título" : "") : cls,
       titulo: /title/i.test(cls),
       ganador: null, metodo: null
@@ -314,7 +360,7 @@ async function guardar(velada) {
       `le pondría el código ${velada.ext}`);
   }
 
-  const hay = await sb(`peleas?evento_id=eq.${ev.id}&select=id,a_nombre,b_nombre,ext_id,orden,ausencias,res_ganador,a_record,b_record`);
+  const hay = await sb(`peleas?evento_id=eq.${ev.id}&select=id,a_nombre,b_nombre,ext_id,orden,ausencias,res_ganador,a_record,b_record,a_pais,b_pais`);
 
   // ---------- 1. peleas nuevas ----------
   let nuevas = 0, rangosAl = 0;
@@ -326,6 +372,10 @@ async function guardar(velada) {
       const cambio = {};
       if ((p.aRank || null) !== (ya.a_record || null)) cambio.a_record = p.aRank || null;
       if ((p.bRank || null) !== (ya.b_record || null)) cambio.b_record = p.bRank || null;
+      // el pais solo se rellena, nunca se borra: si un dia la pagina deja
+      // de traerlo, nos quedamos con el que ya teniamos
+      if (p.aPais && p.aPais !== ya.a_pais) cambio.a_pais = p.aPais;
+      if (p.bPais && p.bPais !== ya.b_pais) cambio.b_pais = p.bPais;
       if (Object.keys(cambio).length) {
         await escribe(`peleas?id=eq.${ya.id}`, { method: "PATCH", body: JSON.stringify(cambio) },
           `actualizaría el ranking de ${p.a} vs ${p.b}`);
@@ -336,6 +386,7 @@ async function guardar(velada) {
     await escribe("peleas", { method: "POST", body: JSON.stringify({
       evento_id: ev.id, a_nombre: p.a, b_nombre: p.b,
       a_record: p.aRank || null, b_record: p.bRank || null,
+      a_pais: p.aPais || null, b_pais: p.bPais || null,
       categoria: p.categoria || null, titulo: !!p.titulo,
       orden: velada.peleas.length - n, fuente: "casa",
       ext_id: `${velada.ext}#${norm(p.a).replace(/ /g, "-")}-${norm(p.b).replace(/ /g, "-")}` }) },
