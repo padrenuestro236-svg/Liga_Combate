@@ -25,3 +25,14 @@ jobs:
           ODDS_API_KEY:         ${{ secrets.ODDS_API_KEY }}
           DRY_RUN:              ${{ inputs.seco && '1' || '0' }}
         run: node scripts/sync.mjs
+
+      # Las peleas que The Odds API no cotiza (el WOW entero, y algunas
+      # preliminares de UFC) se quedarian sin cuota para siempre. Esto va
+      # DESPUES de la sincronizacion, para rellenar solo los huecos que
+      # hayan quedado: nunca pisa una cuota de verdad.
+      - name: Poner cuota a lo que no la tiene
+        env:
+          SUPABASE_URL:         ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          DRY_RUN:              ${{ inputs.seco && '1' || '0' }}
+        run: node scripts/estima.mjs
