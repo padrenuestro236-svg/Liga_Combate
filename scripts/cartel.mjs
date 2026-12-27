@@ -110,14 +110,24 @@ const paisDe = new Map();      // slug -> codigo, para no repetir en la misma vu
 let miradas = 0;
 const TOPE_FICHAS = Number(process.env.TOPE_FICHAS || 120);
 
+/* Nunca, jamas, buscar un pais como trozo suelto dentro de una palabra:
+   "Miranda" lleva dentro "iran" y acabas poniendole la bandera de Iran a
+   un tio de Phoenix. Solo valen palabras enteras. */
 function codigoDe(texto) {
-  const x = limpia(String(texto || "")).toLowerCase();
+  const x = limpia(String(texto || "")).toLowerCase().replace(/[.;:]/g, " ");
   if (!x) return null;
-  if (PAISES[x]) return PAISES[x];
-  // probamos de la ultima coma hacia atras, que es donde va el pais
-  const trozos = x.split(",").map(t => t.trim()).filter(Boolean).reverse();
-  for (const t of trozos) if (PAISES[t]) return PAISES[t];
-  for (const k in PAISES) if (x.includes(k)) return PAISES[k];
+  const exacto = t => PAISES[limpia(t)] || null;
+  // 1) el texto entero es un pais
+  const todo = exacto(x); if (todo) return todo;
+  // 2) de la ultima coma hacia atras, que es donde va el pais
+  for (const t of x.split(",").map(t => limpia(t)).reverse()) {
+    const c = exacto(t); if (c) return c;
+  }
+  // 3) como ultimo recurso, un nombre de pais pero como PALABRA ENTERA
+  for (const k in PAISES) {
+    const re = new RegExp("(^|[^a-z])" + k.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "([^a-z]|$)");
+    if (re.test(x)) return PAISES[k];
+  }
   return null;
 }
 
@@ -130,14 +140,23 @@ async function paisDeFicha(slug) {
   await new Promise(r => setTimeout(r, 350));   // sin agobiar a la web
   let cod = null;
   if (html) {
-    // 1) el campo de la ficha
-    const m = /place of birth([\s\S]{0,260}?)(?:<\/div>\s*<\/div>|trains at|fighting style|status)/i.exec(html);
-    if (m) cod = codigoDe(m[1].replace(/<[^>]*>/g, " ").replace(/place of birth/i, ""));
-    // 2) si no, lo que dice la descripcion de la pagina
+    // Quitamos TODAS las etiquetas primero y buscamos en el texto pelado:
+    // asi da igual como tengan montado el HTML, que ya nos ha enganado una vez.
+    const texto = limpia(html.replace(/<script[\s\S]*?<\/script>/gi, " ")
+                             .replace(/<style[\s\S]*?<\/style>/gi, " ")
+                             .replace(/<[^>]*>/g, " ")
+                             .replace(/&[a-z]+;|&#\d+;/gi, " "));
+    const LABELS = /\b(trains at|fighting style|age|status|height|weight|reach|octagon debut|leg reach|division)\b/i;
+    // 1) el campo "Place of Birth" de la ficha
+    const m = /place of birth\s*:?\s*([\s\S]{0,110})/i.exec(texto);
+    if (m) cod = codigoDe(m[1].split(LABELS)[0]);
+    // 2) si no, el gentilicio de la descripcion ("is a Mexican fighter")
     if (!cod) {
       const d = /<meta[^>]+name="description"[^>]+content="([^"]{0,400})"/i.exec(html);
       if (d) cod = gentilicio(d[1]);
     }
+    // 3) y si tampoco, el gentilicio en el primer parrafo del texto
+    if (!cod) cod = gentilicio(texto.slice(0, 1200));
   }
   paisDe.set(slug, cod);
   log(`    ficha ${slug} → ${cod || "sin pais"}`);
