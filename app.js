@@ -513,17 +513,24 @@ function renderPeleas(){
     ban+='<div class="note"><b>Jornada '+esc(semNom(sk))+'</b><br>Tope '+money(pr)+S.liga.moneda+' ('+pctJornada()+'% de tu patrimonio) · gastado '+money(ga)+S.liga.moneda+' · te quedan <b>'+money(Math.max(0,pr-ga))+S.liga.moneda+'</b></div>';}
   const cablea=()=>{
     const dv=$("#daleVuelta");
-    if(dv)dv.onclick=async()=>{
+    if(dv)dv.onclick=()=>{
       const id=dv.dataset.cid;
       dv.disabled=true;
       // El giro se enseña ya, sin esperar al servidor: si algo falla,
       // la carta se queda como estaba y no pasa nada.
-      const acaba=()=>{ const c=(S.cartas||[]).find(x=>x.id===id); if(c)c.vista=true;
-        renderPeleas(); const n=$("#verCarta"); if(n)n.classList.add("recien"); };
-      const aviso=sb.rpc("destapa_carta",{p_carta:id}).catch(()=>{});
-      if(SIN_MOVIMIENTO()){ await aviso; acaba(); return; }
+      const acaba=()=>{
+        try{
+          const c=(S.cartas||[]).find(x=>x.id===id); if(c)c.vista=true;
+          renderPeleas();
+          const n=$("#verCarta"); if(n)n.classList.add("recien");
+        }catch(e){ console.error(e); dv.disabled=false; }};
+      // Ojo: lo que devuelve sb.rpc NO es una promesa de verdad (tiene then
+      // pero no catch), así que hay que envolverlo o esto revienta y la
+      // carta se queda pillada sin girar.
+      Promise.resolve(sb.rpc("destapa_carta",{p_carta:id})).catch(()=>{});
+      if(SIN_MOVIMIENTO())return acaba();
       dv.classList.add("girando");
-      setTimeout(async()=>{ await aviso; acaba(); },330);};
+      setTimeout(acaba,330);};
     const vc=$("#verCarta"); if(vc)vc.onclick=hojaCarta;
     box.querySelectorAll("[data-si]").forEach(b=>b.onclick=()=>respondeReto(b.dataset.si,true));
     box.querySelectorAll("[data-no]").forEach(b=>b.onclick=()=>respondeReto(b.dataset.no,false));};
@@ -1113,7 +1120,7 @@ function hojaSugerir(){
     if(error)return msg.textContent=error.message||"No se pudo enviar.";
     celebra("\ud83d\udce8","Enviado",
       "Gracias. Lo leo todo, aunque no conteste una por una.");};}
-const CACHE_VER="v61";
+const CACHE_VER="v62";
 
 /* ===================== LOS AVISOS AL MÓVIL =====================
    Para que te salte el aviso de que empieza la velada y aún no has
