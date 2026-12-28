@@ -554,7 +554,7 @@ function renderPeleas(){
       estelar(ev,peleas)+
       '<div class="pie">'+
         (peleas.length?'<span class="mini">'+peleas.length+(peleas.length===1?" pelea":" peleas")+'</span>':'')+
-        (peleas.length&&!conCuota&&st!=="fin"?'<span class="mini av">sin cuotas a\u00fan</span>':'')+
+        (peleas.length&&!conCuota&&st!=="fin"?'<span class="mini alerta">sin cuotas a\u00fan</span>':'')+
         (ev.lugar?'<span class="mini">'+esc(ev.lugar)+'</span>':'')+
         '<span class="chev'+(abierta?" ab":"")+'">\u203a</span>'+
       '</div></div>';
@@ -807,8 +807,8 @@ function pintaMiCarta(){
   if(!cartaVista(c))
     return '<button class="crt tapada" id="daleVuelta" data-cid="'+esc(c.id)+'">'+
       '<span class="oct8 dorso"><span class="marca"></span></span>'+
-      '<span class="ct"><b>Te ha tocado una carta</b>'+
-      '<span>Para '+esc(ev?ev.nombre:"la próxima velada")+' \u00b7 tócala para darle la vuelta</span>'+
+      '<span class="ct"><b>Carta nueva</b>'+
+      '<span>T\u00f3cala para darle la vuelta'+(ev?' \u00b7 '+esc(ev.nombre):'')+'</span>'+
       '</span><span class="cf">\u21bb</span></button>';
   return '<button class="crt" id="verCarta" style="'+estiloCarta(c.tipo)+'">'+
     '<span class="oct8"><span class="ic">'+d.i+'</span></span>'+
@@ -1113,7 +1113,7 @@ function hojaSugerir(){
     if(error)return msg.textContent=error.message||"No se pudo enviar.";
     celebra("\ud83d\udce8","Enviado",
       "Gracias. Lo leo todo, aunque no conteste una por una.");};}
-const CACHE_VER="v60";
+const CACHE_VER="v61";
 
 /* ===================== LOS AVISOS AL MÓVIL =====================
    Para que te salte el aviso de que empieza la velada y aún no has
