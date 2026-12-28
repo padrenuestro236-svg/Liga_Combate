@@ -449,6 +449,27 @@ function confirmar2(msg){return new Promise(res=>mini('<div style="font-size:14p
   '</div><div class="g2"><button class="btn sec" data-x="0">Cancelar</button><button class="btn dgr" data-x="1">Sí, borrar</button></div>',res))}
 
 /* ---------- peleas ---------- */
+/* La pestaña de calendario: el día grande y el mes debajo, como las hojas
+   que se arrancan. Se lee de un vistazo sin tener que procesar una fecha. */
+const MESC=["ENE","FEB","MAR","ABR","MAY","JUN","JUL","AGO","SEP","OCT","NOV","DIC"];
+function hojaCalendario(ev){
+  const d=new Date(ev.fecha);
+  if(isNaN(d))return '<div class="cal"><b>?</b><span>—</span></div>';
+  const hora=String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0");
+  return '<div class="cal"><b>'+d.getDate()+'</b><span>'+MESC[d.getMonth()]+'</span>'+
+         '<em>'+hora+'</em></div>';}
+
+/* "mañana" se entiende mejor que una fecha. */
+function cuantoFalta(fecha){
+  const ms=new Date(fecha).getTime()-Date.now();
+  if(!isFinite(ms))return "";
+  if(ms<0)return "ya ha pasado";
+  const h=ms/36e5;
+  if(h<1)return "en "+Math.max(1,Math.round(ms/6e4))+" min";
+  if(h<24)return "en "+Math.round(h)+(Math.round(h)===1?" hora":" horas");
+  const dd=Math.round(h/24);
+  return dd===1?"mañana":"en "+dd+" días";}
+
 function renderPeleas(){
   const seg=$("#segEv"),fils=[["prox","Próximos"],["todos","Todos"],["fin","Resueltos"]];
   seg.innerHTML=fils.map(f=>'<button data-f="'+f[0]+'" aria-pressed="'+(S.evFil===f[0])+'">'+f[1]+'</button>').join("");
@@ -471,13 +492,17 @@ function renderPeleas(){
     ban+='<div class="note"><b>Jornada '+esc(semNom(sk))+'</b><br>Tope '+money(pr)+S.liga.moneda+' ('+pctJornada()+'% de tu patrimonio) · gastado '+money(ga)+S.liga.moneda+' · te quedan <b>'+money(Math.max(0,pr-ga))+S.liga.moneda+'</b></div>';}
   const cablea=()=>{
     const dv=$("#daleVuelta");
-    if(dv)dv.onclick=()=>{
+    if(dv)dv.onclick=async()=>{
       const id=dv.dataset.cid;
-      if(SIN_MOVIMIENTO()){ marcaVista(id); renderPeleas(); return; }
-      // media vuelta, se cambia la cara por detrás, y acaba el giro
+      dv.disabled=true;
+      // El giro se enseña ya, sin esperar al servidor: si algo falla,
+      // la carta se queda como estaba y no pasa nada.
+      const acaba=()=>{ const c=(S.cartas||[]).find(x=>x.id===id); if(c)c.vista=true;
+        renderPeleas(); const n=$("#verCarta"); if(n)n.classList.add("recien"); };
+      const aviso=sb.rpc("destapa_carta",{p_carta:id}).catch(()=>{});
+      if(SIN_MOVIMIENTO()){ await aviso; acaba(); return; }
       dv.classList.add("girando");
-      setTimeout(()=>{ marcaVista(id); renderPeleas();
-        const n=$("#verCarta"); if(n)n.classList.add("recien"); },330);};
+      setTimeout(async()=>{ await aviso; acaba(); },330);};
     const vc=$("#verCarta"); if(vc)vc.onclick=hojaCarta;
     box.querySelectorAll("[data-si]").forEach(b=>b.onclick=()=>respondeReto(b.dataset.si,true));
     box.querySelectorAll("[data-no]").forEach(b=>b.onclick=()=>respondeReto(b.dataset.no,false));};
@@ -496,16 +521,22 @@ function renderPeleas(){
     const abierta=S.evAbiertos[ev.id]!==undefined?S.evAbiertos[ev.id]:(iEv===0);
     const conCuota=peleas.filter(f=>conMercado(f)&&!cerrada(ev,f)).length;
     const tc=cierreEv(ev);
-    const resum=peleas.length?peleas.length+(peleas.length===1?" pelea":" peleas")+
-      (conCuota?" · "+conCuota+" con cuota":" · sin cuotas aún")+
-      (isFinite(tc)&&tc>Date.now()?" · cierra "+fCorta(new Date(tc).toISOString()):"")
-      :"cartelera por confirmar";
-    h+='<div class="ev"><div class="ev-h" role="button" tabindex="0" data-ev="'+esc(ev.id)+'" '+
-      'aria-expanded="'+abierta+'" style="cursor:pointer"><div class="bar"></div><div style="flex:1;min-width:0">'+
-      '<h2>'+esc(ev.nombre)+' '+(st==="curso"?'<span class="pill live">en juego</span>':st==="fin"?'<span class="pill done">final</span>':'')+'</h2>'+
-      '<div class="meta">'+esc(ev.promotora||"")+' · '+esc(fFecha(ev.fecha))+(ev.lugar?' · '+esc(ev.lugar):'')+'</div>'+
-      '<div class="meta" style="color:var(--tx3)">'+esc(resum)+'</div></div>'+
-      '<div style="font-size:15px;color:var(--tx3);padding:0 2px 0 8px;align-self:center">'+(abierta?"▲":"▼")+'</div></div>';
+    h+='<div class="ev'+(st==="curso"?" vivo":"")+'">'+
+      '<div class="ev-h" role="button" tabindex="0" data-ev="'+esc(ev.id)+'" '+
+      'aria-expanded="'+abierta+'">'+
+      hojaCalendario(ev)+
+      '<div class="cen"><h2>'+esc(ev.nombre)+'</h2>'+
+      '<div class="chips">'+
+        (ev.promotora?'<span class="chip pro">'+esc(ev.promotora)+'</span>':'')+
+        (st==="curso"?'<span class="chip viva">en juego</span>'
+         :st==="fin"?'<span class="chip fin">final</span>'
+         :'<span class="chip">'+esc(cuantoFalta(ev.fecha))+'</span>')+
+        (peleas.length?'<span class="chip">'+peleas.length+(peleas.length===1?" pelea":" peleas")+'</span>':
+                       '<span class="chip av">cartelera por confirmar</span>')+
+        (peleas.length&&!conCuota&&st!=="fin"?'<span class="chip av">sin cuotas a\u00fan</span>':'')+
+        (ev.lugar?'<span class="chip tenue">'+esc(ev.lugar)+'</span>':'')+
+      '</div></div>'+
+      '<div class="chev'+(abierta?" ab":"")+'">\u203a</div></div>';
     if(!abierta){h+='</div>';continue;}
     if(!peleas.length)h+='<div class="note">Cartelera por confirmar.</div>';
     for(const f of peleas){
@@ -741,27 +772,27 @@ function misRetos(){
     (()=>{const h=findFight(d.pelea_id);return h&&!cerrada(h.ev,h.f);})());}
 
 /* ---------- la chapa de la carta que tienes en mano ---------- */
-/* ¿Ya le he dado la vuelta a esta carta? Se guarda en el móvil, por carta,
-   para que el momento de descubrirla pase una sola vez. */
-const vistaClave = id => "lcCarta:" + id;
-function cartaVista(id){ try{ return !!localStorage.getItem(vistaClave(id)); }catch(e){ return true; } }
-function marcaVista(id){ try{ localStorage.setItem(vistaClave(id),"1"); }catch(e){} }
+/* ¿Ya le he dado la vuelta a esta carta? Esto lo manda el servidor, no el
+   móvil: así el momento de descubrirla pasa UNA vez y punto, entres desde
+   donde entres. Si el SQL nuevo todavía no está pasado, el campo no viene
+   y damos la carta por vista, que es como funcionaba antes. */
+function cartaVista(c){ return !c || c.vista !== false; }
 
 function pintaMiCarta(){
   const c=miCarta(); if(!c)return "";
   const d=CARTAS[c.tipo]; if(!d)return "";
   const ev=eventoDe(c.evento_id);
   // Boca abajo hasta que la toques. Es su momento: no se le quita.
-  if(!cartaVista(c.id))
+  if(!cartaVista(c))
     return '<button class="crt tapada" id="daleVuelta" data-cid="'+esc(c.id)+'">'+
-      '<span class="dorso"><span class="oct"></span></span>'+
+      '<span class="oct8 dorso"><span class="marca"></span></span>'+
       '<span class="ct"><b>Te ha tocado una carta</b>'+
       '<span>Para '+esc(ev?ev.nombre:"la próxima velada")+' \u00b7 tócala para darle la vuelta</span>'+
       '</span><span class="cf">\u21bb</span></button>';
   return '<button class="crt" id="verCarta" style="'+estiloCarta(c.tipo)+'">'+
-    '<span class="ci">'+d.i+'</span>'+
-    '<span class="ct"><b>'+esc(d.n)+'</b><span>Carta sin jugar'+
-    (ev?" para "+esc(ev.nombre):"")+' \u00b7 toca para verla</span></span>'+
+    '<span class="oct8"><span class="ic">'+d.i+'</span></span>'+
+    '<span class="ct"><b>'+esc(d.n)+'</b><span>T\u00f3cala para jugarla'+
+    (ev?' \u00b7 '+esc(ev.nombre):'')+'</span></span>'+
     '<span class="cf">&rsaquo;</span></button>';}
 
 /* La bandera sale del codigo de pais, sin imagenes: "ES" son las dos
@@ -904,8 +935,22 @@ function hojaCarta(){
         '</div><input type="hidden" id="ckRival" value="'+esc(rivales[0].id)+'"></div>'
       : '<div class="fld"><label>Contra qui\u00e9n</label>'+
         '<div class="vacio">Est\u00e1s solo en la liga: invita a alguien primero.</div></div>';
+  // La pelea se elige en una lista de verdad, con las dos esquinas y sus
+  // banderas, no en un desplegable donde pone "A vs B" y a ver quién es quién.
   if(d.pide.includes("pelea")||d.pide.includes("jugada"))
-    h+=selHTML("ckPelea","En qu\u00e9 pelea",opP,"No queda ninguna pelea abierta.");
+    h+= peleas.length
+      ? '<div class="fld"><label>En qu\u00e9 pelea</label><div class="lsp" id="ckPeleas">'+
+        peleas.map((f,i)=>{
+          const bA=bandera(f.a.pais),bB=bandera(f.b.pais);
+          return '<button type="button" class="pel'+(i===0?" el":"")+'" data-p="'+esc(f.id)+'">'+
+            '<span class="lado">'+(bA?'<i class="bnd">'+bA+'</i>':'')+
+              '<b>'+esc(f.a.nombre)+'</b></span>'+
+            '<span class="ve">vs</span>'+
+            '<span class="lado d"><b>'+esc(f.b.nombre)+'</b>'+
+              (bB?'<i class="bnd">'+bB+'</i>':'')+'</span></button>';}).join("")+
+        '</div><input type="hidden" id="ckPelea" value="'+esc(peleas[0].id)+'"></div>'
+      : '<div class="fld"><label>En qu\u00e9 pelea</label>'+
+        '<div class="vacio">No queda ninguna pelea abierta.</div></div>';
   if(d.pide.includes("jugada"))
     h+='<div id="ckOpsBox"></div>';
   if(d.pide.includes("boleto"))
@@ -928,8 +973,14 @@ function hojaCarta(){
     const box=document.getElementById("ckOpsBox"),ps=document.getElementById("ckPelea");
     if(!box||!ps)return;
     box.innerHTML=selHTML("ckOp","Qu\u00e9 jugada reservas",opsPelea(ev,ps.value));};
-  const ps=document.getElementById("ckPelea");
-  if(ps&&d.pide.includes("jugada")){ pintaOps(); ps.onchange=pintaOps; }
+  // elegir pelea tocándola
+  const pels=document.querySelectorAll("#ckPeleas .pel");
+  pels.forEach(b=>b.onclick=()=>{
+    pels.forEach(x=>x.classList.remove("el"));
+    b.classList.add("el");
+    const hid=$("#ckPelea"); if(hid)hid.value=b.dataset.p;
+    if(d.pide.includes("jugada"))pintaOps();});
+  if(d.pide.includes("jugada"))pintaOps();
 
   const bt=document.getElementById("ckVa");
   bt.onclick=async()=>{
@@ -1041,7 +1092,7 @@ function hojaSugerir(){
     if(error)return msg.textContent=error.message||"No se pudo enviar.";
     celebra("\ud83d\udce8","Enviado",
       "Gracias. Lo leo todo, aunque no conteste una por una.");};}
-const CACHE_VER="v56";
+const CACHE_VER="v59";
 
 /* ===================== LOS AVISOS AL MÓVIL =====================
    Para que te salte el aviso de que empieza la velada y aún no has
