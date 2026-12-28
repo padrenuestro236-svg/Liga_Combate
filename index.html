@@ -746,10 +746,11 @@ body.tutOn{overflow:hidden}
 .ev-h .sub.vacio{ color:var(--tx3); font-style:italic; font-size:13px }
 
 .ev-h .pie{ display:flex; gap:6px; margin-top:10px; align-items:center }
-.ev-h .mini{ font-size:9.5px; padding:3px 7px; border-radius:6px;
+.ev-h .pie{ flex-wrap:wrap }
+.ev-h .mini{ flex:0 0 auto; font-size:9.5px; padding:3px 7px; border-radius:6px;
   background:rgba(0,0,0,.35); border:1px solid var(--line); color:var(--tx2);
-  white-space:nowrap }
-.ev-h .mini.av{ color:var(--amb); border-color:color-mix(in srgb, var(--amb) 35%, transparent) }
+  white-space:nowrap; line-height:1.4 }
+.ev-h .mini.alerta{ color:var(--amb); border-color:color-mix(in srgb, var(--amb) 35%, transparent) }
 .ev-h .chev{ margin-left:auto; flex:0 0 auto; color:var(--tx3); font-size:19px;
   line-height:1; transition:transform .2s ease }
 .ev-h .chev.ab{ transform:rotate(90deg) }
@@ -779,12 +780,21 @@ body.tutOn{overflow:hidden}
   letter-spacing:.3px; text-transform:uppercase; color:#fff }
 .crt .ct span{ color:var(--tx3); white-space:normal;
   display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden }
-/* y boca abajo: el mismo octágono, pero en blanco */
-.crt.tapada{ background:var(--card) }
-.oct8.dorso::before{ background:linear-gradient(155deg,#3a4454,#1b212b) }
-.oct8.dorso::after{ background:repeating-linear-gradient(135deg,#131822 0 4px,#0d1118 4px 8px) }
-.oct8 .marca{ position:relative; z-index:1; width:19px; height:19px; background:var(--acc);
-  opacity:.55; clip-path:polygon(29% 0,71% 0,100% 29%,100% 71%,71% 100%,29% 100%,0 71%,0 29%) }
+/* ---- boca abajo: el mismo octágono, pero sin revelar nada ---- */
+.crt.tapada{ background:var(--card); border-left-color:var(--line) }
+.crt.tapada .ct b{ color:var(--tx); font-size:15px }
+.crt.tapada .ct span{ color:var(--tx3) }
+.oct8.dorso{ transform:rotate(-7deg); filter:none }
+.oct8.dorso::before{ background:linear-gradient(155deg,#39465a,#1c2330) }
+.oct8.dorso::after{ background:linear-gradient(170deg,#161c27,#0c1017) }
+/* la marca: un anillo octogonal limpio. Recortar un borde deja las
+   esquinas partidas, así que se hace con dos capas: lima fuera, oscuro
+   dentro, y lo que queda a la vista es el aro. */
+.oct8 .marca{ position:relative; z-index:1; width:23px; height:23px;
+  background:var(--acc); opacity:.5;
+  clip-path:polygon(29% 0,71% 0,100% 29%,100% 71%,71% 100%,29% 100%,0 71%,0 29%) }
+.oct8 .marca::after{ content:""; position:absolute; inset:2.5px; background:#11161f;
+  clip-path:polygon(29% 0,71% 0,100% 29%,100% 71%,71% 100%,29% 100%,0 71%,0 29%) }
 /* ---- la bandera, al lado del nombre ---- */
 .bnd{ font-size:14px; line-height:1; vertical-align:-1px; filter:drop-shadow(0 1px 2px rgba(0,0,0,.5)) }
 
