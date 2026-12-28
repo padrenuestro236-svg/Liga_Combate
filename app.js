@@ -449,15 +449,36 @@ function confirmar2(msg){return new Promise(res=>mini('<div style="font-size:14p
   '</div><div class="g2"><button class="btn sec" data-x="0">Cancelar</button><button class="btn dgr" data-x="1">Sí, borrar</button></div>',res))}
 
 /* ---------- peleas ---------- */
-/* La pestaña de calendario: el día grande y el mes debajo, como las hojas
-   que se arrancan. Se lee de un vistazo sin tener que procesar una fecha. */
 const MESC=["ENE","FEB","MAR","ABR","MAY","JUN","JUL","AGO","SEP","OCT","NOV","DIC"];
-function hojaCalendario(ev){
-  const d=new Date(ev.fecha);
-  if(isNaN(d))return '<div class="cal"><b>?</b><span>—</span></div>';
-  const hora=String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0");
-  return '<div class="cal"><b>'+d.getDate()+'</b><span>'+MESC[d.getMonth()]+'</span>'+
-         '<em>'+hora+'</em></div>';}
+
+/* "30 ENE · 23:00". Si no hay fecha de verdad, no se inventa. */
+function diaCorto(fecha){
+  const d=new Date(fecha);
+  if(isNaN(d))return "fecha por confirmar";
+  return d.getDate()+" "+MESC[d.getMonth()]+" \u00b7 "+
+    String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0");}
+
+/* El título de la velada. Los numerados ya se llaman "UFC 336: Van vs Kape",
+   así que nos quedamos con lo de antes de los dos puntos; el combate va
+   debajo, sacado de la cartelera de verdad. */
+function tituloVelada(ev){
+  const n=String(ev.nombre||"").trim();
+  const i=n.indexOf(":");
+  return i>0 ? n.slice(0,i).trim() : n;}
+
+/* El estelar: la primera pelea del cartel, con sus banderas. No se saca del
+   nombre, se saca de la cartelera, así que siempre cuadra. */
+function estelar(ev,peleas){
+  const f=(peleas&&peleas.length?peleas:(ev.peleas||[]))[0];
+  if(!f||!f.a||!f.b)return '<div class="sub vacio">Cartel por publicar</div>';
+  const bA=bandera(f.a.pais),bB=bandera(f.b.pais);
+  return '<div class="sub">'+(bA?'<i>'+bA+'</i>':'')+'<b>'+esc(apellido(f.a.nombre))+'</b>'+
+    '<span class="ve">VS</span><b>'+esc(apellido(f.b.nombre))+'</b>'+(bB?'<i>'+bB+'</i>':'')+'</div>';}
+
+/* Solo el apellido: en una línea no caben dos nombres completos. */
+function apellido(n){
+  const p=String(n||"").trim().split(/\s+/);
+  return p.length>1 ? p.slice(1).join(" ") : (p[0]||"");}
 
 /* "mañana" se entiende mejor que una fecha. */
 function cuantoFalta(fecha){
@@ -521,22 +542,22 @@ function renderPeleas(){
     const abierta=S.evAbiertos[ev.id]!==undefined?S.evAbiertos[ev.id]:(iEv===0);
     const conCuota=peleas.filter(f=>conMercado(f)&&!cerrada(ev,f)).length;
     const tc=cierreEv(ev);
-    h+='<div class="ev'+(st==="curso"?" vivo":"")+'">'+
+    h+='<div class="ev'+(st==="curso"?" vivo":"")+(abierta?" ab":"")+'">'+
       '<div class="ev-h" role="button" tabindex="0" data-ev="'+esc(ev.id)+'" '+
       'aria-expanded="'+abierta+'">'+
-      hojaCalendario(ev)+
-      '<div class="cen"><h2>'+esc(ev.nombre)+'</h2>'+
-      '<div class="chips">'+
-        (ev.promotora?'<span class="chip pro">'+esc(ev.promotora)+'</span>':'')+
-        (st==="curso"?'<span class="chip viva">en juego</span>'
-         :st==="fin"?'<span class="chip fin">final</span>'
-         :'<span class="chip">'+esc(cuantoFalta(ev.fecha))+'</span>')+
-        (peleas.length?'<span class="chip">'+peleas.length+(peleas.length===1?" pelea":" peleas")+'</span>':
-                       '<span class="chip av">cartelera por confirmar</span>')+
-        (peleas.length&&!conCuota&&st!=="fin"?'<span class="chip av">sin cuotas a\u00fan</span>':'')+
-        (ev.lugar?'<span class="chip tenue">'+esc(ev.lugar)+'</span>':'')+
-      '</div></div>'+
-      '<div class="chev'+(abierta?" ab":"")+'">\u203a</div></div>';
+      '<div class="over"><div class="izq">'+
+        (ev.promotora?'<b>'+esc(ev.promotora)+'</b> \u00b7 ':'')+
+        esc(diaCorto(ev.fecha))+'</div>'+
+        '<div class="der'+(st==="curso"?" viva":"")+'">'+
+        (st==="curso"?"en juego":st==="fin"?"final":esc(cuantoFalta(ev.fecha)))+'</div></div>'+
+      '<div class="tit">'+esc(tituloVelada(ev))+'</div>'+
+      estelar(ev,peleas)+
+      '<div class="pie">'+
+        (peleas.length?'<span class="mini">'+peleas.length+(peleas.length===1?" pelea":" peleas")+'</span>':'')+
+        (peleas.length&&!conCuota&&st!=="fin"?'<span class="mini av">sin cuotas a\u00fan</span>':'')+
+        (ev.lugar?'<span class="mini">'+esc(ev.lugar)+'</span>':'')+
+        '<span class="chev'+(abierta?" ab":"")+'">\u203a</span>'+
+      '</div></div>';
     if(!abierta){h+='</div>';continue;}
     if(!peleas.length)h+='<div class="note">Cartelera por confirmar.</div>';
     for(const f of peleas){
@@ -1092,7 +1113,7 @@ function hojaSugerir(){
     if(error)return msg.textContent=error.message||"No se pudo enviar.";
     celebra("\ud83d\udce8","Enviado",
       "Gracias. Lo leo todo, aunque no conteste una por una.");};}
-const CACHE_VER="v59";
+const CACHE_VER="v60";
 
 /* ===================== LOS AVISOS AL MÓVIL =====================
    Para que te salte el aviso de que empieza la velada y aún no has
