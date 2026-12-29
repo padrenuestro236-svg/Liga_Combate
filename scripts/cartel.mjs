@@ -743,10 +743,14 @@ async function guardar(velada) {
       // nulos. Un peleador sin ranking (los del WOW, y los de la UFC que
       // no estan clasificados) tiene que entrar como cadena vacia o la
       // base rechaza la pelea entera.
+      // OJO: a_record, b_record y categoria son obligatorias. Tienen valor
+      // por defecto (cadena vacia), pero mandarles null EXPLICITO se salta
+      // el valor por defecto y la base rechaza la pelea entera. Asi que
+      // aqui nunca va null: o el dato, o cadena vacia.
       a_record: p.aRank || "", b_record: p.bRank || "",
       a_pais: p.aPais || await paisDeFicha(p.aSlug) || await paisPorFichaSher(p.aFicha, p.a) || await paisSherdog(p.a) || null,
       b_pais: p.bPais || await paisDeFicha(p.bSlug) || await paisPorFichaSher(p.bFicha, p.b) || await paisSherdog(p.b) || null,
-      categoria: p.categoria || null, titulo: !!p.titulo,
+      categoria: p.categoria || "", titulo: !!p.titulo,
       orden: velada.peleas.length - n, fuente: "casa",
       ext_id: `${velada.ext}#${norm(p.a).replace(/ /g, "-")}-${norm(p.b).replace(/ /g, "-")}` }) },
       `metería: ${p.a} vs ${p.b}`);
