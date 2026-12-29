@@ -163,6 +163,51 @@ async function paisDeFicha(slug) {
   return cod;
 }
 
+/* Las peleas que rescatamos del texto no traen el enlace a la ficha, asi
+   que no habia por donde sacarles la bandera. Pero la direccion de la
+   ficha en ufc.com es el nombre tal cual: "Joshua Van" -> joshua-van.
+   Se prueba por ahi, comprobando ANTES que la ficha es de quien creemos:
+   si cae en la de otro, mejor quedarse sin bandera que poner una falsa. */
+function slugDeNombre(n) {
+  return String(n || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+}
+
+async function paisPorNombreUFC(nombre) {
+  const slug = slugDeNombre(nombre);
+  if (!slug || slug.length < 3) return null;
+  if (paisDe.has("n:" + slug)) return paisDe.get("n:" + slug);
+  if (miradas >= TOPE_FICHAS) return null;
+  miradas++;
+  let cod = null;
+  const html = await bajar("https://www.ufc.com/athlete/" + slug);
+  await new Promise(r => setTimeout(r, 350));
+  if (html) {
+    // que la ficha sea suya de verdad
+    const titulo = limpia((html.match(/<title[^>]*>([\s\S]{0,120}?)<\/title>/i) || [])[1] || "");
+    const suyo = norm(titulo).includes(norm(apellido(nombre))) || norm(titulo).includes(norm(nombre));
+    if (!suyo) {
+      log(`    ficha por nombre ${slug}: pone "${titulo.slice(0, 40)}", no es suya. La dejo.`);
+      paisDe.set("n:" + slug, null);
+      return null;
+    }
+    const texto = limpia(html.replace(/<script[\s\S]*?<\/script>/gi, " ")
+                             .replace(/<style[\s\S]*?<\/style>/gi, " ")
+                             .replace(/<[^>]*>/g, " ")
+                             .replace(/&[a-z]+;|&#\d+;/gi, " "));
+    const LABELS = /\b(trains at|fighting style|age|status|height|weight|reach|octagon debut|leg reach|division)\b/i;
+    const m = /place of birth\s*:?\s*([\s\S]{0,110})/i.exec(texto);
+    if (m) cod = codigoDe(m[1].split(LABELS)[0]);
+    if (!cod) {
+      const d = /<meta[^>]+name="description"[^>]+content="([^"]{0,400})"/i.exec(html);
+      if (d) cod = gentilicio(d[1]);
+    }
+  }
+  paisDe.set("n:" + slug, cod);
+  log(`    ficha por nombre ${slug} \u2192 ${cod || "sin pais"}`);
+  return cod;
+}
+
 /* "is a Mexican professional mixed martial artist" → MX */
 const GENTILICIOS = {
   mexican:"MX", american:"US", brazilian:"BR", russian:"RU", english:"GB", british:"GB",
@@ -891,8 +936,8 @@ async function guardar(velada) {
       // tantas como hay guardadas: si una vez leemos de menos, mejor no
       // tocar nada que dejar el cartel peor.
       if (velada.peleas.length >= hay.length && ya.orden !== n) cambio.orden = n;
-      if (!ya.a_pais) { const c = p.aPais || await paisDeFicha(p.aSlug) || await paisPorFichaSher(p.aFicha, p.a) || await paisSherdog(p.a); if (c) cambio.a_pais = c; }
-      if (!ya.b_pais) { const c = p.bPais || await paisDeFicha(p.bSlug) || await paisPorFichaSher(p.bFicha, p.b) || await paisSherdog(p.b); if (c) cambio.b_pais = c; }
+      if (!ya.a_pais) { const c = p.aPais || await paisDeFicha(p.aSlug) || await paisPorFichaSher(p.aFicha, p.a) || await paisPorNombreUFC(p.a) || await paisSherdog(p.a); if (c) cambio.a_pais = c; }
+      if (!ya.b_pais) { const c = p.bPais || await paisDeFicha(p.bSlug) || await paisPorFichaSher(p.bFicha, p.b) || await paisPorNombreUFC(p.b) || await paisSherdog(p.b); if (c) cambio.b_pais = c; }
       if (Object.keys(cambio).length) {
         await escribe(`peleas?id=eq.${ya.id}`, { method: "PATCH", body: JSON.stringify(cambio) },
           `actualizaría ${Object.keys(cambio).join(", ")} de ${p.a} vs ${p.b}`);
@@ -911,8 +956,8 @@ async function guardar(velada) {
       // el valor por defecto y la base rechaza la pelea entera. Asi que
       // aqui nunca va null: o el dato, o cadena vacia.
       a_record: p.aRank || "", b_record: p.bRank || "",
-      a_pais: p.aPais || await paisDeFicha(p.aSlug) || await paisPorFichaSher(p.aFicha, p.a) || await paisSherdog(p.a) || null,
-      b_pais: p.bPais || await paisDeFicha(p.bSlug) || await paisPorFichaSher(p.bFicha, p.b) || await paisSherdog(p.b) || null,
+      a_pais: p.aPais || await paisDeFicha(p.aSlug) || await paisPorFichaSher(p.aFicha, p.a) || await paisPorNombreUFC(p.a) || await paisSherdog(p.a) || null,
+      b_pais: p.bPais || await paisDeFicha(p.bSlug) || await paisPorFichaSher(p.bFicha, p.b) || await paisPorNombreUFC(p.b) || await paisSherdog(p.b) || null,
       categoria: p.categoria || "", titulo: !!p.titulo,
       // OJO con el orden: la app y el exportador ordenan de menor a mayor,
       // asi que el estelar tiene que llevar el numero MAS BAJO. Las peleas
