@@ -873,11 +873,18 @@ async function guardar(velada) {
       // El pais se busca UNA sola vez por peleador: si ya lo tenemos
       // guardado, ni se mira la ficha. Por eso esto no cuesta nada en
       // las vueltas siguientes.
+      // El sitio en el cartel. Las peleas que ya estaban conservaban su
+      // numero viejo, asi que al rescatar peleas nuevas se mezclaban y
+      // salian dos con el mismo numero. Se renumeran todas segun el orden
+      // en que vienen en la pagina, pero SOLO si hemos leido al menos
+      // tantas como hay guardadas: si una vez leemos de menos, mejor no
+      // tocar nada que dejar el cartel peor.
+      if (velada.peleas.length >= hay.length && ya.orden !== n) cambio.orden = n;
       if (!ya.a_pais) { const c = p.aPais || await paisDeFicha(p.aSlug) || await paisPorFichaSher(p.aFicha, p.a) || await paisSherdog(p.a); if (c) cambio.a_pais = c; }
       if (!ya.b_pais) { const c = p.bPais || await paisDeFicha(p.bSlug) || await paisPorFichaSher(p.bFicha, p.b) || await paisSherdog(p.b); if (c) cambio.b_pais = c; }
       if (Object.keys(cambio).length) {
         await escribe(`peleas?id=eq.${ya.id}`, { method: "PATCH", body: JSON.stringify(cambio) },
-          `actualizaría el ranking de ${p.a} vs ${p.b}`);
+          `actualizaría ${Object.keys(cambio).join(", ")} de ${p.a} vs ${p.b}`);
         rangosAl++;
       }
       continue;
