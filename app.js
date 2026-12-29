@@ -758,8 +758,8 @@ const CARTAS={
     d:"Esta velada ninguna carta te toca. Si te cortan o te atracan, rebota."},
   chivato:{n:"La esquina",i:"\uD83E\uDDE4",c:"Info",col:["#1fd1b4","#0b6157"],pide:["pelea"],
     d:"Tu esquina te sopla lo que ha apostado la liga en una pelea, con tiempo de copiar."},
-  prensa:{n:"El careo",i:"\uD83D\uDC41\uFE0F",c:"Cara a cara",col:["#f5c518","#8a5c06"],pide:[],
-    d:"La juegas y se destapa entero un boleto de un rival, sacado al azar. No eliges ni a qui\u00e9n ni cu\u00e1l: a ver qu\u00e9 cae."},
+  prensa:{n:"El careo",i:"\uD83D\uDC41\uFE0F",c:"Cara a cara",col:["#f5c518","#8a5c06"],pide:["rival"],
+    d:"Eliges a un rival y se le destapa un boleto entero. Cu\u00e1l, lo decide el azar: t\u00fa eliges a qui\u00e9n miras, no qu\u00e9 le pillas."},
   finalizador:{n:"El finalizador",i:"\uD83D\uDCA5",c:"De la casa",col:["#ff5fa8","#8d1049"],pide:["pelea"],
     d:"Si esa pelea acaba antes de las tarjetas, tu resultado de la noche se multiplica por 1,5."},
   doble:{n:"Doble o nada",i:"\uD83C\uDFB2",c:"Riesgo",col:["#3ddc73","#136b33"],pide:["boleto"],
@@ -1068,9 +1068,9 @@ function hojaCarta(){
     if(d.pide.includes("boleto")){ args.p_apuesta=v("ckBol");
       if(!args.p_apuesta)return msg.textContent="Elige uno de tus boletos."; }
     bt.disabled=true; msg.textContent="Jugando\u2026";
-    // El careo no lleva argumentos: el sorteo lo hace el servidor.
+    // En el careo eliges al rival; que boleto le toca lo sortea el servidor.
     const {error}= c.tipo==="prensa"
-      ? await sb.rpc("juega_careo",{p_carta:c.id})
+      ? await sb.rpc("juega_careo",{p_carta:c.id,p_rival:args.p_objetivo})
       : await sb.rpc("jugar_carta",args);
     bt.disabled=false;
     if(error)return msg.textContent=error.message||"No se pudo jugar.";
@@ -1172,7 +1172,7 @@ function hojaSugerir(){
     if(error)return msg.textContent=error.message||"No se pudo enviar.";
     celebra("\ud83d\udce8","Enviado",
       "Gracias. Lo leo todo, aunque no conteste una por una.");};}
-const CACHE_VER="v64";
+const CACHE_VER="v65";
 
 /* ===================== LOS AVISOS AL MÓVIL =====================
    Para que te salte el aviso de que empieza la velada y aún no has
