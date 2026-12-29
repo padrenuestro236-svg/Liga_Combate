@@ -388,6 +388,128 @@ async function veladaUFC(slug) {
 }
 
 // =====================================================================
+//  WOW POR SHERDOG
+// ---------------------------------------------------------------------
+//  El WOW publica su cartelera tarde. Sherdog la suele tener antes, asi
+//  que la miramos ahi primero y la usamos. Cuando la web oficial del WOW
+//  publique la suya, esa manda: Sherdog es un adelanto, no la verdad.
+//
+//  Todo esto es opcional. Si Sherdog no contesta (que puede pasar: corta
+//  el trafico de servidores), se dice en el registro y se sigue con la
+//  web oficial exactamente como hasta ahora. No rompe nada.
+// =====================================================================
+const SHER_ORG = process.env.SHERDOG_WOW ||
+  "https://www.sherdog.com/organizations/The-Way-of-Warrior-16398";
+const TOPE_SHER_EVENTOS = Number(process.env.TOPE_SHER_EVENTOS || 10);
+let sherdogContesta = null;   // null = sin probar, true/false = ya lo sabemos
+
+const MESES_EN3 = ["jan","feb","mar","apr","may","jun","jul","aug","sep","oct","nov","dec"];
+
+/* La fecha de la velada. Primero la que la propia pagina marca como fecha
+   de inicio; si no, la escrita ("Jan 30, 2027"). */
+function fechaSherdog(html) {
+  let m = html.match(/itemprop=["']startDate["'][^>]*content=["']([0-9]{4}-[0-9]{2}-[0-9]{2})/i)
+       || html.match(/content=["']([0-9]{4}-[0-9]{2}-[0-9]{2})[^"']*["'][^>]*itemprop=["']startDate["']/i)
+       || html.match(/datetime=["']([0-9]{4}-[0-9]{2}-[0-9]{2})/i);
+  if (m) return new Date(m[1] + "T19:00:00Z");
+  const t = limpia(html.replace(/<script[\s\S]*?<\/script>/gi, " "));
+  m = t.match(/\b([A-Za-z]{3})[a-z]*\.?\s+(\d{1,2}),?\s+(20\d{2})\b/);
+  if (m) {
+    const mes = MESES_EN3.indexOf(m[1].toLowerCase());
+    if (mes >= 0) return new Date(Date.UTC(+m[3], mes, +m[2], 19, 0));
+  }
+  return null;
+}
+
+/* Los combates. Se sacan de los enlaces a fichas de peleador, que es lo
+   mas estable de la pagina, y se emparejan de dos en dos en el orden en
+   que salen. Cada peleador suele venir enlazado dos veces seguidas (foto
+   y nombre), asi que se quitan las repeticiones pegadas. */
+function peleasSherdog(html) {
+  const cuerpo = html.replace(/<script[\s\S]*?<\/script>/gi, " ");
+  const nombres = [];
+  for (const m of cuerpo.matchAll(/href=["'](?:https:\/\/www\.sherdog\.com)?\/fighter\/[^"']+["'][^>]*>([\s\S]{0,120}?)<\/a>/g)) {
+    const n = limpia(m[1]);
+    if (!n || n.length < 2 || n.length > 60) continue;
+    if (/^\d|^(vs|record|more|see all)$/i.test(n)) continue;
+    if (nombres.length && norm(nombres[nombres.length - 1]) === norm(n)) continue;  // foto + nombre
+    nombres.push(n);
+  }
+  const peleas = [];
+  for (let i = 0; i + 1 < nombres.length; i += 2) {
+    if (norm(nombres[i]) === norm(nombres[i + 1])) { i -= 1; continue; }
+    peleas.push({ a: nombres[i], b: nombres[i + 1], categoria: "", titulo: false });
+  }
+  if (!peleas.length) log("  muestra:", muestra(cuerpo, "/fighter/"));
+  else log(`  peleadores encontrados: ${nombres.length} \u2192 ${peleas.length} combates`);
+  log(`  primeros nombres: ${nombres.slice(0, 8).join(" | ") || "(ninguno)"}`);
+  return peleas;
+}
+
+/* Las veladas del WOW que Sherdog tiene publicadas y aun no han pasado. */
+async function veladasSherdog() {
+  log("\n--- Sherdog: ficha del WOW ---");
+  const html = await bajar(SHER_ORG);
+  if (!html) {
+    sherdogContesta = false;
+    log("  >>> SHERDOG NO CONTESTA. Sigo solo con la web oficial del WOW.");
+    return [];
+  }
+  sherdogContesta = true;
+  log("  >>> SHERDOG CONTESTA BIEN.");
+  const vistas = new Set(), urls = [];
+  for (const m of html.matchAll(/href=["'](?:https:\/\/www\.sherdog\.com)?(\/events\/[A-Za-z0-9._%-]+-\d+)["']/g)) {
+    if (vistas.has(m[1])) continue;
+    vistas.add(m[1]); urls.push(m[1]);
+  }
+  log(`  ${urls.length} veladas enlazadas en la ficha`);
+  if (!urls.length) { log("  muestra:", muestra(html, "/events/")); return []; }
+  log(`  las primeras: ${urls.slice(0, 6).join("  ")}`);
+
+  const fuera = [];
+  for (const u of urls.slice(0, TOPE_SHER_EVENTOS)) {
+    log(`\n--- Sherdog: ${u} ---`);
+    const h = await bajar("https://www.sherdog.com" + u);
+    if (!h) continue;
+    const fecha = fechaSherdog(h);
+    if (!fecha) { log("  sin fecha: la salto"); continue; }
+    if (fecha.getTime() < Date.now() - 2 * 864e5) { log(`  ya pasada (${fecha.toISOString().slice(0,10)}): la salto`); continue; }
+    const nombre = limpia((h.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i) || [])[1] || "")
+                     .replace(/\s*-\s*$/, "") || u.split("/").pop().replace(/-\d+$/, "").replace(/-/g, " ");
+    const peleas = peleasSherdog(h);
+    log(`  ${nombre} \u2014 ${fecha.toISOString().slice(0, 10)} \u2014 ${peleas.length} combates`);
+    fuera.push({ nombre, fecha, peleas, promotora: "WOW FC",
+                 ext: "wow:sherdog-" + u.split("/").pop(),
+                 num: Number((nombre.match(/\d+/) || [0])[0]), deSherdog: true });
+  }
+  log(`\n  Sherdog me da ${fuera.length} velada(s) por venir`);
+  return fuera;
+}
+
+/* Junta las dos fuentes. La web oficial del WOW manda siempre que tenga
+   algo que decir; Sherdog solo rellena lo que falta. Se emparejan por
+   numero de velada, y si no hay numero, por fecha. */
+function juntaWOW(oficiales, deSherdog) {
+  const mismo = (a, b) => (a.num && b.num && a.num === b.num) ||
+    (a.fecha && b.fecha && a.fecha.toISOString().slice(0, 10) === b.fecha.toISOString().slice(0, 10));
+  const salida = oficiales.slice();
+  for (const s of deSherdog) {
+    const o = salida.find(x => mismo(x, s));
+    if (!o) {
+      log(`  ${s.nombre}: solo la tiene Sherdog. La uso tal cual.`);
+      salida.push(s);
+      continue;
+    }
+    // La oficial manda. Sherdog solo tapa agujeros.
+    if (!o.fecha && s.fecha) { log(`  ${o.nombre}: la fecha la pongo de Sherdog (${s.fecha.toISOString().slice(0,10)})`); o.fecha = s.fecha; }
+    if (!o.peleas.length && s.peleas.length) { log(`  ${o.nombre}: el cartel lo pongo de Sherdog (${s.peleas.length} combates)`); o.peleas = s.peleas; }
+    else if (o.peleas.length && s.peleas.length && o.peleas.length !== s.peleas.length)
+      log(`  ${o.nombre}: la oficial dice ${o.peleas.length} combates y Sherdog ${s.peleas.length}. Me quedo con la oficial.`);
+  }
+  return salida;
+}
+
+// =====================================================================
 //  WOW
 // =====================================================================
 function peleasWOW(html) {
@@ -527,7 +649,11 @@ async function guardar(velada) {
       && String(e.fecha).slice(0, 10) === d);
   }
   if (!ev) {
-    ev = velada.nombre && evs.find(e => norm(e.nombre) === norm(velada.nombre));
+    // Por nombre, pero sin perder el numero: norm() se come los digitos y
+    // "WOW 35 - Madrid" y "WOW 37 - Madrid" acabarian siendo el mismo.
+    const llave = n => (n || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+    ev = velada.nombre && evs.find(e => llave(e.nombre) === llave(velada.nombre));
   }
   if (!ev) {
     if (!velada.fecha) { log(`  sin fecha y sin velada previa: no la creo`); return; }
@@ -661,7 +787,22 @@ async function main() {
     log(`\n  ${lista.length} veladas del WOW dicen la misma fecha (${dia}): no me fio de ninguna`);
     for (const v of lista) v.fecha = null;
   }
-  for (const v of wows) {
+  // Sherdog suele publicar el cartel del WOW antes que la web oficial.
+  // Se mira despues para que la oficial siga mandando en lo que coincida.
+  log("\n================ SHERDOG (adelanto del WOW) ================");
+  let juntas = wows;
+  try {
+    const sher = await veladasSherdog();
+    if (sher.length) {
+      log("\n--- juntando las dos fuentes ---");
+      juntas = juntaWOW(wows, sher);
+    }
+  } catch (e) {
+    log("  Sherdog ha fallado (" + String(e.message || e).slice(0, 120) + "). Sigo con la oficial.");
+  }
+  log(`\n  >>> SHERDOG: ${sherdogContesta === true ? "CONTESTA" : sherdogContesta === false ? "NO CONTESTA" : "no se ha llegado a probar"}`);
+
+  for (const v of juntas) {
     if (v.fecha && v.fecha.getTime() < limite && v.fecha.getTime() > Date.now() - 2 * 864e5) todas.push(v);
     else log(`  ${v.nombre}: ya pasada, fuera de plazo o sin fecha fiable. La salto.`);
   }
