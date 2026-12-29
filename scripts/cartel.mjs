@@ -751,7 +751,12 @@ async function guardar(velada) {
       a_pais: p.aPais || await paisDeFicha(p.aSlug) || await paisPorFichaSher(p.aFicha, p.a) || await paisSherdog(p.a) || null,
       b_pais: p.bPais || await paisDeFicha(p.bSlug) || await paisPorFichaSher(p.bFicha, p.b) || await paisSherdog(p.b) || null,
       categoria: p.categoria || "", titulo: !!p.titulo,
-      orden: velada.peleas.length - n, fuente: "casa",
+      // OJO con el orden: la app y el exportador ordenan de menor a mayor,
+      // asi que el estelar tiene que llevar el numero MAS BAJO. Las peleas
+      // se leen de la web con el estelar primero, o sea que vale el indice
+      // tal cual. Antes aqui iba "length - n", que lo dejaba del reves y
+      // sacaba la primera preliminar como si fuera el combate estelar.
+      orden: n, fuente: "casa",
       ext_id: `${velada.ext}#${norm(p.a).replace(/ /g, "-")}-${norm(p.b).replace(/ /g, "-")}` }) },
       `metería: ${p.a} vs ${p.b}`);
     nuevas++;
