@@ -869,7 +869,7 @@ async function main() {
   for (const v of todas) {
     log(`\n${v.promotora} — ${v.nombre}`);
     try { await guardar(v); }
-    catch (e) { fallos++; log(`  FALLO guardando esta velada: ${String(e.message || e).slice(0, 300)}`); }
+    catch (e) { fallos++; log(`  FALLO guardando esta velada: ${String(e.message || e).slice(0, 900)}`); }
   }
   if (fallos) log(`\n  ${fallos} velada(s) no se han podido guardar. Las demas si.`);
 }
