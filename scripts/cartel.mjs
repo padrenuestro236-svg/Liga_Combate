@@ -291,12 +291,25 @@ function slugsDe(bloque) {
   return [vistos[0] || null, vistos[1] || null];
 }
 
+/* Un nombre de pais, pero como PALABRA ENTERA. Buscarlo "a trozos" es
+   lo que marcaba de Irán a Richie M-IRAN-da y, de rebote, a su rival. */
+function huecoPais(texto, clave) {
+  const re = new RegExp("(^|[^a-z])" + clave.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "([^a-z]|$)", "g");
+  const donde = [];
+  let m;
+  while ((m = re.exec(texto)) !== null) {
+    donde.push(m.index + m[1].length);
+    re.lastIndex = m.index + 1;
+  }
+  return donde;
+}
+
 function paises(bloque) {
   const leo = t => {
     const x = limpia(String(t || "")).toLowerCase();
     if (!x || x.length > 40) return null;
     if (PAISES[x]) return PAISES[x];
-    for (const k in PAISES) if (x.includes(k)) return PAISES[k];
+    for (const k in PAISES) if (huecoPais(x, k).length) return PAISES[k];
     return null;
   };
   // 1) lo mas limpio: el alt de la banderita, "Mexico Flag"
@@ -309,10 +322,8 @@ function paises(bloque) {
   if (trozos.length < 2) {
     const vistos = [];
     const texto = limpia(bloque.replace(/<[^>]*>/g, " ")).toLowerCase();
-    for (const k of Object.keys(PAISES)) {
-      let i = texto.indexOf(k);
-      while (i !== -1) { vistos.push([i, PAISES[k]]); i = texto.indexOf(k, i + k.length); }
-    }
+    for (const k of Object.keys(PAISES))
+      for (const i of huecoPais(texto, k)) vistos.push([i, PAISES[k]]);
     vistos.sort((a, b) => a[0] - b[0]);
     if (vistos.length >= 2) return [vistos[0][1], vistos[1][1]];
     return [null, null];
