@@ -723,8 +723,8 @@ async function guardar(velada) {
       // Ya estaba: lo único que puede haber cambiado es el puesto en el
       // ranking, que se mueve después de cada velada.
       const cambio = {};
-      if ((p.aRank || null) !== (ya.a_record || null)) cambio.a_record = p.aRank || null;
-      if ((p.bRank || null) !== (ya.b_record || null)) cambio.b_record = p.bRank || null;
+      if ((p.aRank || "") !== (ya.a_record || "")) cambio.a_record = p.aRank || "";
+      if ((p.bRank || "") !== (ya.b_record || "")) cambio.b_record = p.bRank || "";
       // El pais se busca UNA sola vez por peleador: si ya lo tenemos
       // guardado, ni se mira la ficha. Por eso esto no cuesta nada en
       // las vueltas siguientes.
@@ -739,7 +739,11 @@ async function guardar(velada) {
     }
     await escribe("peleas", { method: "POST", body: JSON.stringify({
       evento_id: ev.id, a_nombre: p.a, b_nombre: p.b,
-      a_record: p.aRank || null, b_record: p.bRank || null,
+      // La columna a_record guarda el puesto en el ranking, y NO admite
+      // nulos. Un peleador sin ranking (los del WOW, y los de la UFC que
+      // no estan clasificados) tiene que entrar como cadena vacia o la
+      // base rechaza la pelea entera.
+      a_record: p.aRank || "", b_record: p.bRank || "",
       a_pais: p.aPais || await paisDeFicha(p.aSlug) || await paisPorFichaSher(p.aFicha, p.a) || await paisSherdog(p.a) || null,
       b_pais: p.bPais || await paisDeFicha(p.bSlug) || await paisPorFichaSher(p.bFicha, p.b) || await paisSherdog(p.b) || null,
       categoria: p.categoria || null, titulo: !!p.titulo,
@@ -858,7 +862,16 @@ async function main() {
   }
 
   log(SECO ? "\n========== LO QUE HARÍA (sin tocar nada) ==========" : "\n================ GUARDANDO ================");
-  for (const v of todas) { log(`\n${v.promotora} — ${v.nombre}`); await guardar(v); }
+  // Si una velada da problemas, se apunta y se sigue con las demas. Antes
+  // un fallo tonto en la primera dejaba sin actualizar todo lo que venia
+  // detras, y encima el robot salia con error.
+  let fallos = 0;
+  for (const v of todas) {
+    log(`\n${v.promotora} — ${v.nombre}`);
+    try { await guardar(v); }
+    catch (e) { fallos++; log(`  FALLO guardando esta velada: ${String(e.message || e).slice(0, 300)}`); }
+  }
+  if (fallos) log(`\n  ${fallos} velada(s) no se han podido guardar. Las demas si.`);
 }
 
 main().catch(e => { console.error("ERROR:", e.message); process.exit(1); });
