@@ -205,6 +205,36 @@ const sinTildes = t => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]
 const llaveNombre = t => sinTildes(t).toLowerCase().replace(/[^a-z ]/g, " ")
   .replace(/\b(jr|sr|ii|iii)\b/g, " ").split(/\s+/).filter(Boolean).join(" ");
 
+/* El pais que pone una ficha de Sherdog. Se usa tal cual cuando ya
+   sabemos de quien es la ficha (porque venia enlazada en el cartel). */
+function paisDeHtmlSher(html) {
+  if (!html) return null;
+  const n = /itemprop="nationality"[^>]*>([^<]{2,40})</i.exec(html);
+  if (n) { const c = codigoDe(n[1]); if (c) return c; }
+  const texto = limpia(html.replace(/<[^>]*>/g, " "));
+  const c = /([A-Za-z \u00c0-\u024f]{3,30})\s+[^]{0,60}?\bCountry\b/.exec(texto);
+  return c ? codigoDe(c[1]) : null;
+}
+
+/* La bandera por la ficha enlazada en el cartel. Es mas de fiar que
+   buscar por nombre: aqui no hay que adivinar de quien es la ficha. */
+async function paisPorFichaSher(ruta, nombre) {
+  if (!ruta) return null;
+  const clave = "ficha:" + ruta;
+  if (paisSher.has(clave)) return paisSher.get(clave);
+  if (miradasSher >= TOPE_SHERDOG) return null;
+  miradasSher++;
+  let cod = null;
+  try {
+    const html = await bajar("https://www.sherdog.com" + ruta);
+    cod = paisDeHtmlSher(html);
+  } catch (e) { log(`    sherdog ficha ${ruta}: ${String(e.message || e).slice(0, 80)}`); }
+  await new Promise(r => setTimeout(r, 500));
+  paisSher.set(clave, cod);
+  log(`    sherdog ficha ${nombre || ruta} \u2192 ${cod || "sin pais"}`);
+  return cod;
+}
+
 async function paisSherdog(nombre) {
   const clave = llaveNombre(nombre);
   if (!clave || clave.split(" ").length < 2) return null;   // un solo nombre: ni lo intento
@@ -427,18 +457,24 @@ function fechaSherdog(html) {
    y nombre), asi que se quitan las repeticiones pegadas. */
 function peleasSherdog(html) {
   const cuerpo = html.replace(/<script[\s\S]*?<\/script>/gi, " ");
-  const nombres = [];
-  for (const m of cuerpo.matchAll(/href=["'](?:https:\/\/www\.sherdog\.com)?\/fighter\/[^"']+["'][^>]*>([\s\S]{0,120}?)<\/a>/g)) {
-    const n = limpia(m[1]);
+  // Se guarda tambien la direccion de la ficha de cada uno: con ella la
+  // bandera sale de su pagina directamente, sin buscarlo por nombre (que
+  // es donde se confundian los que se llaman parecido).
+  const gente = [];
+  for (const m of cuerpo.matchAll(/href=["'](?:https:\/\/www\.sherdog\.com)?(\/fighter\/[^"']+)["'][^>]*>([\s\S]{0,120}?)<\/a>/g)) {
+    const n = limpia(m[2]);
     if (!n || n.length < 2 || n.length > 60) continue;
     if (/^\d|^(vs|record|more|see all)$/i.test(n)) continue;
-    if (nombres.length && norm(nombres[nombres.length - 1]) === norm(n)) continue;  // foto + nombre
-    nombres.push(n);
+    if (gente.length && norm(gente[gente.length - 1].n) === norm(n)) continue;  // foto + nombre
+    gente.push({ n, ficha: m[1] });
   }
+  const nombres = gente.map(g => g.n);
   const peleas = [];
-  for (let i = 0; i + 1 < nombres.length; i += 2) {
-    if (norm(nombres[i]) === norm(nombres[i + 1])) { i -= 1; continue; }
-    peleas.push({ a: nombres[i], b: nombres[i + 1], categoria: "", titulo: false });
+  for (let i = 0; i + 1 < gente.length; i += 2) {
+    if (norm(gente[i].n) === norm(gente[i + 1].n)) { i -= 1; continue; }
+    peleas.push({ a: gente[i].n, b: gente[i + 1].n,
+                  aFicha: gente[i].ficha, bFicha: gente[i + 1].ficha,
+                  categoria: "", titulo: false });
   }
   if (!peleas.length) log("  muestra:", muestra(cuerpo, "/fighter/"));
   else log(`  peleadores encontrados: ${nombres.length} \u2192 ${peleas.length} combates`);
@@ -466,14 +502,22 @@ async function veladasSherdog() {
   if (!urls.length) { log("  muestra:", muestra(html, "/events/")); return []; }
   log(`  las primeras: ${urls.slice(0, 6).join("  ")}`);
 
+  // La ficha lista primero las que estan por venir y luego las pasadas, de
+  // mas nueva a mas vieja. Asi que en cuanto salen dos pasadas seguidas, el
+  // resto son pasadas tambien: no hace falta bajarse 60 paginas para nada.
   const fuera = [];
+  let pasadasSeguidas = 0;
   for (const u of urls.slice(0, TOPE_SHER_EVENTOS)) {
+    if (pasadasSeguidas >= 2) { log(`\n  ya solo quedan veladas pasadas: no sigo bajando`); break; }
     log(`\n--- Sherdog: ${u} ---`);
     const h = await bajar("https://www.sherdog.com" + u);
     if (!h) continue;
     const fecha = fechaSherdog(h);
     if (!fecha) { log("  sin fecha: la salto"); continue; }
-    if (fecha.getTime() < Date.now() - 2 * 864e5) { log(`  ya pasada (${fecha.toISOString().slice(0,10)}): la salto`); continue; }
+    if (fecha.getTime() < Date.now() - 2 * 864e5) {
+      log(`  ya pasada (${fecha.toISOString().slice(0,10)}): la salto`);
+      pasadasSeguidas++; continue; }
+    pasadasSeguidas = 0;
     const nombre = limpia((h.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i) || [])[1] || "")
                      .replace(/\s*-\s*$/, "") || u.split("/").pop().replace(/-\d+$/, "").replace(/-/g, " ");
     const peleas = peleasSherdog(h);
@@ -684,8 +728,8 @@ async function guardar(velada) {
       // El pais se busca UNA sola vez por peleador: si ya lo tenemos
       // guardado, ni se mira la ficha. Por eso esto no cuesta nada en
       // las vueltas siguientes.
-      if (!ya.a_pais) { const c = p.aPais || await paisDeFicha(p.aSlug) || await paisSherdog(p.a); if (c) cambio.a_pais = c; }
-      if (!ya.b_pais) { const c = p.bPais || await paisDeFicha(p.bSlug) || await paisSherdog(p.b); if (c) cambio.b_pais = c; }
+      if (!ya.a_pais) { const c = p.aPais || await paisDeFicha(p.aSlug) || await paisPorFichaSher(p.aFicha, p.a) || await paisSherdog(p.a); if (c) cambio.a_pais = c; }
+      if (!ya.b_pais) { const c = p.bPais || await paisDeFicha(p.bSlug) || await paisPorFichaSher(p.bFicha, p.b) || await paisSherdog(p.b); if (c) cambio.b_pais = c; }
       if (Object.keys(cambio).length) {
         await escribe(`peleas?id=eq.${ya.id}`, { method: "PATCH", body: JSON.stringify(cambio) },
           `actualizaría el ranking de ${p.a} vs ${p.b}`);
@@ -696,8 +740,8 @@ async function guardar(velada) {
     await escribe("peleas", { method: "POST", body: JSON.stringify({
       evento_id: ev.id, a_nombre: p.a, b_nombre: p.b,
       a_record: p.aRank || null, b_record: p.bRank || null,
-      a_pais: p.aPais || await paisDeFicha(p.aSlug) || await paisSherdog(p.a) || null,
-      b_pais: p.bPais || await paisDeFicha(p.bSlug) || await paisSherdog(p.b) || null,
+      a_pais: p.aPais || await paisDeFicha(p.aSlug) || await paisPorFichaSher(p.aFicha, p.a) || await paisSherdog(p.a) || null,
+      b_pais: p.bPais || await paisDeFicha(p.bSlug) || await paisPorFichaSher(p.bFicha, p.b) || await paisSherdog(p.b) || null,
       categoria: p.categoria || null, titulo: !!p.titulo,
       orden: velada.peleas.length - n, fuente: "casa",
       ext_id: `${velada.ext}#${norm(p.a).replace(/ /g, "-")}-${norm(p.b).replace(/ /g, "-")}` }) },
