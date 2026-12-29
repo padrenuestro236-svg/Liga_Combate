@@ -388,15 +388,40 @@ function peleasPorEnlaces(html) {
   return { gente, pares };
 }
 
+/* Un vistazo al texto pelado de un bloque, para ver que hay dentro
+   cuando no conseguimos sacarle los nombres. */
+function ojeada(b, cuanto) {
+  return limpia(b.replace(/<script[\s\S]*?<\/script>/gi, " ")
+                 .replace(/<[^>]*>/g, " ")).slice(0, cuanto || 220);
+}
+
 function peleasUFC(html) {
   const out = [];
   const trozos = html.split('c-listing-fight__content');
+  let sinNombres = 0, repetidos = 0;
   for (let i = 1; i < trozos.length; i++) {
     const b = trozos[i].slice(0, 6000);
     const nombres = [...b.matchAll(/c-listing-fight__corner-given-name[^>]*>([^<]*)<[\s\S]{0,200}?c-listing-fight__corner-family-name[^>]*>([^<]*)</g)]
       .map(m => limpia(m[1] + " " + m[2]));
-    if (nombres.length < 2) continue;
-    if (norm(nombres[0]) === norm(nombres[1])) { log(`  descarto pelea mal leída: ${nombres[0]} vs ${nombres[1]}`); continue; }
+    if (nombres.length < 2) {
+      // AQUI es donde se pierden peleas. Se enseña que hay dentro para
+      // poder arreglar la lectura sin ir a ciegas.
+      sinNombres++;
+      if (sinNombres <= 4) {
+        log(`    [bloque ${i}] solo ${nombres.length} nombre(s): ${nombres.join(" / ") || "(ninguno)"}`);
+        log(`      dentro pone: ${ojeada(b)}`);
+        const sueltos = [...b.matchAll(/c-listing-fight__corner-(given|family)-name[^>]*>([^<]*)</g)]
+          .map(m => m[1][0] + ":" + limpia(m[2]));
+        log(`      trozos de nombre sueltos: ${sueltos.slice(0, 8).join(" | ") || "(ninguno)"}`);
+      }
+      continue;
+    }
+    if (norm(nombres[0]) === norm(nombres[1])) {
+      repetidos++;
+      log(`  descarto pelea mal leída: ${nombres[0]} vs ${nombres[1]}`);
+      log(`      trozos de nombre sueltos: ${[...b.matchAll(/c-listing-fight__corner-(given|family)-name[^>]*>([^<]*)</g)].map(m => m[1][0] + ":" + limpia(m[2])).slice(0, 8).join(" | ")}`);
+      continue;
+    }
     const cls = limpia((b.match(/c-listing-fight__class-text[^>]*>([^<]*)</) || [])[1] || "");
     const peso = pesoEn(cls);
     const rk = rangos(b), pa = paises(b), sl = slugsDe(b);
@@ -410,6 +435,8 @@ function peleasUFC(html) {
       ganador: null, metodo: null
     });
   }
+
+  log(`  bloques en la pagina: ${trozos.length - 1} \u00b7 leidos: ${out.length} \u00b7 sin nombres: ${sinNombres} \u00b7 repetidos: ${repetidos}`);
 
   // ---- segunda lectura, por enlaces, para no dejarse ninguna ----
   const { gente, pares } = peleasPorEnlaces(html);
