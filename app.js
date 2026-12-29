@@ -50,8 +50,8 @@ function semNom(k){const l=new Date(k+"T00:00:00");if(isNaN(l))return k;
 const S={uid:null,email:null,esAdmin:false,
   // Tus ligas y en cuál estás jugando. Antes la app era de una sola.
   ligas:[],ligaId:null,canal:null,reloj:null,posAnt:null,mando:false,
-  cartas:[], duelos:[],
-  liga:{nombre:"Liga Combate",bancoInicial:1000,apuestaMax:250,moneda:"€",topeJornadaPct:25},
+  cartas:[], duelos:[], ventas:{},
+  liga:{nombre:"Liga Combate",bancoInicial:1000,apuestaMax:250,moneda:"€",topeJornadaPct:25,precioCarta:75},
   eventos:[],jugadores:[],resumen:{},
   tab:"peleas",evFil:"prox",betFil:"pend",ligaFil:"mes",mesVista:mesKey(new Date()),
   slip:[],slipModo:"combi",abiertos:{},evAbiertos:{},btAbiertos:{},editando:null,cargando:false,fallo:null};
@@ -174,8 +174,10 @@ function stats(j,mes){
   const banco=Number(S.liga.bancoInicial)||1000;
   // los duelos ganados o perdidos si mueven dinero de verdad
   const du=saldoDuelos(j.id,mes,null);
-  return {saldo:banco+ret-imp+du,disp:banco+ret-imp+du-pendImp,
-          benef:ret-imp+du,pendImp,nP,nG,nL};}
+  // y lo que haya sacado vendiendo cartas
+  const vn=((S.ventas||{})[j.id]||{}).total||0;
+  return {saldo:banco+ret-imp+du+vn,disp:banco+ret-imp+du+vn-pendImp,
+          benef:ret-imp+du+vn,pendImp,nP,nG,nL,vendidas:((S.ventas||{})[j.id]||{}).n||0};}
 function mesesActivos(){const m={};
   for(const j of S.jugadores) for(const b of betsDe(j)) if(b.mes)m[b.mes]=1;
   m[mesKey(new Date())]=1;return Object.keys(m).sort().reverse();}
@@ -228,17 +230,18 @@ async function cargar(){
     // las ligas apuestan sobre los mismos combates de verdad.
     // La cartelera, del archivo si está al día; si no, de la base.
     const delArchivo=await pideCartelera();
-    const [evs,jugs,aps,res,lig,crt,dls]=await conPlazo(Promise.all([
+    const [evs,jugs,aps,res,lig,crt,dls,vts]=await conPlazo(Promise.all([
       delArchivo
         ? Promise.resolve({data:delArchivo,error:null})
         : sb.from("eventos").select("*, peleas(*)").order("fecha",{ascending:true}),
       sb.from("miembros").select("*").eq("liga_id",S.ligaId),
-      sb.from("apuestas").select("*, selecciones(*)").eq("liga_id",S.ligaId)
-        .order("creada",{ascending:false}),
+      // el servidor ya las manda de la mas nueva a la mas vieja
+      sb.rpc("apuestas_de",{p_liga:S.ligaId}),
       sb.rpc("resumen_liga",{p_liga:S.ligaId}),
       sb.from("ligas").select("*").eq("id",S.ligaId).maybeSingle(),
       sb.rpc("cartas_de",{p_liga:S.ligaId}),
-      sb.rpc("duelos_de",{p_liga:S.ligaId})
+      sb.rpc("duelos_de",{p_liga:S.ligaId}),
+      sb.rpc("ventas_de",{p_liga:S.ligaId})
     ]));
     const cfg={data:null,error:null};
     // Una consulta puede volver con error sin reventar: hay que mirarlo.
@@ -250,7 +253,8 @@ async function cargar(){
     // La fila de verdad de la liga: mis_ligas no trae los ajustes y antes
     // se quedaban todos en el valor por defecto sin que se notara.
     const L=(lig&&lig.data)||S.ligas.find(x=>x.id===S.ligaId);
-    if(L)S.liga={nombre:L.nombre,bancoInicial:Number(L.banco_inicial),
+    if(L)S.liga={precioCarta:Number(L.precio_carta)||75,
+      nombre:L.nombre,bancoInicial:Number(L.banco_inicial),
       apuestaMax:Number(L.apuesta_max),moneda:L.moneda||"€",
       topeJornadaPct:Number(L.tope_jornada_pct),codigo:L.codigo,abierta:L.abierta,
       reinicioMensual:L.reinicio_mensual!==false,
@@ -275,6 +279,10 @@ async function cargar(){
     // SQL nuevo, la app sigue funcionando sin ellos.
     S.cartas=(crt&&!crt.error&&crt.data)||[];
     S.duelos=(dls&&!dls.error&&dls.data)||[];
+    // lo que ha ganado cada uno vendiendo cartas
+    S.ventas={};
+    for(const v of ((vts&&!vts.error&&vts.data)||[]))
+      S.ventas[v.jugador_id]={n:Number(v.cuantas)||0,total:Number(v.total)||0};
 
     S.resumen={};
     for(const r of (res.data||[]))S.resumen[r.jugador_id]=r;
@@ -996,9 +1004,14 @@ function hojaCarta(){
         (b.sel.length>1?"Combinada de "+b.sel.length:(b.sel[0]?b.sel[0].etq:"boleto"))+
         " \u00b7 "+money(b.importe)+S.liga.moneda]),
         "No tienes boletos en esta velada todav\u00eda.");
+  const pv=Number(S.liga.precioCarta)||75;
   h+='<div class="lbMsg" id="ckMsg"></div>'+
      '<button class="btn" id="ckVa">Jugar la carta</button>'+
-     '<button class="btn sec" data-x="0" style="margin-top:8px">Ahora no</button>';
+     '<button class="btn sec" data-x="0" style="margin-top:8px">Ahora no</button>'+
+     // Si la carta no te sirve, la sueltas por dinero. Vender es definitivo,
+     // asi que hay que tocar dos veces: no se vende una carta sin querer.
+     '<button class="vnd" id="ckVnd" data-paso="0">Venderla por '+
+     money(pv)+S.liga.moneda+'</button>';
   mini(h);
   // elegir cara
   const caras=document.querySelectorAll("#ckCaras .cara");
@@ -1019,6 +1032,26 @@ function hojaCarta(){
     const hid=$("#ckPelea"); if(hid)hid.value=b.dataset.p;
     if(d.pide.includes("jugada"))pintaOps();});
   if(d.pide.includes("jugada"))pintaOps();
+
+  // vender
+  const vb=document.getElementById("ckVnd");
+  if(vb)vb.onclick=async()=>{
+    if(vb.dataset.paso==="0"){
+      vb.dataset.paso="1";
+      vb.classList.add("avisa");
+      vb.textContent="Vender es definitivo \u00b7 toca otra vez";
+      return;}
+    const msg=document.getElementById("ckMsg");
+    vb.disabled=true; if(bt)bt.disabled=true; msg.textContent="Vendiendo\u2026";
+    const {data,error}=await sb.rpc("vende_carta",{p_carta:c.id});
+    if(error){ msg.textContent=error.message||"No se ha podido vender.";
+      vb.disabled=false; if(bt)bt.disabled=false;
+      vb.dataset.paso="0"; vb.classList.remove("avisa");
+      vb.textContent="Venderla por "+money(pv)+S.liga.moneda; return; }
+    await cargar();
+    celebra("\uD83D\uDCB0","Carta vendida",
+      "Te has embolsado "+money(Number(data)||pv)+S.liga.moneda+
+      ". En la siguiente velada te tocar\u00e1 otra.");};
 
   const bt=document.getElementById("ckVa");
   bt.onclick=async()=>{
@@ -1139,7 +1172,7 @@ function hojaSugerir(){
     if(error)return msg.textContent=error.message||"No se pudo enviar.";
     celebra("\ud83d\udce8","Enviado",
       "Gracias. Lo leo todo, aunque no conteste una por una.");};}
-const CACHE_VER="v63";
+const CACHE_VER="v64";
 
 /* ===================== LOS AVISOS AL MÓVIL =====================
    Para que te salte el aviso de que empieza la velada y aún no has
