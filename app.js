@@ -190,8 +190,14 @@ function general(){
 function nombreDe(j){return (j&&j.apodo)||"Jugador"}
 function yo(){return S.jugadores.find(j=>j.id===S.uid)}
 
+/* Los boletos de los demás se tapan hasta que cierran sus peleas. La
+   excepción es el careo: si una carta jugada señala este boleto, está
+   destapado para toda la liga aunque el mercado siga abierto. */
+function destapadoPorCareo(id){
+  return (S.cartas||[]).some(c=>c.tipo==="prensa"&&c.estado==="jugada"&&c.apuesta_id===id);}
 function destapada(b){
   if(!b||!b.sel||!b.sel.length)return true;
+  if(destapadoPorCareo(b.id))return true;
   return b.sel.every(s=>{const h=findFight(s.fid);return h?cerrada(h.ev,h.f):true});}
 function editableBoleto(b){
   if(!b||!b.sel||!b.sel.length)return false;
@@ -744,8 +750,8 @@ const CARTAS={
     d:"Esta velada ninguna carta te toca. Si te cortan o te atracan, rebota."},
   chivato:{n:"La esquina",i:"\uD83E\uDDE4",c:"Info",col:["#1fd1b4","#0b6157"],pide:["pelea"],
     d:"Tu esquina te sopla lo que ha apostado la liga en una pelea, con tiempo de copiar."},
-  prensa:{n:"El careo",i:"\uD83D\uDC41\uFE0F",c:"Cara a cara",col:["#f5c518","#8a5c06"],pide:["rival","pelea"],
-    d:"Le aguantas la mirada a un rival: su boleto de esa pelea se hace p\u00fablico. No se entera hasta que empieza."},
+  prensa:{n:"El careo",i:"\uD83D\uDC41\uFE0F",c:"Cara a cara",col:["#f5c518","#8a5c06"],pide:[],
+    d:"La juegas y se destapa entero un boleto de un rival, sacado al azar. No eliges ni a qui\u00e9n ni cu\u00e1l: a ver qu\u00e9 cae."},
   finalizador:{n:"El finalizador",i:"\uD83D\uDCA5",c:"De la casa",col:["#ff5fa8","#8d1049"],pide:["pelea"],
     d:"Si esa pelea acaba antes de las tarjetas, tu resultado de la noche se multiplica por 1,5."},
   doble:{n:"Doble o nada",i:"\uD83C\uDFB2",c:"Riesgo",col:["#3ddc73","#136b33"],pide:["boleto"],
@@ -886,6 +892,10 @@ function pintaCartasVelada(ev){
   return '<div class="cvs"><div class="cvt">Cartas de '+esc(ev.nombre)+'</div>'+
     cs.map(c=>{const d=CARTAS[c.tipo];if(!d)return "";
       let q=esc(nombrePorId(c.jugador_id))+" jug\u00f3 "+esc(d.n);
+      if(c.tipo==="prensa"&&c.objetivo_id)
+        return '<div class="cv"><span class="cvi" style="'+estiloCarta(c.tipo)+'">'+d.i+
+          '</span><div>'+q+' y le destap\u00f3 un boleto a '+
+          esc(nombrePorId(c.objetivo_id))+'</div></div>';
       if(c.objetivo_id)q+=" contra "+esc(nombrePorId(c.objetivo_id));
       if(c.pelea_id){const h=findFight(c.pelea_id);
         if(h)q+=" en "+esc(h.f.a.nombre+" vs "+h.f.b.nombre);}
@@ -1025,14 +1035,23 @@ function hojaCarta(){
     if(d.pide.includes("boleto")){ args.p_apuesta=v("ckBol");
       if(!args.p_apuesta)return msg.textContent="Elige uno de tus boletos."; }
     bt.disabled=true; msg.textContent="Jugando\u2026";
-    const {error}=await sb.rpc("jugar_carta",args);
+    // El careo no lleva argumentos: el sorteo lo hace el servidor.
+    const {error}= c.tipo==="prensa"
+      ? await sb.rpc("juega_careo",{p_carta:c.id})
+      : await sb.rpc("jugar_carta",args);
     bt.disabled=false;
     if(error)return msg.textContent=error.message||"No se pudo jugar.";
     await recargaCartas();
-    celebra(d.i, d.n+" jugada",
-      c.tipo==="bloqueo" ? "Ya est\u00e1 publicado para toda la liga: nadie puede repetir esa jugada." :
-      c.tipo==="chivato"  ? "Mira la pelea: ya ves lo que ha puesto cada uno." :
-                            "Nadie lo sabe todav\u00eda. Se destapa cuando empiece la velada.");
+    if(c.tipo==="prensa"){
+      const ya=(S.cartas||[]).find(x=>x.id===c.id);
+      const de=ya&&ya.objetivo_id?nombrePorId(ya.objetivo_id):"un rival";
+      celebra(d.i,"Le has visto el boleto a "+de,
+        "Est\u00e1 destapado para toda la liga, en el Muro. Y \u00e9l no se entera.");
+    }else{
+      celebra(d.i, d.n+" jugada",
+        c.tipo==="bloqueo" ? "Ya est\u00e1 publicado para toda la liga: nadie puede repetir esa jugada." :
+        c.tipo==="chivato"  ? "Mira la pelea: ya ves lo que ha puesto cada uno." :
+                              "Nadie lo sabe todav\u00eda. Se destapa cuando empiece la velada.");}
     renderAll();};}
 
 /* El premio: en vez de cerrar la hoja y soltar un aviso seco, la propia
@@ -1120,7 +1139,7 @@ function hojaSugerir(){
     if(error)return msg.textContent=error.message||"No se pudo enviar.";
     celebra("\ud83d\udce8","Enviado",
       "Gracias. Lo leo todo, aunque no conteste una por una.");};}
-const CACHE_VER="v62";
+const CACHE_VER="v63";
 
 /* ===================== LOS AVISOS AL MÓVIL =====================
    Para que te salte el aviso de que empieza la velada y aún no has
