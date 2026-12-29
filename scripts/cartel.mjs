@@ -73,6 +73,18 @@ function pesoEn(txt) {
 // dibuja la bandera sola. Lo que no reconozcamos se queda en null: una
 // bandera de menos no rompe nada.
 const PAISES = {
+  // Faltaban todos estos, y por eso Joshua Van se quedaba sin bandera:
+  // por muchas vueltas que diera el robot, "Myanmar" no estaba en la lista.
+  "myanmar":"MM","burma":"MM","uganda":"UG","tanzania":"TZ","ethiopia":"ET",
+  "zimbabwe":"ZW","mozambique":"MZ","cape verde":"CV","cabo verde":"CV",
+  "guinea":"GN","mali":"ML","nepal":"NP","cambodia":"KH","laos":"LA",
+  "bangladesh":"BD","sri lanka":"LK","syria":"SY","lebanon":"LB",
+  "palestine":"PS","qatar":"QA","oman":"OM","yemen":"YE",
+  "afghanistan":"AF","turkmenistan":"TM","luxembourg":"LU","monaco":"MC",
+  "andorra":"AD","fiji":"FJ","samoa":"WS","american samoa":"AS",
+  "tonga":"TO","papua new guinea":"PG",
+  // No son paises, son republicas rusas, pero la UFC las pone a secas
+  "dagestan":"RU","chechnya":"RU",
   "united states":"US","usa":"US","brazil":"BR","russia":"RU","mexico":"MX",
   "england":"GB","united kingdom":"GB","scotland":"GB","wales":"GB",
   "northern ireland":"GB","ireland":"IE","australia":"AU","new zealand":"NZ",
