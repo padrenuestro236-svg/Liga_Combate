@@ -335,6 +335,59 @@ function rangos(bloque) {
   return [null, null];
 }
 
+/* ---------------------------------------------------------------------
+   El lector de bloques se deja peleas. En el UFC 336, por ejemplo, lee
+   cinco de nueve: se come el combate del titulo (que va arriba del todo,
+   en otro bloque) y las ultimas preliminares.
+
+   Asi que ademas se leen TODOS los enlaces a fichas de peleador en el
+   orden en que salen en la pagina, y se emparejan de dos en dos. Eso no
+   depende de como maqueten los bloques.
+
+   Pero no se usa a ciegas: solo se acepta si reproduce todas las peleas
+   que el lector de bloques ya leia bien. Si no, se avisa y se sigue con
+   el de siempre.
+   --------------------------------------------------------------------- */
+function genteUFC(html) {
+  const cuerpo = html.replace(/<script[\s\S]*?<\/script>/gi, " ");
+  const deSlug = sl => sl.split("-")
+    .map(w => w ? w[0].toUpperCase() + w.slice(1) : w).join(" ");
+  const gente = [];
+  for (const m of cuerpo.matchAll(
+      /href="(?:https?:\/\/www\.ufc\.com)?\/athlete\/([a-z0-9-]+)"[^>]*>([\s\S]{0,200}?)<\/a>/gi)) {
+    const slug = m[1];
+    let n = limpia(m[2].replace(/<[^>]*>/g, " "));
+    // El nombre escrito es mejor que el sacado del slug, que pierde las
+    // tildes y los guiones: "jose-montanha" daria "Jose Montanha" en vez
+    // de "Jose Montanha" con su tilde. Se marca de donde viene.
+    const bueno = !!(n && n.length >= 3 && n.length <= 60 && !/\d/.test(n));
+    if (!bueno) n = deSlug(slug);
+    // Cada peleador suele venir enlazado dos veces seguidas (la foto y el
+    // nombre). Son el mismo: nos quedamos con el mejor nombre de los dos.
+    const ult = gente[gente.length - 1];
+    if (ult && ult.slug === slug) { if (bueno && !ult.bueno) { ult.n = n; ult.bueno = true; } continue; }
+    gente.push({ n, slug, bueno });
+  }
+  return gente;
+}
+
+const mismoPar = (x, y) => {
+  const p = (a, b) => norm(sinSufijo(a)) === norm(sinSufijo(b)) ||
+                      apellido(norm(a)) === apellido(norm(b));
+  return (p(x.a, y.a) && p(x.b, y.b)) || (p(x.a, y.b) && p(x.b, y.a));
+};
+
+function peleasPorEnlaces(html) {
+  const gente = genteUFC(html);
+  const pares = [];
+  for (let i = 0; i + 1 < gente.length; i += 2) {
+    if (gente[i].slug === gente[i + 1].slug) { i -= 1; continue; }
+    pares.push({ a: gente[i].n, b: gente[i + 1].n,
+                 aSlug: gente[i].slug, bSlug: gente[i + 1].slug });
+  }
+  return { gente, pares };
+}
+
 function peleasUFC(html) {
   const out = [];
   const trozos = html.split('c-listing-fight__content');
@@ -356,6 +409,34 @@ function peleasUFC(html) {
       titulo: /title/i.test(cls),
       ganador: null, metodo: null
     });
+  }
+
+  // ---- segunda lectura, por enlaces, para no dejarse ninguna ----
+  const { gente, pares } = peleasPorEnlaces(html);
+  log(`  bloques: ${out.length} peleas \u00b7 enlaces: ${pares.length} peleas (${gente.length} peleadores)`);
+  if (pares.length > out.length) {
+    const faltan = out.filter(o => !pares.some(p => mismoPar(o, p)));
+    if (faltan.length) {
+      log(`  los enlaces NO reproducen ${faltan.length} de las que ya leia bien: me quedo con el lector de siempre`);
+      for (const f of faltan.slice(0, 3)) log(`    sin reproducir: ${f.a} vs ${f.b}`);
+    } else if (pares.length > 20) {
+      log(`  por enlaces salen ${pares.length} peleas, demasiadas para fiarse: me quedo con el lector de siempre`);
+    } else {
+      // Se usan los pares (que vienen completos y en orden) y se les pega
+      // encima lo que el lector de bloques sepa de cada uno: ranking,
+      // categoria, titulo y pais.
+      const juntas = pares.map(p => {
+        const b = out.find(o => mismoPar(o, p));
+        if (!b) { log(`    RECUPERADA: ${p.a} vs ${p.b}`); 
+          return { a: p.a, b: p.b, aRank: null, bRank: null, aPais: null, bPais: null,
+                   aSlug: p.aSlug, bSlug: p.bSlug, categoria: "", titulo: false,
+                   ganador: null, metodo: null }; }
+        // el orden de los dos rincones lo manda el lector de bloques
+        return { ...b, aSlug: b.aSlug || p.aSlug, bSlug: b.bSlug || p.bSlug };
+      });
+      log(`  uso la lectura por enlaces: ${juntas.length} peleas (${juntas.length - out.length} recuperadas)`);
+      return juntas;
+    }
   }
   return out;
 }
