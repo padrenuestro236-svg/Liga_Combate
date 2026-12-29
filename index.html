@@ -798,6 +798,17 @@ body.tutOn{overflow:hidden}
 /* ---- la bandera, al lado del nombre ---- */
 .bnd{ font-size:14px; line-height:1; vertical-align:-1px; filter:drop-shadow(0 1px 2px rgba(0,0,0,.5)) }
 
+
+/* ---- vender la carta: un enlace discreto, no un boton mas ---- */
+.vnd{display:block;width:100%;margin-top:14px;padding:11px 10px;border:0;
+  background:transparent;color:var(--t2);font:600 13px/1.3 inherit;
+  text-align:center;cursor:pointer;border-radius:10px;
+  text-decoration:underline;text-underline-offset:3px;
+  -webkit-tap-highlight-color:transparent}
+.vnd:active{background:rgba(255,255,255,.05)}
+.vnd.avisa{color:#ffb9b0;background:rgba(255,90,70,.10);
+  text-decoration:none;border:1px solid rgba(255,90,70,.35)}
+.vnd:disabled{opacity:.5}
 </style>
 <script type="module" src="app.js"></script>
 <script type="module" src="manager.js"></script>
