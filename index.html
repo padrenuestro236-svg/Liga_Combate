@@ -809,6 +809,16 @@ body.tutOn{overflow:hidden}
 .vnd.avisa{color:#ffb9b0;background:rgba(255,90,70,.10);
   text-decoration:none;border:1px solid rgba(255,90,70,.35)}
 .vnd:disabled{opacity:.5}
+
+/* ---- VELADA ABIERTA ----------------------------------------------
+   Al desplegarla, la cabecera y las peleas eran la misma tarjeta
+   repetida y no se veia donde empezaba ni donde acababa cada velada.
+   Ahora las peleas caen en un hueco mas oscuro: la cabecera lo tapa
+   por arriba y el hueco se acaba por abajo, asi que el grupo se lee
+   de un vistazo. Sin marco, que ya se entiende por el fondo.        */
+.ev.ab{ background:rgba(0,0,0,.30); border-radius:15px; overflow:hidden }
+.ev.ab .ev-h{ margin-bottom:0; border-radius:15px 15px 0 0 }
+.ev.ab .ft{ margin:8px }
 </style>
 <script type="module" src="app.js"></script>
 <script type="module" src="manager.js"></script>
