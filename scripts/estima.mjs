@@ -52,7 +52,10 @@ const SECO   = process.env.DRY_RUN === "1";
 // Asi que esperamos hasta el final: a 4 dias, lo que siga sin cuota es
 // que no la va a tener nunca (el WOW, alguna preliminar de relleno). El
 // vigilante exige cuotas a 3 dias, o sea que queda un dia de margen.
-const DIAS   = Number(process.env.DIAS_ESTIMA || 4);
+// En seco no se escribe nada, asi que la ventana se abre de par en par:
+// una tirada de prueba un martes cualquiera no pillaria ninguna velada
+// a 4 dias y no probaria nada. En una pasada de verdad, 4.
+const DIAS   = Number(process.env.DIAS_ESTIMA || (SECO ? 45 : 4));
 // El margen de la casa. 0.06 = 6%, que es lo normal en una casa real.
 const MARGEN = Number(process.env.MARGEN || 0.06);
 // Tope de fichas de Sherdog por pasada, para no abusar de su web. Una
@@ -359,7 +362,7 @@ else {
     console.error(`No sigo: DIAS_ESTIMA=${DIAS} en una pasada de verdad.`);
     console.error("Una ventana larga rellena de cuota inventada peleas que la casa");
     console.error("todavía va a cotizar, y el que apueste pronto se lleva una ventaja");
-    console.error("regalada. Para probar con ventana larga, marca la casilla de \"en seco\".");
+    console.error("regalada. En seco la ventana ya se abre sola, sin tocar nada.");
     process.exit(1);
   }
 
