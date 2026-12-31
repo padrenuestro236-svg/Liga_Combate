@@ -56,12 +56,25 @@ const SECO   = process.env.DRY_RUN === "1";
 // una tirada de prueba un martes cualquiera no pillaria ninguna velada
 // a 4 dias y no probaria nada. En una pasada de verdad, 4.
 const DIAS   = Number(process.env.DIAS_ESTIMA || (SECO ? 45 : 4));
+
+// Hasta donde miramos para las veladas que NO cotiza The Odds API.
+//
+// La espera de 4 dias de arriba tiene sentido cuando la casa todavia
+// puede poner su cuota. Para el WOW no la va a poner nunca, asi que
+// esperar solo consigue que nadie pueda apostar la cartelera hasta la
+// misma semana. A esas se les pone cuota en cuanto aparecen.
+//
+// Como se distingue una de otra sin escribir "WOW" en el codigo: si
+// ninguna pelea de la velada tiene ext_id, es que The Odds API no la
+// conoce, y entonces no la va a cotizar.
+const VISTA  = Number(process.env.DIAS_VISTA_ESTIMA || 45);
 // El margen de la casa. 0.06 = 6%, que es lo normal en una casa real.
 const MARGEN = Number(process.env.MARGEN || 0.06);
 // Tope de fichas de Sherdog por pasada, para no abusar de su web. Una
-// velada de WOW son ~12 peleas = 24 peleadores, asi que 30 se queda
-// justo si coinciden dos veladas sin cuota la misma semana.
-const TOPE_SHERDOG = Number(process.env.TOPE_SHERDOG || 44);
+// velada son ~12 peleas = 24 peleadores, asi que 80 da para dos
+// carteleras enteras el mismo fin de semana. Cada ficha son dos
+// peticiones con medio segundo de pausa: 80 fichas son unos dos minutos.
+const TOPE_SHERDOG = Number(process.env.TOPE_SHERDOG || 80);
 
 // Por debajo de estos creditos restantes en The Odds API, este robot se
 // pone en rojo al terminar para que GitHub mande un correo con margen.
@@ -387,24 +400,35 @@ else {
   }
 
   const ahora = Date.now();
-  const hasta = new Date(ahora + DIAS * 864e5).toISOString();
+  const hasta = new Date(ahora + Math.max(DIAS, VISTA) * 864e5).toISOString();
   const desde = new Date(ahora - 6 * 36e5).toISOString();   // 6 h de margen
 
   const eventos = await sb(`eventos?select=id,nombre,fecha,peleas(id,a_nombre,b_nombre,` +
-    `cuota_a,cuota_b,a_record,b_record,res_ganador)&fecha=gte.${desde}&fecha=lte.${hasta}&order=fecha`);
+    `cuota_a,cuota_b,a_record,b_record,res_ganador,ext_id)&fecha=gte.${desde}&fecha=lte.${hasta}&order=fecha`);
 
-  let puestas = 0, saltadas = 0;
+  let puestas = 0, saltadas = 0, esperando = 0;
   // Para saber, de un vistazo en el registro, si algun campo nuevo no se
   // esta leyendo en ninguna ficha (que seria senal de que han cambiado la web).
   const leidos = { fichas: 0, forma: 0, edad: 0, meses: 0 };
 
   for (const ev of eventos) {
     const dias = Math.round((new Date(ev.fecha).getTime() - ahora) / 864e5);
+    // Si ninguna pelea tiene ext_id, The Odds API no conoce esta velada.
+    const cubierta = (ev.peleas || []).some(p => p.ext_id);
     const sin = (ev.peleas || []).filter(p =>
       p.res_ganador !== "NC" && !(Number(p.cuota_a) > 1 && Number(p.cuota_b) > 1));
+
     if (!sin.length) { log(`\n${ev.nombre} (en ${dias} días): todas con cuota, nada que hacer`); continue; }
 
-    log(`\n${ev.nombre} (en ${dias} días): ${sin.length} sin cuota de ${(ev.peleas || []).length}`);
+    if (cubierta && dias > DIAS) {
+      log(`\n${ev.nombre} (en ${dias} días): ${sin.length} sin cuota, pero la casa todavía` +
+          ` puede ponerlas. Espero a que falten ${DIAS} días.`);
+      esperando += sin.length;
+      continue;
+    }
+
+    log(`\n${ev.nombre} (en ${dias} días): ${sin.length} sin cuota de ${(ev.peleas || []).length}` +
+        (cubierta ? "" : " · nadie la cotiza, le pongo cuota ya"));
 
     for (const p of sin) {
       let fA = null, fB = null;
@@ -454,7 +478,12 @@ else {
     if (!leidos.edad)  log("  OJO: no se ha podido leer la edad de NINGUNA ficha. Revisar el lector.");
   }
 
+  if (miradas >= TOPE_SHERDOG)
+    log(`\n  OJO: se ha tocado el tope de ${TOPE_SHERDOG} fichas de Sherdog. A partir de ahí` +
+        ` se ha estimado a ciegas. Si esto se repite, hay que subir TOPE_SHERDOG.`);
+
   log(`\nResumen: ${puestas} peleas con cuota nueva` +
       (SECO ? ` (${saltadas} se habrían puesto)` : "") +
+      (esperando ? ` · ${esperando} esperando a que la casa las cotice` : "") +
       ` · fichas pedidas a Sherdog: ${miradas} (tope ${TOPE_SHERDOG})`);
 }
