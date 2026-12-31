@@ -113,6 +113,20 @@ ok(emp.p > 0.5 && emp.p < 0.62, `a igualdad de ficha, el del ranking manda un po
 const solo = M.probabilidad({ rankA: "#3", rankB: "" });
 ok(solo.p > 0.5, `sin fichas, el del ranking sigue siendo favorito (${(solo.p*100).toFixed(0)}%)`);
 
+console.log("\n== a quién le ponemos cuota ya y a quién no ==");
+const ext = (...ids) => ids.map(id => ({ ext_id: id }));
+ok(M.nadieLaCotiza(ext("wow:wow-36-bilbao#a-b", "wow:wow-36-bilbao#c-d")),
+   "una velada entera del WOW: cuota ya");
+ok(!M.nadieLaCotiza(ext("ufc:ufc-337#a-b", "ufc:ufc-337#c-d")),
+   "una de UFC sacada de su web: esperar, que la casa la cotizará");
+ok(!M.nadieLaCotiza(ext("oddsapi:abc", "oddsapi:def")),
+   "una que ya trae The Odds API: esperar");
+ok(!M.nadieLaCotiza(ext("wow:a", "oddsapi:b")),
+   "si una sola pelea la cotizan, se espera con toda la velada");
+ok(!M.nadieLaCotiza(ext("wow:a", null)),
+   "si a una le falta el ext_id, se espera (en la duda, no inventar)");
+ok(!M.nadieLaCotiza([]), "una velada sin peleas no se toca");
+
 console.log("\n== que ninguna cuota sea absurda ==");
 let raras = 0, sinMargen = 0;
 for (let i = 0; i < 300; i++) {

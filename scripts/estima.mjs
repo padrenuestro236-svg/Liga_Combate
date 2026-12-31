@@ -64,10 +64,21 @@ const DIAS   = Number(process.env.DIAS_ESTIMA || (SECO ? 45 : 4));
 // esperar solo consigue que nadie pueda apostar la cartelera hasta la
 // misma semana. A esas se les pone cuota en cuanto aparecen.
 //
-// Como se distingue una de otra sin escribir "WOW" en el codigo: si
-// ninguna pelea de la velada tiene ext_id, es que The Odds API no la
-// conoce, y entonces no la va a cotizar.
+// Como se distingue una de otra: por el prefijo del ext_id, que dice de
+// donde salio cada pelea.
+//
+//   oddsapi:...  la trajo The Odds API            -> ya la cotizan
+//   ufc:...      la sacamos de la web de la UFC   -> la cotizaran
+//   wow:...      la sacamos de la web del WOW     -> no la cotizara nadie
+//
+// Ojo con el caso del medio: una velada de UFC a 44 dias todavia no esta
+// en The Odds API, pero lo estara. Esa SI tiene que esperar. Por eso no
+// vale mirar si hay ext_id (lo tienen todas), hay que mirar el prefijo.
 const VISTA  = Number(process.env.DIAS_VISTA_ESTIMA || 45);
+
+// Prefijos de ext_id de peleas que la casa acabara cotizando.
+const CUBRE = (process.env.PREFIJOS_CUBIERTOS || "oddsapi:,ufc:")
+  .split(",").map(s => s.trim()).filter(Boolean);
 // El margen de la casa. 0.06 = 6%, que es lo normal en una casa real.
 const MARGEN = Number(process.env.MARGEN || 0.06);
 // Tope de fichas de Sherdog por pasada, para no abusar de su web. Una
@@ -325,6 +336,16 @@ export function probabilidad({ rankA, rankB, recA, recB, fichaA, fichaB }) {
   return { p, de };
 }
 
+// Si TODAS las peleas de una velada vienen de una fuente que la casa no
+// cubre, es que no la va a cotizar nadie y le ponemos cuota ya. En la
+// duda (un ext_id que falta, o un prefijo nuevo que no conocemos) se
+// espera: inventar una cuota de mas no se puede deshacer, y esperar si.
+export function nadieLaCotiza(peleas, cubre = CUBRE) {
+  const ps = peleas || [];
+  if (!ps.length) return false;
+  return ps.every(p => p.ext_id && !cubre.some(pre => String(p.ext_id).startsWith(pre)));
+}
+
 // De probabilidad a cuota, metiendo el margen de la casa.
 export function cuotaDe(p) {
   const c = 1 / (p * (1 + MARGEN));
@@ -413,8 +434,7 @@ else {
 
   for (const ev of eventos) {
     const dias = Math.round((new Date(ev.fecha).getTime() - ahora) / 864e5);
-    // Si ninguna pelea tiene ext_id, The Odds API no conoce esta velada.
-    const cubierta = (ev.peleas || []).some(p => p.ext_id);
+    const cubierta = !nadieLaCotiza(ev.peleas);
     const sin = (ev.peleas || []).filter(p =>
       p.res_ganador !== "NC" && !(Number(p.cuota_a) > 1 && Number(p.cuota_b) > 1));
 
