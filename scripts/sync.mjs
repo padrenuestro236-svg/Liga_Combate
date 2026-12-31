@@ -26,7 +26,10 @@ const ODDS_KEY      = process.env.ODDS_API_KEY;
 // cada consulta. Con una region era 1 credito por pasada (~120 al mes);
 // con dos son 2 (~240 al mes). Si algun dia se agotan, el robot deja de
 // traer cuotas: mirar la linea "creditos restantes" de este registro.
-const REGION        = process.env.ODDS_REGION || "eu,us";
+// Betway cotiza el WOW pero el servicio la tiene en la region "uk", no en
+// "eu". Sin pedir uk sus cuotas no llegaban nunca. Ojo: cada region extra
+// gasta creditos del API, asi que son tres en vez de dos.
+const REGION        = process.env.ODDS_REGION || "eu,us,uk";
 const AUSENCIAS_MAX = Number(process.env.AUSENCIAS_MAX || 3);
 const PREFIJO       = "oddsapi:";
 const HUECO_HORAS   = 8;        // separación que parte una velada en dos
@@ -35,6 +38,11 @@ const DIAS_VISTA    = Number(process.env.DIAS_VISTA || 45);
 // Los combates de verdad los cotizan 10-15 casas; los inventados ("¿y si
 // pelearan McGregor y Masvidal?") solo los abren una o dos.
 const MIN_CASAS     = Number(process.env.MIN_CASAS || 5);
+// Para una pelea que YA esta en nuestra cartelera no hace falta exigir
+// tantas casas: que exista no nos lo tiene que demostrar el mercado, nos
+// lo ha dicho la UFC o Sherdog. Esto es lo que permite cotizar el WOW,
+// que lo ofrecen dos o tres casas y nunca llegaba a cinco.
+const MIN_CASAS_NUESTRA = Number(process.env.MIN_CASAS_NUESTRA || 2);
 const SECO          = process.env.DRY_RUN === "1";
 
 // Deportes que se traen de la API.
@@ -251,7 +259,12 @@ export async function sincronizar() {
   log("deportes:", deportes.join(", ") || "(ninguno activo)");
 
   // 2. combates con cuotas
-  const bouts = []; let descartados = 0;
+  //    Se cargan antes nuestras peleas para saber cuales son "nuestras".
+  const peleasDb  = await db("/peleas?select=id,ext_id,evento_id,a_nombre,b_nombre,cuota_a,cuota_b,cuota_x,res_ganador,ausencias,fuente");
+  const nuestra = ev => peleasDb.some(p => !p.res_ganador && mismaPelea(p, ev.home_team, ev.away_team));
+
+  const bouts = []; let descartados = 0, rescatados = 0;
+  const muestraDesc = [];
   for (const key of deportes) {
     let evs = [];
     try {
@@ -259,10 +272,28 @@ export async function sincronizar() {
         regions: REGION, markets: "h2h", oddsFormat: "decimal"
       });
     } catch (e) { log("  aviso:", e.message); continue; }
-    for (const ev of evs) { const b = boutDesdeEvento(ev); if (b) bouts.push(b); else descartados++; }
+    for (const ev of evs) {
+      let b = boutDesdeEvento(ev);
+      if (!b && nuestra(ev)) {
+        b = boutDesdeEvento(ev, MIN_CASAS_NUESTRA);
+        if (b) { rescatados++; log(`  cotiza con pocas casas, pero esta en nuestra cartelera: ${ev.home_team} vs ${ev.away_team}`); }
+      }
+      if (b) bouts.push(b);
+      else {
+        descartados++;
+        if (muestraDesc.length < 20) {
+          const casas = (ev.bookmakers || []).map(x => x.key).join(",") || "ninguna";
+          muestraDesc.push(`${ev.home_team} vs ${ev.away_team} [${(ev.bookmakers||[]).length} casas: ${casas}]`);
+        }
+      }
+    }
   }
   log(`combates con mercado real: ${bouts.length}`);
-  if (descartados) log(`  (${descartados} descartados: menos de ${MIN_CASAS} casas los ofrecen, suelen ser combates inventados)`);
+  if (rescatados) log(`  (${rescatados} rescatados por estar ya en nuestra cartelera)`);
+  if (descartados) {
+    log(`  (${descartados} descartados: menos de ${MIN_CASAS} casas los ofrecen, suelen ser combates inventados)`);
+    for (const d of muestraDesc) log(`    descartado: ${d}`);
+  }
 
   // Fuera lo que esté a más de DIAS_VISTA días: hay combates anunciados
   // con diez meses de antelación y no pintan nada en la liga todavía.
@@ -275,7 +306,7 @@ export async function sincronizar() {
 
   // 3. estado actual en la base de datos
   const eventosDb = await db("/eventos?select=id,nombre,ext_id,fecha,nombre_manual");
-  const peleasDb  = await db("/peleas?select=id,ext_id,evento_id,a_nombre,b_nombre,cuota_a,cuota_b,cuota_x,res_ganador,ausencias,fuente");
+  // peleasDb ya se cargo arriba, antes de filtrar por numero de casas
   const porExtEv  = new Map(eventosDb.filter(e => e.ext_id).map(e => [e.ext_id, e]));
   const porExtPe  = new Map(peleasDb.filter(p => p.ext_id).map(p => [p.ext_id, p]));
   const porEvId   = new Map(eventosDb.map(e => [e.id, e]));
