@@ -26,10 +26,11 @@ const ODDS_KEY      = process.env.ODDS_API_KEY;
 // cada consulta. Con una region era 1 credito por pasada (~120 al mes);
 // con dos son 2 (~240 al mes). Si algun dia se agotan, el robot deja de
 // traer cuotas: mirar la linea "creditos restantes" de este registro.
-// Betway cotiza el WOW pero el servicio la tiene en la region "uk", no en
-// "eu". Sin pedir uk sus cuotas no llegaban nunca. Ojo: cada region extra
-// gasta creditos del API, asi que son tres en vez de dos.
-const REGION        = process.env.ODDS_REGION || "eu,us,uk";
+// Se probo a pedir tambien la region "uk" por si de ahi salian las cuotas
+// del WOW. No salio ninguna: ese servicio no cotiza el WOW en ninguna
+// region. Como cada region extra gasta un credito por tirada, volvemos a
+// dos. Si algun dia hace falta, se pone ODDS_REGION sin tocar el codigo.
+const REGION        = process.env.ODDS_REGION || "eu,us";
 const AUSENCIAS_MAX = Number(process.env.AUSENCIAS_MAX || 3);
 const PREFIJO       = "oddsapi:";
 const HUECO_HORAS   = 8;        // separación que parte una velada en dos
