@@ -256,11 +256,31 @@ export function probabilidad({ rankA, rankB, recA, recB, fichaA, fichaB }) {
     x = (rb - ra) / 8 * 0.55;
     de = `ranking ${rankA} vs ${rankB}`;
   } else if (ra !== null || rb !== null) {
-    // Uno está en el ranking y el otro no. Eso dice algo, pero menos:
-    // al que no está se le pone un 16 y se baja el peso.
-    const a = ra === null ? 16 : ra, b = rb === null ? 16 : rb;
-    x = (b - a) / 8 * 0.40;
-    de = `ranking ${rankA || "sin ranking"} vs ${rankB || "sin ranking"}`;
+    // Uno esta en el ranking y el otro no. Aqui NO manda el ranking.
+    //
+    // "Sin ranking" no quiere decir malo: puede ser un recien llegado de
+    // otra promotora. Fiandonos del ranking haciamos favorito a Daniel
+    // Rodriguez (40 anos, #15) sobre Roberto Soldic (31, cuatro victorias
+    // seguidas), que es justo al reves de lo que diria cualquiera.
+    //
+    // Asi que mandan los datos de Sherdog, y estar en el ranking solo
+    // suma un pellizco, porque dice algo que el record no dice: contra
+    // quien has peleado. Y cuanto mas arriba, mas pellizco.
+    const ga = fuerza(fa), gb = fuerza(fb);
+    if (ga && gb && ga.peso > 0 && gb.peso > 0) {
+      const fiab = Math.min(1, (ga.peso + gb.peso) / 2);
+      x = (ga.s - gb.s) * fiab + 0.35 * Math.tanh((ga.exp - gb.exp) / 12) * fiab;
+      const bono = (16 - (ra !== null ? ra : rb)) / 16 * 0.45;
+      x += ra !== null ? bono : -bono;
+      de = `${ga.partes.join(", ")} vs ${gb.partes.join(", ")}` +
+           ` (+ ranking ${rankA || rankB} de ${ra !== null ? "A" : "B"})`;
+    } else {
+      // Sin ficha de Sherdog no queda mas remedio que el ranking, con el
+      // peso bajo de siempre: al que no esta se le pone un 16.
+      const a = ra === null ? 16 : ra, b = rb === null ? 16 : rb;
+      x = (b - a) / 8 * 0.40;
+      de = `ranking ${rankA || "sin ranking"} vs ${rankB || "sin ranking"}`;
+    }
   } else {
     const ga = fuerza(fa), gb = fuerza(fb);
     if (ga && gb && (ga.peso > 0 || gb.peso > 0)) {
